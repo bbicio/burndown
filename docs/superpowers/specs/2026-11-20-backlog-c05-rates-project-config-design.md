@@ -4,7 +4,7 @@
 **Brief started:** 2026-11-20 21:20
 **Brief:** `docs/superpowers/briefs/2026-11-10-backlog-c05-generate-project-and-editor-saves-brief.md`
 **Scenario:** 3 (audit-fix, righe di `docs/BACKLOG.md`)
-**Classe di rischio:** standard (solo frontend: nessuna route, migrazione o superficie di sicurezza)
+**Classe di rischio:** high-risk (money e valute: input di tariffe e PTC; solo frontend, nessuna route o migrazione)
 **Security surface:** no
 
 La cella della tariffa e del PTC della cost grid legge il testo solo all'uscita dal campo. L'export XLS dice "custom" quando lo dice l'editor. La conferma di refresh del cambio descrive ciò che succede davvero. In project-config l'avviso di split conta solo i task correggibili, la sezione scelta con un clic resta attiva e il bilancio del phasing dice che confronta con il totale fatturabile. Le date degli actual si leggono come giorni di calendario locali.
