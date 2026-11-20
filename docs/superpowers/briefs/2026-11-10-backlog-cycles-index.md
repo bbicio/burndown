@@ -9,7 +9,7 @@
 | 2 | `docs/superpowers/briefs/2026-11-10-backlog-c02-server-validation-integrity-brief.md` | validazione e integrità dei dati lato server |
 | 3 | `docs/superpowers/briefs/2026-11-10-backlog-c03-date-period-rules-brief.md` | regole su date e periodi, server e client |
 | 4 | `docs/superpowers/briefs/2026-11-10-backlog-c04-reforecast-engine-brief.md` | motore di reforecast e distribuzione del phasing |
-| 5 | `docs/superpowers/briefs/2026-11-10-backlog-c05-generate-project-and-editor-saves-brief.md` | fallimenti del Generate project, salvataggi silenziosi e difetti dell'editor |
+| 5 | `docs/superpowers/briefs/2026-11-10-backlog-c05-generate-project-and-editor-saves-brief.md` | coerenza delle tariffe e difetti di project-config (riscritto il 2026-11-20) |
 | 6 | `docs/superpowers/briefs/2026-11-10-backlog-c06-save-overlay-and-nav-brief.md` | overlay di salvataggio, logout e pulizia della navigazione |
 | 7 | `docs/superpowers/briefs/2026-11-10-backlog-c07-master-data-bugs-brief.md` | Master Data, bug |
 | 8 | `docs/superpowers/briefs/2026-11-10-backlog-c08-admin-pages-races-errors-brief.md` | gare, doppio invio ed errori sulle pagine admin |
