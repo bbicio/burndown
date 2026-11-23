@@ -15,7 +15,18 @@ export function invalidCellsMessage(count, code, currencies) {
   return `Fix the highlighted amounts before saving: enter amounts in ${code}, e.g. ${moneyFormatExample(code, currencies)}.`;
 }
 
+// One row of the export's Rate Card sheet. `baseline`: the rate a reset would give the role in the
+// version's currency (null when the role is unknown); the custom mark is the role's own flag.
+export function rateCardRow(role, baseline) {
+  const isCustom = !!role.rateIsCustom;
+  return {
+    cells: [role.roleCode, role.roleLabel, baseline === null || baseline === undefined ? '—' : baseline, role.rate, isCustom ? '✎ custom' : ''],
+    isCustom,
+  };
+}
+
 if (typeof window !== 'undefined') {
+  window.rateCardRow = rateCardRow;
   window.commitMoneyCell = commitMoneyCell;
   window.invalidCellsMessage = invalidCellsMessage;
 }

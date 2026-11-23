@@ -440,7 +440,7 @@ Vue.createApp({
       const snapStr = Number(this.selectedVersion.currencyRate || 1).toLocaleString('en', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
       const liveStr = Number(this.liveRate).toLocaleString('en', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
       showConfirm(
-        `Update the exchange rate snapshot?\n\nCurrent snapshot: 1 € = ${snapStr} ${cur}\nLatest rate: 1 € = ${liveStr} ${cur}\n\nBudget amounts and role rates remain in ${cur}. Only the EUR equivalent changes. In the editor, a change of ratecard or a rate reset uses the new rate.`,
+        `Update the exchange rate snapshot?\n\nCurrent snapshot: 1 € = ${snapStr} ${cur}\nLatest rate: 1 € = ${liveStr} ${cur}\n\nBudget amounts and role rates remain in ${cur}. Only the EUR equivalent changes. Role rates already saved in this version keep their value. The new rate applies to roles added afterwards, to a change of ratecard and to resetting a custom rate.`,
         async () => {
           try {
             await Api.costGrids.versions.refreshRate(cgId, verId);

@@ -1634,16 +1634,16 @@ async function cgExportXls() {
   rcHdr.height = 22;
 
   // One row per role
+  const currencyRate = parseFloat(v.currencyRate) || 1.0;
   v.roles.forEach(r => {
-    const globalRate = allRoles.find(gr => gr.code === r.roleCode)?.rate ?? null;
-    const isCustom   = globalRate !== null && r.rate !== globalRate;
-    const rcRow      = wsRc.addRow([
-      r.roleCode,
-      r.roleLabel,
-      globalRate !== null ? globalRate : '—',
-      r.rate,
-      isCustom ? '✎ custom' : '',
-    ]);
+    const roleObj  = allRoles.find(gr => gr.code === r.roleCode);
+    const baseline = roleObj ? resolveRoleRate({
+      roleId: roleObj.id, globalRate: roleObj.rate || 0, currency: cur, currencyRate,
+      ratecardMap: _cgActiveRatecardMap, ratecardOverrides: _cgActiveRatecardOverrides,
+      roleOverrides: roleObj.rateOverrides || {},
+    }).effectiveRate : null;
+    const { cells, isCustom } = rateCardRow(r, baseline);
+    const rcRow      = wsRc.addRow(cells);
     rcRow.eachCell((c, ci) => {
       c.fill      = { type: 'pattern', pattern: 'solid', fgColor: isCustom ? { argb: 'FFFFF8E1' } : WHITE };
       c.font      = { size: 10, bold: isCustom && ci >= 4,

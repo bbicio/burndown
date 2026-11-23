@@ -1,5 +1,23 @@
 import { describe, it, expect } from 'vitest';
-import { commitMoneyCell, invalidCellsMessage } from './cg-rates.js';
+import { commitMoneyCell, invalidCellsMessage, rateCardRow } from './cg-rates.js';
+
+describe('rateCardRow', () => {
+  it('marks a rate flagged custom even when it equals the baseline', () => {
+    const row = rateCardRow({ roleCode: 'PM', roleLabel: 'Project Manager', rate: 100, rateIsCustom: true }, 100);
+    expect(row.cells).toEqual(['PM', 'Project Manager', 100, 100, '✎ custom']);
+    expect(row.isCustom).toBe(true);
+  });
+  it('does not mark a rate that differs from the baseline but is not custom', () => {
+    const row = rateCardRow({ roleCode: 'PM', roleLabel: 'Project Manager', rate: 120, rateIsCustom: false }, 100);
+    expect(row.cells[4]).toBe('');
+    expect(row.isCustom).toBe(false);
+  });
+  it('shows a dash when there is no baseline', () => {
+    const row = rateCardRow({ roleCode: 'X', roleLabel: 'X', rate: 5 }, null);
+    expect(row.cells[2]).toBe('—');
+    expect(row.cells[4]).toBe('');
+  });
+});
 
 const C = [{ code: 'EUR', symbol: '€', locale: 'it-IT' }];
 
