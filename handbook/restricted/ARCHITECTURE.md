@@ -1276,7 +1276,7 @@ burndown/
   index.html              ← redirect → pipeline.html
   pipeline.html           ← kanban pipeline board. Detail: docs/pages/pipeline.md
   portfolio.html          ← portfolio overview + per-project reporting view; adds js/lib/portfolio-calc.js, program-calc.js, project-report-calc.js, report-entries.js, chart-today.js, stylesheet css/portfolio.css. Detail: docs/pages/portfolio.md
-  program.html            ← Program Dashboard, no menu entry; adds js/lib/program-calc.js, chart-today.js, shares css/portfolio.css; no endpoint of its own. Detail: docs/pages/program.md
+  program.html            ← Program Dashboard, no menu entry; adds js/lib/program-calc.js, chart-today.js, dates.js, shares css/portfolio.css; no endpoint of its own. Detail: docs/pages/program.md
   planning.html           ← resource planning; the three views render the server model (POST /api/planning/model) through js/lib/planning-rows.js; own stylesheet css/planning.css, period pickers from js/cg-controls.js. Detail: docs/pages/planning.md
   costgrid.html           ← cost grid editor; own stylesheet css/costgrid.css and form controls from js/cg-controls.js. Detail: docs/pages/costgrid.md
   timesheets.html         ← admin-only Actuals list (Timesheets section, sub-menu .md-subnav shared with profile-jobs.html); adds js/lib/timesheets-list.js. Detail: docs/pages/timesheets.md
