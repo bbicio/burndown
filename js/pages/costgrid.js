@@ -872,7 +872,15 @@ Vue.createApp({
     // The rate and PTC cells commit their text when the field is left: typing only keeps the text. A text that is
     // not an amount stays in rateInvalid/ptcInvalid (by role code / task id), the cell keeps showing it and Save is
     // blocked (syncSaveBlock) until it is corrected or cleared.
+    // Drops the invalid marks of a role or task that is no longer in the draft: a removed cell cannot be corrected.
+    pruneInvalid() {
+      const roles = new Set((this.draft?.roles || []).map(r => r.roleCode));
+      const tasks = new Set((this.draft?.phases || []).flatMap(p => p.tasks.map(t => t.taskId)));
+      for (const k of Object.keys(this.rateInvalid)) if (!roles.has(k)) delete this.rateInvalid[k];
+      for (const k of Object.keys(this.ptcInvalid)) if (!tasks.has(k)) delete this.ptcInvalid[k];
+    },
     syncSaveBlock() {
+      this.pruneInvalid();
       const n = Object.keys(this.rateInvalid).length + Object.keys(this.ptcInvalid).length;
       cgSetSaveBlock(window.invalidCellsMessage(n, this.draft?.currency || 'EUR', this.currencies));
     },
@@ -945,6 +953,7 @@ Vue.createApp({
       if (this.removeColumnConfirm !== code) { this.removeColumnConfirm = code; return; }
       this.draft.roles = this.draft.roles.filter(r => r.roleCode !== code);
       this.draft.phases.forEach(ph => ph.tasks.forEach(t => delete t.hours[code]));
+      this.pruneInvalid();
       cgScheduleAutoSave();
       this.removeColumnConfirm = null;
       this.openRoleMenuCode = null;
@@ -987,6 +996,7 @@ Vue.createApp({
       }
       showConfirm(`Delete phase "${phase.phaseName}" and all its tasks?`, () => {
         this.draft.phases = this.draft.phases.filter(p => p.phaseId !== phase.phaseId);
+        this.pruneInvalid();
         cgScheduleAutoSave();
       }, null, '✕ Delete phase');
     },
@@ -998,6 +1008,7 @@ Vue.createApp({
       }
       showConfirm(`Delete task "${task.taskName || 'this task'}"?`, () => {
         phase.tasks = phase.tasks.filter(t => t.taskId !== task.taskId);
+        this.pruneInvalid();
         cgScheduleAutoSave();
       }, null, '✕ Delete task');
     },
