@@ -66,7 +66,7 @@
       // The single warning of the task table: tasks with months whose split is not valid.
       splitWarning() {
         const tasks = this.project?.tasks || [];
-        const n = tasks.filter(t => { const ms = this.taskMonthRange(t); return ms.length && !window.splitState(t.monthlyDistribution, ms).valid; }).length;
+        const n = tasks.filter(t => window.splitNeedsFix(t, this.taskMonthRange(t))).length;
         return { n, m: tasks.length };
       },
       currencySymbol() { return window.currencyInfo(this.project?.currency, this.currencies).symbol; },
@@ -97,7 +97,7 @@
         const b = window.phasingBalance(sum, total, hours ? 2 : this.currencyDigits, this.projectMonths.length);
         const fmt = v => hours ? (v > 0 ? this.cfgFmtHours(v) : '0') + 'h' : this.formatMoney(v, this.project.currency, this.currencies);
         const tail = b.balanced ? 'balanced' : b.diff > 0 ? fmt(b.diff) + ' to allocate' : fmt(-b.diff) + ' over';
-        return { balanced: b.balanced, text: fmt(sum) + ' of ' + fmt(total) + ' · ' + tail };
+        return { balanced: b.balanced, text: fmt(sum) + ' of ' + fmt(total) + ' billable · ' + tail };
       },
       phonePickerIssue() { return this.sectionIssues[this.mobileSection] || null; },
       mobileSectionIndex() {
@@ -110,14 +110,14 @@
         const out = { tasks: null, phasing: null, ptc: null };
         if (!p) return out;
         const tasks = p.tasks || [];
-        const unsplit = tasks.filter(t => { const ms = this.taskMonthRange(t); return ms.length && !window.splitState(t.monthlyDistribution, ms).valid; }).length;
+        const unsplit = tasks.filter(t => window.splitNeedsFix(t, this.taskMonthRange(t))).length;
         if (unsplit) out.tasks = unsplit + ' of ' + tasks.length + ' tasks have no valid monthly split';
         else if (this.outOfPeriod.length) out.tasks = 'Some tasks are outside the project period';
         else if (Object.keys(this.rateInvalid).length) out.tasks = 'Some hourly rates are not valid amounts';
         if (Object.keys(this.phasingInvalid).length) out.phasing = 'Some phasing amounts are not valid';
         else if (this.projectMonths.length && this.distributedBudget > 0) {
-          if (!window.phasingBalance(this.phasingSum, this.distributedBudget, this.currencyDigits, this.projectMonths.length).balanced) out.phasing = 'The budget phasing does not add up to the total budget';
-          else if (!window.phasingBalance(this.planningSum, this.distributedHours, 2, this.projectMonths.length).balanced) out.phasing = 'The hour planning does not add up to the total hours';
+          if (!window.phasingBalance(this.phasingSum, this.distributedBudget, this.currencyDigits, this.projectMonths.length).balanced) out.phasing = 'The budget phasing does not add up to the billable budget';
+          else if (!window.phasingBalance(this.planningSum, this.distributedHours, 2, this.projectMonths.length).balanced) out.phasing = 'The hour planning does not add up to the billable hours';
         }
         if (Object.keys(this.ptcInvalid).length) out.ptc = 'Some PTC amounts are not valid';
         return out;
@@ -264,6 +264,17 @@
         const banner = document.querySelector('.pc-viewer-banner');
         const bannerH = banner ? banner.offsetHeight : 0;
         const margin = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        // The observer must not move the active entry while the smooth scroll passes over other cards: the lock
+        // ends on the first of scrollend and a 1000 ms timeout; a second click restarts it.
+        if (this._sectionClickLock) this._sectionClickLock.release();
+        const release = () => {
+          window.removeEventListener('scrollend', release);
+          clearTimeout(timer);
+          this._sectionClickLock = null;
+        };
+        const timer = setTimeout(release, 1000);
+        window.addEventListener('scrollend', release, { once: true });
+        this._sectionClickLock = { release };
         window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - tabs - bannerH - margin, behavior: 'smooth' });
       },
       pickMobileSection(key) {
@@ -279,6 +290,7 @@
         const visible = new Set();
         this._sectionObserver = new IntersectionObserver(entries => {
           entries.forEach(e => { if (e.isIntersecting) visible.add(e.target.dataset.section); else visible.delete(e.target.dataset.section); });
+          if (this._sectionClickLock) return;
           const first = this.sections.find(x => visible.has(x.key));
           if (first) this.activeSection = first.key;
         }, { rootMargin: '-10% 0px -60% 0px' });
@@ -800,7 +812,7 @@
         if (this.isViewer) return;
         this.project.tasks.forEach(task => {
           const months = this.taskMonthRange(task);
-          if (months.length > 1 && !task.completed && !window.splitState(task.monthlyDistribution, months).valid) {
+          if (window.splitNeedsFix(task, months)) {
             task.monthlyDistribution = window.spreadEvenly(months);
           }
         });

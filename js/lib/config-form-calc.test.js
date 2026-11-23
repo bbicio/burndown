@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deriveDistribution, reforecastDistribution, isProjectDirty, keepDistribution, spreadEvenly, splitState, phasingBalance, sumWithinMonths } from './config-form-calc.js';
+import { deriveDistribution, reforecastDistribution, isProjectDirty, keepDistribution, spreadEvenly, splitState, splitNeedsFix, phasingBalance, sumWithinMonths } from './config-form-calc.js';
 
 describe('isProjectDirty', () => {
   const p = { id: 'x', name: 'A', tasks: [{ name: 't', resources: [] }], phasing: { '202601': 10 } };
@@ -408,6 +408,20 @@ describe('splitState', () => {
   });
   it('counts only the months in range', () => {
     expect(splitState({ '202601': 50, '209912': 50 }, ms).sum).toBe(50);
+  });
+});
+
+describe('splitNeedsFix', () => {
+  const two = ['202601', '202602'];
+  it('is false for one month, even with no split', () => {
+    expect(splitNeedsFix({ completed: false, monthlyDistribution: null }, ['202601'])).toBe(false);
+  });
+  it('is false for a completed task with an invalid split', () => {
+    expect(splitNeedsFix({ completed: true, monthlyDistribution: {} }, two)).toBe(false);
+  });
+  it('is true for two months split 50/40, false for 50/50', () => {
+    expect(splitNeedsFix({ completed: false, monthlyDistribution: { '202601': 50, '202602': 40 } }, two)).toBe(true);
+    expect(splitNeedsFix({ completed: false, monthlyDistribution: { '202601': 50, '202602': 50 } }, two)).toBe(false);
   });
 });
 

@@ -155,7 +155,8 @@ describe('section index', () => {
     };
     const calc = extra => {
       const prev = globalThis.window;
-      globalThis.window = { splitState: (d, ms) => { const sum = ms.reduce((s, m) => s + (d?.[m] || 0), 0); return { valid: Math.abs(sum - 100) <= 0.5 }; },
+      const splitState = (d, ms) => { const sum = ms.reduce((s, m) => s + (d?.[m] || 0), 0); return { valid: Math.abs(sum - 100) <= 0.5 }; };
+      globalThis.window = { splitState, splitNeedsFix: (t, ms) => ms.length > 1 && !t.completed && !splitState(t.monthlyDistribution, ms).valid,
         phasingBalance: (s, t) => ({ balanced: Math.abs(s - t) < 0.005 }) };
       try { return new Function(src).call({ ...base, ...extra }); } finally { globalThis.window = prev; }
     };
@@ -167,6 +168,29 @@ describe('section index', () => {
     expect(calc({ grandTotalBudget: 100, distributedBudget: 100, phasingSum: 100, grandTotalHours: 10, distributedHours: 10, planningSum: 10 }).phasing).toBeNull();
     // Review finding 2: Derive/Reforecast distribute billable tasks only, so an excluded task is not "to allocate".
     expect(calc({ grandTotalBudget: 100, distributedBudget: 90, phasingSum: 90, grandTotalHours: 10, distributedHours: 8, planningSum: 8 }).phasing).toBeNull();
+  });
+  it('the split warning, the Tasks dot and Spread all share splitNeedsFix', () => {
+    for (const name of ['splitWarning', 'sectionIssues', 'spreadAllTasks']) {
+      const body = method(name).body;
+      expect(body, name).toContain('window.splitNeedsFix(');
+      expect(body, name).not.toContain('window.splitState(');
+    }
+  });
+  it('the phasing balance names the billable total', () => {
+    expect(method('phasingStatus').body).toContain("' billable · '");
+    const body = method('sectionIssues').body;
+    expect(body).toContain("'The budget phasing does not add up to the billable budget'");
+    expect(body).toContain("'The hour planning does not add up to the billable hours'");
+    expect(body).not.toContain('total budget');
+    expect(body).not.toContain('total hours');
+  });
+  it('a click on the index locks the active section until the smooth scroll ends', () => {
+    const scroll = method('scrollToSection').body;
+    expect(scroll).toContain('this._sectionClickLock');
+    expect(scroll).toContain('scrollend');
+    expect(scroll).toContain('1000');
+    const observe = method('observeSections').body;
+    expect(observe).toMatch(/if \(this\._sectionClickLock\) return;/);
   });
   it('the balance compares against the billable totals, with the per-month tolerance', () => {
     for (const name of ['sectionIssues', 'phasingStatus']) {

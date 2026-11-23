@@ -234,6 +234,11 @@ export function splitState(distribution, months) {
   return { sum, valid, label: (100 - sum).toFixed(1) + '% missing', tone: 'warn' };
 }
 
+// Whether a task's split is something the user can and must fix: over more than one month, not completed, not valid.
+export function splitNeedsFix(task, months) {
+  return months.length > 1 && !task.completed && !splitState(task.monthlyDistribution, months).valid;
+}
+
 // Whether a phasing series adds up to its total, to half a unit of the last decimal shown per month: Derive rounds
 // each month on its own, so a series of `months` values may drift by up to that much; diff = total - sum.
 export function phasingBalance(sum, total, decimals, months = 1) {
@@ -258,5 +263,6 @@ window.isProjectDirty = isProjectDirty;
 window.keepDistribution = keepDistribution;
 window.spreadEvenly = spreadEvenly;
 window.splitState = splitState;
+window.splitNeedsFix = splitNeedsFix;
 window.phasingBalance = phasingBalance;
 window.sumWithinMonths = sumWithinMonths;
