@@ -265,7 +265,18 @@ export function parseDateInput(text, { mode, min, max } = {}) {
   return { value };
 }
 
+// A timesheet (actual) date as a Date. 'YYYY-MM-DD' is a calendar day, so it is read as local
+// midnight of that day, never as UTC midnight (which falls on the previous day west of UTC);
+// any other non-empty value keeps the old reading, new Date(v). Empty gives null.
+export function actualDay(v) {
+  if (isEmpty(v)) return null;
+  const m = typeof v === 'string' ? v.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return new Date(v);
+}
+
 if (typeof window !== 'undefined') {
+  window.actualDay = actualDay;
   window.isMonth = isMonth;
   window.isDay = isDay;
   window.toYmd = toYmd;

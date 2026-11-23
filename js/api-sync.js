@@ -320,7 +320,7 @@ async function refreshTimesheetDataFromApi() {
       const pid = sheet.project_id || sheet.project_code;
       const rows = (sheet.data || [])
         .map(r => ({
-          date:        r.date ? new Date(r.date) : null,
+          date:        r.date ? window.actualDay(r.date) : null,
           role:        r.role        || '',
           owner:       r.owner       || '',
           hours:       parseFloat(r.hours) || 0,

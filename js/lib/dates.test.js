@@ -2,8 +2,44 @@ import { describe, it, expect } from 'vitest';
 import {
   isMonth, isDay, toYmd, toIso, monthFirstDay, monthLastDay, isOrdered, periodError,
   parseDayText, formatDayText, parseMonthText, formatMonthText, parseDateInput, isWithin,
-  taskPeriodError, taskDateBounds, periodBounds, outOfPeriodTasks, outOfPeriodMessage, periodState
+  taskPeriodError, taskDateBounds, periodBounds, outOfPeriodTasks, outOfPeriodMessage, periodState,
+  actualDay
 } from './dates.js';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+describe('actualDay (B-083)', () => {
+  it('reads YYYY-MM-DD as the local calendar day at local midnight', () => {
+    const d = actualDay('2026-07-15');
+    expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 6, 15]);
+    expect([d.getHours(), d.getMinutes(), d.getSeconds()]).toEqual([0, 0, 0]);
+  });
+
+  it('returns null for an empty value', () => {
+    expect(actualDay('')).toBeNull();
+    expect(actualDay(null)).toBeNull();
+    expect(actualDay(undefined)).toBeNull();
+  });
+
+  it('reads another non-empty value as before, with new Date(v)', () => {
+    const v = '2026-07-15T10:30:00.000Z';
+    expect(actualDay(v).getTime()).toBe(new Date(v).getTime());
+  });
+
+  // process.env.TZ cannot be changed reliably inside a running vitest worker, so the check runs
+  // in a child Node process started with the zone in its environment.
+  const url = pathToFileURL(resolve(process.cwd(), 'js/lib/dates.js')).href;
+  const script = `import(${JSON.stringify(url)}).then(m => {
+    const d = m.actualDay('2026-07-15');
+    const ok = d <= new Date(2026, 6, 15, 0, 30) && d.getDate() === 15 && d.getHours() === 0;
+    process.stdout.write(ok ? 'ok' : 'bad ' + d.toString());
+  });`;
+  it.each(['Europe/Rome', 'America/New_York', 'Pacific/Auckland'])('is not after local 00:30 of the same day in %s', tz => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, TZ: tz }, encoding: 'utf8' });
+    expect(r.stdout, r.stderr).toBe('ok');
+  });
+});
 
 describe('isDay / isMonth', () => {
   it('validates calendar days in both formats', () => {

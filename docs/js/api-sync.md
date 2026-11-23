@@ -79,3 +79,7 @@ Covered by `js/lib/api-sync-upsert.test.js`. `?v=31`.
 ## Background flag (2026-11-06, save-overlay cycle)
 
 Spec `docs/superpowers/specs/2026-11-05-save-overlay-design.md`, report `docs/superpowers/reports/2026-11-06-save-overlay-finish-cycle.md`. `_cgUpsertVersionToApi(cgId, versionId, opts)` passes `{ background: !!opts.background }` to its three writes (`Api.costGrids.update`, `versions.update`, `versions.saveStructure`); `cgAutoSave` sets it for autosaves, so they never raise the save overlay. Covered by `js/lib/api-sync-upsert.test.js`. `?v=32`.
+
+## Actual dates are local calendar days (2026-11-23, backlog cycle 5, B-083)
+
+`refreshTimesheetDataFromApi` reads each row's date with `window.actualDay` (`js/lib/dates.js`), so `YYYY-MM-DD` is local midnight of that day instead of UTC midnight (which fell on the previous day west of UTC); another non-empty value is still read with `new Date(v)`. Every page that loads `api-sync.js` loads `dates.js` too (`js/lib/dates-guard.test.js`).

@@ -96,6 +96,19 @@ describe('dates guard', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('every page that loads js/api-sync.js also loads js/lib/dates.js (actualDay)', () => {
+    const offenders = files
+      .filter(f => /^[^/]+\.html$/.test(f))
+      .filter(f => { const t = read(f); return /js\/api-sync\.js/.test(t) && !/js\/lib\/dates\.js/.test(t); });
+    expect(offenders).toEqual([]);
+  });
+
+  it('every reference to js/api-sync.js carries the same ?v=N', () => {
+    const versions = new Set();
+    for (const f of sources) for (const m of read(f).matchAll(/api-sync\.js\?v=(\d+)/g)) versions.add(m[1]);
+    expect([...versions]).toEqual(['35']);
+  });
+
   it('every reference to js/lib/dates.js carries the same ?v=N', () => {
     const versions = new Set();
     for (const f of sources) for (const m of read(f).matchAll(/dates\.js\?v=(\d+)/g)) versions.add(m[1]);
@@ -144,7 +157,7 @@ describe('portfolio custom range', () => {
   });
 
   it('loads the picker assets', () => {
-    for (const s of ['css/controls.css?v=1', 'js/lib/dates.js?v=7', 'js/lib/cg-controls-calc.js?v=2', 'js/cg-controls.js?v=5']) {
+    for (const s of ['css/controls.css?v=1', 'js/lib/dates.js?v=8', 'js/lib/cg-controls-calc.js?v=2', 'js/cg-controls.js?v=5']) {
       expect(html, s).toContain(s);
     }
   });
