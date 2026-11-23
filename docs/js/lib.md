@@ -382,3 +382,7 @@ The optional fourth argument `{ background: true }` keeps the write out of the s
 ## tag-toggle.js (2026-11-19, save-contract cycle 4)
 
 `tagToggle({ basePath, rows, itemId })`, bridged to `window`: writes one tag through `window.apiSave` in the background — `DELETE <basePath>/<itemId>` when `rows` (the page's current tag rows, each with `item_id`) has the item, `PUT` otherwise. `basePath` is `/projects/<id>/tags` or `/cost-grids/<cgId>/versions/<vId>/tags`. It answers `{ rows }` (the server's full tag list) on success, `{ message }` on any other outcome. Tests: `js/lib/tag-toggle.test.js`.
+
+## cg-rates.js (2026-11-20, backlog cycle 5)
+
+The cost grid's rate and PTC cells commit their text on blur, bridged to `window`. `commitMoneyCell(text, code, currencies, { stored })` → `{ kind: 'empty' }` (blank), `{ kind: 'invalid' }` (not an amount in the currency's locale) or `{ kind: 'value', value }`, over `readMoneyInput`. `invalidCellsMessage(count, code, currencies)` → the Save-block text naming the currency and `moneyFormatExample`, or `null` for 0 cells. Tests: `cg-rates.test.js`.

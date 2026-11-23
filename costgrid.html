@@ -340,11 +340,11 @@
                 <td class="cg-num">{{ grand.fee > 0 ? formatMoney(grand.fee, draft.currency || 'EUR', currencies) : '—' }}</td>
                 <td v-for="r in draft.roles" :key="'rate-'+r.roleCode" class="cg-rate-cell" :class="{ 'is-custom': r.rateIsCustom, 'is-zero': cgRateIsMissing(r) }">
                   <div class="cg-rate-cell-currency">{{ draft.currency || 'EUR' }}/h</div>
-                  <input type="text" inputmode="decimal" :value="rateFocusedRole === r.roleCode ? rateRaw : formatMoney(r.rate, draft.currency || 'EUR', currencies)"
+                  <input type="text" inputmode="decimal" :value="rateFocusedRole === r.roleCode ? rateRaw : (rateInvalid[r.roleCode] !== undefined ? rateInvalid[r.roleCode] : formatMoney(r.rate, draft.currency || 'EUR', currencies))"
                     @focus="onRateFocus(r)" @input="onRateInput(r, $event)" @blur="onRateBlur(r)" :disabled="isReadOnly" class="cg-rate-input"
-                    :class="{ 'is-invalid': rateInvalid && rateFocusedRole === r.roleCode }"
+                    :class="{ 'is-invalid': rateInvalid[r.roleCode] !== undefined }"
                     :title="r.rateIsCustom ? 'Custom (baseline: ' + formatMoney(roleBaseline(r).effectiveRate, draft.currency || 'EUR', currencies) + '/h) — clear to restore' : 'Rate from roles registry / ratecard'">
-                  <div v-if="rateInvalid && rateFocusedRole === r.roleCode" class="cg-rate-note cg-rate-note--zero">Format: {{ moneyFormatExample(draft.currency || 'EUR', currencies) }}</div>
+                  <div v-if="rateInvalid[r.roleCode] !== undefined" class="cg-rate-note cg-rate-note--zero">Format: {{ moneyFormatExample(draft.currency || 'EUR', currencies) }}</div>
                   <div v-else-if="r.rateIsCustom" class="cg-rate-note cg-rate-note--custom" role="button" tabindex="0" @click="resetRoleRate(r)" @keydown.enter="resetRoleRate(r)">Custom · reset {{ formatMoney(roleBaseline(r).effectiveRate, draft.currency || 'EUR', currencies) }}</div>
                   <div v-else-if="cgRateIsMissing(r)" class="cg-rate-note cg-rate-note--zero">Missing rate</div>
                 </td>
@@ -432,9 +432,9 @@
                     <strong v-if="taskTotals(task).totalCostAndFee > 0" class="cg-cell-filled">{{ formatMoney(taskTotals(task).totalCostAndFee, draft.currency || 'EUR', currencies) }}</strong><span v-else class="cg-cell-empty">—</span>
                   </td>
                   <td class="cg-task-ptc-cell">
-                    <input type="text" class="cg-cell-box cg-cell-box--money" :class="{ 'cg-cell-filled': task.ptc > 0, 'is-invalid': ptcInvalid && ptcFocusedTask === task.taskId }"
-                      :value="ptcFocusedTask === task.taskId ? ptcRaw : (task.ptc > 0 ? formatMoney(task.ptc, draft.currency || 'EUR', currencies) : '')" placeholder="—" :disabled="isReadOnly"
-                      :title="ptcInvalid && ptcFocusedTask === task.taskId ? 'Format: ' + moneyFormatExample(draft.currency || 'EUR', currencies) : ''"
+                    <input type="text" class="cg-cell-box cg-cell-box--money" :class="{ 'cg-cell-filled': task.ptc > 0, 'is-invalid': ptcInvalid[task.taskId] !== undefined }"
+                      :value="ptcFocusedTask === task.taskId ? ptcRaw : (ptcInvalid[task.taskId] !== undefined ? ptcInvalid[task.taskId] : (task.ptc > 0 ? formatMoney(task.ptc, draft.currency || 'EUR', currencies) : ''))" placeholder="—" :disabled="isReadOnly"
+                      :title="ptcInvalid[task.taskId] !== undefined ? 'Format: ' + moneyFormatExample(draft.currency || 'EUR', currencies) : ''"
                       @focus="onPtcFocus(task)"
                       @input="onPtcInput(task, $event)"
                       @blur="onPtcBlur(task)">
@@ -765,6 +765,7 @@
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
 <script type="module" src="js/lib/money.js?v=6"></script>
+<script type="module" src="js/lib/cg-rates.js?v=1"></script>
 <script type="module" src="js/lib/project-rules.js?v=1"></script>
 <script defer src="js/notifications.js?v=7"></script>
 <script defer src="js/roles.js?v=2"></script>
@@ -777,7 +778,7 @@
 <script defer src="js/cg-controls.js?v=5"></script>
 <script type="module" src="js/lib/tag-toggle.js?v=1"></script>
 <script type="module" src="js/lib/cg-draft.js?v=1"></script>
-<script defer src="js/costgrid.js?v=64"></script>
+<script defer src="js/costgrid.js?v=65"></script>
 <script defer src="js/api-sync.js?v=34"></script>
 <script defer src="js/tags.js?v=2"></script>
 <script defer src="js/ratecards.js"></script>
@@ -787,7 +788,7 @@
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=25"></script>
 
-<script src="js/pages/costgrid.js?v=4"></script>
+<script src="js/pages/costgrid.js?v=5"></script>
 
 </body>
 </html>

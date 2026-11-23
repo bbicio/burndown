@@ -149,7 +149,7 @@ describe('Save first?', () => {
     const cgAsk = vi.fn();
     const stubs = { cgIsDraftDirty: () => dirty, cgAsk, cgSaveVersion: vi.fn(async () => outcome) };
     const names = Object.keys(stubs);
-    const fn = new Function(...names, `${extractBlock(js, 'function cgConfirmSaveFirst(')}; return cgConfirmSaveFirst;`)(...names.map(n => stubs[n]));
+    const fn = new Function(...names, `let _cgSaveBlock = null; ${extractBlock(js, 'function cgConfirmSaveFirst(')}; return cgConfirmSaveFirst;`)(...names.map(n => stubs[n]));
     return { fn, cgAsk, stubs };
   }
 
@@ -231,6 +231,60 @@ describe('Save first?', () => {
     const clone = new Function(...names, 'window', `${extractBlock(js, 'async function cgCloneGrid(')}; return cgCloneGrid;`)(...names.map(n => stubs[n]), window);
     await clone('cg2', 'v9');
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('Save blocked by a cell that is not an amount', () => {
+  function editor({ dirty = true } = {}) {
+    const stubs = { dirty, _cgVueApp: null, cgAutoSave: vi.fn(async () => ({ kind: 'ok' })), clearTimeout: () => {}, _cgAutoSaveTimer: null };
+    const src = ['function cgSetSaveState(', 'function cgRefreshSaveState(', 'function cgSetSaveBlock(', 'async function cgSaveVersion(']
+      .map(h => extractBlock(js, h)).join('\n');
+    const make = new Function('stubs', `
+      const { _cgVueApp, cgAutoSave, clearTimeout, _cgAutoSaveTimer } = stubs;
+      const cgIsDraftDirty = () => stubs.dirty;
+      let _cgSaving = false;
+      let _cgSaveBlock = null;
+      const cgSaveState = { status: 'saved', message: '', reloadable: false };
+      ${src}
+      return { cgSetSaveBlock, cgSaveVersion, cgSaveState };`);
+    return { ...make(stubs), stubs };
+  }
+
+  it('a blocked Save answers a rule outcome, sends nothing and shows the message as failed', async () => {
+    const e = editor();
+    e.cgSetSaveBlock('m');
+    expect(e.cgSaveState).toMatchObject({ status: 'failed', message: 'm', blocked: true });
+    expect(await e.cgSaveVersion()).toEqual({ kind: 'rule', message: 'm' });
+    expect(e.stubs.cgAutoSave).not.toHaveBeenCalled();
+    expect(e.cgSaveState.status).toBe('failed');
+  });
+
+  it('lifting the block returns the state to dirty, then Save saves', async () => {
+    const e = editor();
+    e.cgSetSaveBlock('m');
+    e.cgSetSaveBlock(null);
+    expect(e.cgSaveState).toMatchObject({ status: 'dirty', message: '', blocked: false });
+    expect(await e.cgSaveVersion()).toEqual({ kind: 'ok' });
+    expect(e.stubs.cgAutoSave).toHaveBeenCalledTimes(1);
+    const clean = editor({ dirty: false });
+    clean.cgSetSaveBlock('m');
+    clean.cgSetSaveBlock(null);
+    expect(clean.cgSaveState.status).toBe('saved');
+  });
+
+  it('Save first? does not proceed on a clean draft while a block is active', async () => {
+    const cgAsk = vi.fn();
+    const stubs = { cgIsDraftDirty: () => false, cgAsk, cgSaveVersion: vi.fn(async () => ({ kind: 'rule', message: 'm' })) };
+    const names = Object.keys(stubs);
+    const fn = new Function(...names, `let _cgSaveBlock = 'm'; ${extractBlock(js, 'function cgConfirmSaveFirst(')}; return cgConfirmSaveFirst;`)(...names.map(n => stubs[n]));
+    const proceed = vi.fn();
+    const abort = vi.fn();
+    fn(proceed, abort);
+    expect(proceed).not.toHaveBeenCalled();
+    expect(cgAsk).toHaveBeenCalledTimes(1);
+    await cgAsk.mock.calls[0][3]();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(abort).toHaveBeenCalledTimes(1);
   });
 });
 

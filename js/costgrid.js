@@ -711,8 +711,21 @@ let _cgSaving = false;
 const cgSaveState = { status: 'saved', message: '', reloadable: false };
 
 function cgSetSaveState(next) {
-  Object.assign(cgSaveState, { message: '', reloadable: false }, next);
+  Object.assign(cgSaveState, { message: '', reloadable: false, blocked: false }, next);
   if (_cgVueApp && typeof _cgVueApp.onSaveState === 'function') _cgVueApp.onSaveState({ ...cgSaveState });
+}
+
+// While a rate or PTC cell holds a text that is not an amount, Save is blocked with this message (null: not
+// blocked). The editor sets it from the page (cgSetSaveBlock); the state it shows is `failed` with `blocked`.
+let _cgSaveBlock = null;
+function cgSetSaveBlock(message) {
+  _cgSaveBlock = message || null;
+  if (_cgSaveBlock) {
+    if (!_cgSaving) cgSetSaveState({ status: 'failed', message: _cgSaveBlock, blocked: true });
+  } else if (cgSaveState.blocked) {
+    cgSetSaveState({ status: 'saved' });
+    cgRefreshSaveState();
+  }
 }
 
 // saved or dirty from the draft against its base; a Save in flight or a failed one stays shown until the next Save.
@@ -779,6 +792,10 @@ function cgScheduleAutoSave() {
 async function cgSaveVersion() {
   if (_cgSaving) return { kind: 'none' };
   clearTimeout(_cgAutoSaveTimer);
+  if (_cgSaveBlock) {
+    cgSetSaveState({ status: 'failed', message: _cgSaveBlock, blocked: true });
+    return { kind: 'rule', message: _cgSaveBlock };
+  }
   return cgAutoSave();
 }
 
@@ -803,7 +820,7 @@ function cgAsk(message, okLabel, cancelLabel, onConfirm, onCancel, title = 'Unsa
 // unsaved changes they ask "Save first?". Save and continue runs `proceed` only when the Save went through;
 // Cancel, or a Save that did not, runs `abort` (the save state shows why).
 function cgConfirmSaveFirst(proceed, abort) {
-  if (!cgIsDraftDirty()) { proceed(); return; }
+  if (!_cgSaveBlock && !cgIsDraftDirty()) { proceed(); return; }
   cgAsk('You have unsaved changes. Save them first?', 'Save and continue', 'Cancel', async () => {
     const out = await cgSaveVersion();
     if (out.kind === 'ok') proceed();

@@ -36,7 +36,7 @@ Vue.createApp({
       shareListRefreshTick: 0, // bumped when #shareModal closes, to reload the inline share-list
       loading: true, loadError: null,
       clients: [], currencies: [], formatMoney: window.formatMoney, moneyFormatExample: window.moneyFormatExample, cgRateIsMissing: window.cgRateIsMissing,
-      rateFocusedRole: null, rateRaw: '', rateInvalid: false, rateEdited: false, rateSnapshot: null,
+      rateFocusedRole: null, rateRaw: '', rateInvalid: {}, rateEdited: false, rateSnapshot: null,
       ratecardMap: {}, ratecardOverrides: {}, isClientRatecard: false, allRatecards: [],
       offerDetailsCollapsed: false, summaryCollapsed: false, sharingCollapsed: false, tagsCollapsed: false,
       attributeLists: [], versionTagRows: [], tagSaving: false, tagsState: 'loading', tagError: '',
@@ -44,7 +44,7 @@ Vue.createApp({
       selectionMode: false, selectedTaskIds: new Set(), addToProjectMode: 'new', // Task 4, 2026-10-07: 'new' | 'existing' segmented control
       phasingCollapsed: false, // Task 4, 2026-10-07: Monthly Phasing card collapse (not persisted)
       openRoleMenuCode: null, removeColumnConfirm: null, roleMenuPos: { top: 0, left: 0 }, // Task 3, 2026-10-07: role ⋮ menu
-      ptcFocusedTask: null, ptcRaw: '', ptcInvalid: false, ptcSnapshot: null, hoursEditing: null, addToProjectSel: '',
+      ptcFocusedTask: null, ptcRaw: '', ptcInvalid: {}, hoursEditing: null, addToProjectSel: '',
       addToProjectModal: { projId: '', projName: '', taskNames: [], taskIds: [] },
       backSaving: false, headerBadge: window.headerBadge,
       // The Save state (cgSaveState, js/costgrid.js), handed over by onSaveState; `leaving` silences beforeunload.
@@ -352,6 +352,9 @@ Vue.createApp({
     // added only whatever happened to be visible. Recount once the filtered list is drawn.
     roleSearch() { this.$nextTick(() => this.refreshRoleSelectionCount()); },
     roleActiveTeam() { this.$nextTick(() => this.refreshRoleSelectionCount()); },
+    // An amount cell holding text that is not an amount blocks Save (cgSetSaveBlock, js/costgrid.js).
+    rateInvalid: { deep: true, handler() { this.syncSaveBlock(); } },
+    ptcInvalid: { deep: true, handler() { this.syncSaveBlock(); } },
   },
   methods: {
     esc, pipelineBadge, statusBadgeLarge, cgScheduleAutoSave, openShareModal,
@@ -555,6 +558,8 @@ Vue.createApp({
       this.openRoleMenuCode = null;
       this.removeColumnConfirm = null;
       this._cgRoleMenuBtnEl = null;
+      // A text left invalid in a rate or PTC cell belongs to the version that was open.
+      this.rateInvalid = {}; this.ptcInvalid = {};
       {
         const isDraftVersion = version.pipeline === 'Draft';
         const defaults = window.cgSectionDefaults(isDraftVersion);
@@ -830,24 +835,21 @@ Vue.createApp({
     moneyInput(amount) { return window.formatMoneyInput(amount, this.draft?.currency || 'EUR', window.__currencies); },
     onPtcFocus(task) {
       this.ptcFocusedTask = task.taskId;
-      this.ptcSnapshot = task.ptc;
-      this.ptcRaw = this.moneyInput(task.ptc);
-      this.ptcInvalid = false;
+      const invalid = this.ptcInvalid[task.taskId];
+      this.ptcRaw = invalid !== undefined ? invalid : this.moneyInput(task.ptc);
     },
     onPtcInput(task, event) {
       this.ptcRaw = event.target.value;
-      const v = window.readMoneyInput(this.ptcRaw, this.draft.currency || 'EUR', this.currencies);
-      if (Number.isNaN(v)) { this.ptcInvalid = true; return; }
-      this.ptcInvalid = false;
-      task.ptc = v === null ? 0 : v;
-      cgScheduleAutoSave();
     },
     onPtcBlur(task) {
-      if (this.ptcInvalid && this.ptcSnapshot !== null) {
-        task.ptc = this.ptcSnapshot;
-        cgScheduleAutoSave();
+      const out = window.commitMoneyCell(this.ptcRaw, this.draft.currency || 'EUR', this.currencies, { stored: task.ptc });
+      if (out.kind === 'invalid') this.ptcInvalid[task.taskId] = this.ptcRaw;
+      else {
+        delete this.ptcInvalid[task.taskId];
+        const next = out.kind === 'empty' ? 0 : out.value;
+        if (next !== task.ptc) { task.ptc = next; cgScheduleAutoSave(); }
       }
-      this.ptcFocusedTask = null; this.ptcRaw = ''; this.ptcInvalid = false; this.ptcSnapshot = null;
+      this.ptcFocusedTask = null; this.ptcRaw = '';
     },
     addPhase() {
       if (this.isReadOnly) return;
@@ -867,34 +869,40 @@ Vue.createApp({
         roleOverrides: roleObj?.rateOverrides || {},
       });
     },
+    // The rate and PTC cells commit their text when the field is left: typing only keeps the text. A text that is
+    // not an amount stays in rateInvalid/ptcInvalid (by role code / task id), the cell keeps showing it and Save is
+    // blocked (syncSaveBlock) until it is corrected or cleared.
+    syncSaveBlock() {
+      const n = Object.keys(this.rateInvalid).length + Object.keys(this.ptcInvalid).length;
+      cgSetSaveBlock(window.invalidCellsMessage(n, this.draft?.currency || 'EUR', this.currencies));
+    },
     onRateFocus(role) {
       this.rateFocusedRole = role.roleCode;
       this.rateSnapshot = { rate: role.rate, rateIsCustom: role.rateIsCustom, baseline: this.roleBaseline(role).effectiveRate };
-      this.rateRaw = role.rateIsCustom
+      const invalid = this.rateInvalid[role.roleCode];
+      this.rateRaw = invalid !== undefined ? invalid : role.rateIsCustom
         ? window.formatMoneyInput(role.rate, this.draft.currency || 'EUR', this.currencies, { keepZero: true })
         : window.formatMoneyInput(role.rate, this.draft.currency || 'EUR', this.currencies);
       this.rateEdited = false;
-      this.rateInvalid = false;
     },
     onRateInput(role, event) {
       this.rateRaw = event.target.value;
       this.rateEdited = true;
-      const v = window.readMoneyInput(this.rateRaw, this.draft.currency || 'EUR', this.currencies);
-      if (v === null) { this.rateInvalid = false; return; }
-      if (Number.isNaN(v)) { this.rateInvalid = true; return; }
-      this.rateInvalid = false;
-      const baseline = this.rateSnapshot ? this.rateSnapshot.baseline : this.roleBaseline(role).effectiveRate;
-      role.rate = v;
-      role.rateIsCustom = v !== baseline;
-      cgScheduleAutoSave();
     },
     onRateBlur(role) {
-      if (this.rateInvalid && this.rateSnapshot) {
-        role.rate = this.rateSnapshot.rate;
-        role.rateIsCustom = this.rateSnapshot.rateIsCustom;
-        cgScheduleAutoSave();
-      } else if (this.rateEdited && this.rateRaw.trim() === '') this.resetRoleRate(role);
-      this.rateFocusedRole = null; this.rateRaw = ''; this.rateInvalid = false; this.rateEdited = false; this.rateSnapshot = null;
+      const out = window.commitMoneyCell(this.rateRaw, this.draft.currency || 'EUR', this.currencies, { stored: role.rate });
+      if (out.kind === 'invalid') this.rateInvalid[role.roleCode] = this.rateRaw;
+      else if (this.rateEdited) {
+        delete this.rateInvalid[role.roleCode];
+        if (out.kind === 'empty') this.resetRoleRate(role);
+        else {
+          const baseline = this.rateSnapshot ? this.rateSnapshot.baseline : this.roleBaseline(role).effectiveRate;
+          role.rate = out.value;
+          role.rateIsCustom = out.value !== baseline;
+          cgScheduleAutoSave();
+        }
+      }
+      this.rateFocusedRole = null; this.rateRaw = ''; this.rateEdited = false; this.rateSnapshot = null;
     },
     moveRole(role, dir) {
       const idx = this.draft.roles.findIndex(r => r.roleCode === role.roleCode);
