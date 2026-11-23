@@ -468,6 +468,8 @@ function cgAddSelectedRoles() {
         delete task.hours[oldCode];
       }
     }));
+    // An invalid rate text of the replaced role cannot be corrected any more: its mark goes with it.
+    if (_cgVueApp && typeof _cgVueApp.pruneInvalid === 'function') _cgVueApp.pruneInvalid();
 
   } else if (_cgRoleModalMode === 'duplicate') {
     const cb = checked[0];
@@ -711,13 +713,29 @@ let _cgSaving = false;
 const cgSaveState = { status: 'saved', message: '', reloadable: false };
 
 function cgSetSaveState(next) {
-  Object.assign(cgSaveState, { message: '', reloadable: false }, next);
+  Object.assign(cgSaveState, { message: '', reloadable: false, blocked: false }, next);
   if (_cgVueApp && typeof _cgVueApp.onSaveState === 'function') _cgVueApp.onSaveState({ ...cgSaveState });
 }
 
+// While a rate or PTC cell holds a text that is not an amount, Save is blocked with this message (null: not
+// blocked). The editor sets it from the page (cgSetSaveBlock); the state it shows is `failed` with `blocked`.
+let _cgSaveBlock = null;
+function cgSetSaveBlock(message) {
+  _cgSaveBlock = message || null;
+  if (_cgSaveBlock) {
+    if (!_cgSaving) cgSetSaveState({ status: 'failed', message: _cgSaveBlock, blocked: true });
+  } else if (cgSaveState.blocked) {
+    cgSetSaveState({ status: 'saved' });
+    cgRefreshSaveState();
+  }
+}
+
 // saved or dirty from the draft against its base; a Save in flight or a failed one stays shown until the next Save.
+// An active Save block is shown instead, also when it was set while a Save was in flight.
 function cgRefreshSaveState() {
-  if (_cgSaving || cgSaveState.status === 'failed') return;
+  if (_cgSaving) return;
+  if (_cgSaveBlock) { cgSetSaveState({ status: 'failed', message: _cgSaveBlock, blocked: true }); return; }
+  if (cgSaveState.status === 'failed') return;
   cgSetSaveState({ status: cgIsDraftDirty() ? 'dirty' : 'saved' });
 }
 
@@ -779,6 +797,10 @@ function cgScheduleAutoSave() {
 async function cgSaveVersion() {
   if (_cgSaving) return { kind: 'none' };
   clearTimeout(_cgAutoSaveTimer);
+  if (_cgSaveBlock) {
+    cgSetSaveState({ status: 'failed', message: _cgSaveBlock, blocked: true });
+    return { kind: 'rule', message: _cgSaveBlock };
+  }
   return cgAutoSave();
 }
 
@@ -799,11 +821,15 @@ function cgAsk(message, okLabel, cancelLabel, onConfirm, onCancel, title = 'Unsa
   showConfirm(message, onConfirm, onCancel, title);
 }
 
+// The actions that start from the saved version ask "Save first?" when the draft has unsaved changes or a cell
+// holds a text that is not an amount (which leaves the draft unchanged but blocks Save).
+function cgNeedsSaveFirst() { return !!_cgSaveBlock || cgIsDraftDirty(); }
+
 // Generate project, Publish, "+ New version" and Clone of the open version start from the saved version: with
 // unsaved changes they ask "Save first?". Save and continue runs `proceed` only when the Save went through;
 // Cancel, or a Save that did not, runs `abort` (the save state shows why).
 function cgConfirmSaveFirst(proceed, abort) {
-  if (!cgIsDraftDirty()) { proceed(); return; }
+  if (!cgNeedsSaveFirst()) { proceed(); return; }
   cgAsk('You have unsaved changes. Save them first?', 'Save and continue', 'Cancel', async () => {
     const out = await cgSaveVersion();
     if (out.kind === 'ok') proceed();
@@ -815,7 +841,7 @@ function cgConfirmSaveFirst(proceed, abort) {
 
 async function cgPublishDraft() {
   if (!_cgActiveCgId || !_cgActiveVersionId) return;
-  if (cgIsDraftDirty()) { cgConfirmSaveFirst(() => cgPublishDraft()); return; }
+  if (cgNeedsSaveFirst()) { cgConfirmSaveFirst(() => cgPublishDraft()); return; }
   const cg = cgLoad(_cgActiveCgId);
   const ver = cg?.versions.find(v => v.versionId === _cgActiveVersionId);
   if (!ver || ver.pipeline !== 'Draft') return;
@@ -874,7 +900,7 @@ function cgNextVersionLabel(versions) {
 
 async function cgCreateNewVersionDirect() {
   if (_cgNewVersionInFlight) return; // already in flight -- ignore a fast repeat click
-  if (cgIsDraftDirty()) { cgConfirmSaveFirst(() => cgCreateNewVersionDirect()); return; }
+  if (cgNeedsSaveFirst()) { cgConfirmSaveFirst(() => cgCreateNewVersionDirect()); return; }
   _cgNewVersionInFlight = true;
 
   const cgId = _cgActiveCgId;
@@ -1018,7 +1044,7 @@ async function cgCloneGrid(srcCgId, srcVerId, year) {
   if (!srcCgId || !srcVerId) return false;
   // A clone of the open version copies what is saved: unsaved changes ask "Save first?" (false when not run).
   // A viewer has nothing to save: the clone copies the saved version straight away.
-  if (_cgActiveCgId === srcCgId && _cgActiveVersionId === srcVerId && cgLoad(srcCgId)?.myPermission !== 'viewer' && cgIsDraftDirty()) {
+  if (_cgActiveCgId === srcCgId && _cgActiveVersionId === srcVerId && cgLoad(srcCgId)?.myPermission !== 'viewer' && cgNeedsSaveFirst()) {
     return new Promise(resolve => cgConfirmSaveFirst(() => resolve(cgCloneGrid(srcCgId, srcVerId, year)), () => resolve(false)));
   }
   _cgCloneInFlight = true;
@@ -1138,7 +1164,7 @@ async function cgCloneGrid(srcCgId, srcVerId, year) {
 // ── GENERATE PROJECT ──────────────────────────────────────────────────────────
 
 function cgGenerateProject() {
-  if (cgIsDraftDirty()) { cgConfirmSaveFirst(() => cgGenerateProject()); return; }
+  if (cgNeedsSaveFirst()) { cgConfirmSaveFirst(() => cgGenerateProject()); return; }
   cgSyncHeaderFromForm();
   const v = _cgDraft;
   if (!v.projectName) { showInfo('Enter a project name before generating.'); return; }
@@ -1613,16 +1639,16 @@ async function cgExportXls() {
   rcHdr.height = 22;
 
   // One row per role
+  const currencyRate = parseFloat(v.currencyRate) || 1.0;
   v.roles.forEach(r => {
-    const globalRate = allRoles.find(gr => gr.code === r.roleCode)?.rate ?? null;
-    const isCustom   = globalRate !== null && r.rate !== globalRate;
-    const rcRow      = wsRc.addRow([
-      r.roleCode,
-      r.roleLabel,
-      globalRate !== null ? globalRate : '—',
-      r.rate,
-      isCustom ? '✎ custom' : '',
-    ]);
+    const roleObj  = allRoles.find(gr => gr.code === r.roleCode);
+    const baseline = roleObj ? resolveRoleRate({
+      roleId: roleObj.id, globalRate: roleObj.rate || 0, currency: cur, currencyRate,
+      ratecardMap: _cgActiveRatecardMap, ratecardOverrides: _cgActiveRatecardOverrides,
+      roleOverrides: roleObj.rateOverrides || {},
+    }).effectiveRate : null;
+    const { cells, isCustom } = rateCardRow(r, baseline);
+    const rcRow      = wsRc.addRow(cells);
     rcRow.eachCell((c, ci) => {
       c.fill      = { type: 'pattern', pattern: 'solid', fgColor: isCustom ? { argb: 'FFFFF8E1' } : WHITE };
       c.font      = { size: 10, bold: isCustom && ci >= 4,

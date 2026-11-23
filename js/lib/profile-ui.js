@@ -3,7 +3,7 @@
 // and the strength meter come from ./password-policy.js), the header initials, the expiry line of a trusted
 // device. Native ES module, bridged onto `window`.
 
-import { formatDayText } from './dates.js?v=7';
+import { formatDayText } from './dates.js?v=8';
 import { passwordError } from './password-policy.js?v=1';
 
 export const PROFILE_SECTIONS = ['details', 'password', 'two-step', 'devices', 'privacy'];

@@ -117,6 +117,8 @@ Spec `docs/superpowers/specs/2026-10-29-ui-quick-wins-design.md`, report `docs/s
 
 Spec `docs/superpowers/specs/2026-11-01-currency-c4-b183-version-rate-baselines-design.md`, report `docs/superpowers/reports/2026-11-01-currency-c4-version-rate-finish-cycle.md`. `confirmRefreshRate` says "Budget amounts remain in <code>. The EUR equivalent and the editor's "reset to" rates change to the new rate." A saved version reloads every role as Custom (the structure save snapshots each role's rate), so a refresh does not re-price it; the editor's reset baselines follow the version's rate since B-183. Pinned by `js/lib/costgrid-version-rate.test.js`.
 
+Current text (backlog cycle 5, B-227): the confirmation ends "Role rates already saved in this version keep their value. The new rate applies to roles added afterwards, to a change of ratecard and to resetting a custom rate." Pinned by `js/lib/costgrid-rate-card-export.test.js`.
+
 ## Pipeline year on the Draft, remembered year (2026-11-04)
 
 Spec `docs/superpowers/specs/2026-11-04-pipeline-year-persistence-design.md`, plan `docs/superpowers/plans/2026-11-04-pipeline-year-persistence.md`.

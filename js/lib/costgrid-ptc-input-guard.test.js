@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { commitMoneyCell } from './cg-rates.js';
 
 const root = path.resolve(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'costgrid.html'), 'utf8');
@@ -12,20 +13,14 @@ const fnOf = (name, args) => {
   return new Function('window', 'cgScheduleAutoSave', ...args, inner);
 };
 
-function makeVm() {
+function makeVm(invalid = {}) {
   const calls = { save: 0 };
   const vm = {
-    ptcFocusedTask: null, ptcRaw: '', ptcInvalid: false, ptcSnapshot: null,
+    ptcFocusedTask: null, ptcRaw: '', ptcInvalid: invalid,
     draft: { currency: 'EUR' }, currencies: [],
-    moneyInput(v) { return String(v); },
+    moneyInput(v) { return v ? String(v).replace('.', ',') : ''; },
   };
-  const win = {
-    readMoneyInput: (t) => {
-      const s = String(t).trim();
-      if (s === '') return null;
-      return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
-    },
-  };
+  const win = { commitMoneyCell };
   const run = (name, ...args) => {
     const f = fnOf(name, name === 'onPtcFocus' ? ['task'] : name === 'onPtcInput' ? ['task', 'event'] : ['task']);
     return f.call(vm, win, () => { calls.save++; }, ...args);
@@ -45,54 +40,65 @@ describe('costgrid.html task PTC input', () => {
     expect(input).toContain('@focus="onPtcFocus(task)"');
     expect(input).toContain('@input="onPtcInput(task, $event)"');
     expect(input).toContain('@blur="onPtcBlur(task)"');
-    expect(input).toContain("'is-invalid': ptcInvalid && ptcFocusedTask === task.taskId");
+    expect(input).toContain("'is-invalid': ptcInvalid[task.taskId] !== undefined");
     expect(input).toContain("moneyFormatExample(draft.currency || 'EUR', currencies)");
   });
 
-  it('declares its state', () => {
-    expect(html).toMatch(/ptcInvalid: false/);
-    expect(html).toMatch(/ptcSnapshot: null/);
+  it('shows the invalid text kept for a task when the cell is not focused', () => {
+    expect(input).toContain('(ptcInvalid[task.taskId] !== undefined ? ptcInvalid[task.taskId] :');
   });
 
-  it('invalid text flags and leaves the value; blur restores the snapshot', () => {
+  it('declares its state per task', () => {
+    expect(html).toMatch(/ptcInvalid: \{\}/);
+    expect(html).not.toMatch(/ptcSnapshot/);
+  });
+
+  it('typing keeps the text and writes nothing', () => {
     const { vm, calls, run } = makeVm();
     const task = { taskId: 't1', ptc: 5 };
     run('onPtcFocus', task);
-    expect(vm.ptcSnapshot).toBe(5);
     expect(vm.ptcFocusedTask).toBe('t1');
     run('onPtcInput', task, { target: { value: '12a' } });
-    expect(vm.ptcInvalid).toBe(true);
+    expect(vm.ptcRaw).toBe('12a');
     expect(task.ptc).toBe(5);
     expect(calls.save).toBe(0);
+  });
+
+  it('an invalid text on blur is kept by task id and the value is untouched', () => {
+    const { vm, calls, run } = makeVm();
+    const task = { taskId: 't1', ptc: 5 };
+    run('onPtcFocus', task);
+    run('onPtcInput', task, { target: { value: '12a' } });
     run('onPtcBlur', task);
+    expect(vm.ptcInvalid).toEqual({ t1: '12a' });
     expect(task.ptc).toBe(5);
-    expect(calls.save).toBe(1);
-    expect(vm.ptcInvalid).toBe(false);
-    expect(vm.ptcSnapshot).toBe(null);
+    expect(calls.save).toBe(0);
     expect(vm.ptcFocusedTask).toBe(null);
     expect(vm.ptcRaw).toBe('');
   });
 
-  it('blur after a valid write then an invalid keystroke restores the focus snapshot', () => {
-    const { vm, run } = makeVm();
+  it('a valid text on blur writes the value, a blank writes 0, each clearing the mark', () => {
+    const { vm, calls, run } = makeVm({ t1: 'zz' });
     const task = { taskId: 't1', ptc: 5 };
     run('onPtcFocus', task);
-    run('onPtcInput', task, { target: { value: '7' } });
-    expect(task.ptc).toBe(7);
-    run('onPtcInput', task, { target: { value: '7x' } });
+    expect(vm.ptcRaw).toBe('zz');
+    run('onPtcInput', task, { target: { value: '12,5' } });
     run('onPtcBlur', task);
-    expect(task.ptc).toBe(5);
-  });
-
-  it('blank writes 0 and a number writes the number, each autosaving', () => {
-    const { vm, calls, run } = makeVm();
-    const task = { taskId: 't1', ptc: 5 };
+    expect(task.ptc).toBe(12.5);
+    expect(vm.ptcInvalid).toEqual({});
     run('onPtcFocus', task);
     run('onPtcInput', task, { target: { value: '' } });
+    run('onPtcBlur', task);
     expect(task.ptc).toBe(0);
-    run('onPtcInput', task, { target: { value: '12.5' } });
-    expect(task.ptc).toBe(12.5);
-    expect(vm.ptcInvalid).toBe(false);
     expect(calls.save).toBe(2);
+  });
+
+  it('an unchanged cell saves nothing', () => {
+    const { calls, run } = makeVm();
+    const task = { taskId: 't1', ptc: 5 };
+    run('onPtcFocus', task);
+    run('onPtcBlur', task);
+    expect(task.ptc).toBe(5);
+    expect(calls.save).toBe(0);
   });
 });

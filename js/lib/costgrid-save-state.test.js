@@ -18,9 +18,9 @@ function method(head, stubs) {
 }
 
 describe('leaving the editor', () => {
-  let dirty, cgAsk, loc, ctx, writes;
+  let dirty, blocked, cgAsk, loc, ctx, writes;
   const pageStubs = () => ({
-    cgIsDraftDirty: () => dirty,
+    cgNeedsSaveFirst: () => dirty || blocked,
     cgAsk,
     showDashboardView: vi.fn(id => { loc.href = '/portfolio.html#' + id; }),
     cgAutoSave: vi.fn(() => { writes++; }),
@@ -28,7 +28,7 @@ describe('leaving the editor', () => {
     window: { location: loc },
   });
   beforeEach(() => {
-    dirty = false; writes = 0;
+    dirty = false; blocked = false; writes = 0;
     cgAsk = vi.fn();
     loc = { href: '/costgrid.html' };
     ctx = { verId: 'v1', cgId: 'cg1', openVersion: vi.fn(async () => {}), backSaving: false };
@@ -65,6 +65,21 @@ describe('leaving the editor', () => {
     expect(loc.href).toBe('/costgrid.html');
     expect(ctx.openVersion).not.toHaveBeenCalled();
     expect(d.s.showDashboardView).not.toHaveBeenCalled();
+  });
+
+  it('a clean draft with only an invalid cell still asks before leaving, and beforeunload prevents', async () => {
+    blocked = true;
+    const m = methods();
+    await m.goBack.call(ctx);
+    await m.switchVersion.call(ctx, 'v2');
+    m.openLinkedProject.call(ctx, 'p1');
+    expect(cgAsk).toHaveBeenCalledTimes(3);
+    for (const call of cgAsk.mock.calls) expect(call.slice(0, 3)).toEqual(LEAVE);
+    expect(ctx.openVersion).not.toHaveBeenCalled();
+    const { onBeforeUnload } = method('onBeforeUnload(e) {', pageStubs());
+    const ev = { preventDefault: vi.fn(), returnValue: undefined };
+    onBeforeUnload.call({}, ev);
+    expect(ev.preventDefault).toHaveBeenCalled();
   });
 
   it('Leave proceeds without any write', async () => {
@@ -147,7 +162,7 @@ describe('the save status', () => {
 describe('Save first?', () => {
   function confirmWith({ dirty, outcome }) {
     const cgAsk = vi.fn();
-    const stubs = { cgIsDraftDirty: () => dirty, cgAsk, cgSaveVersion: vi.fn(async () => outcome) };
+    const stubs = { cgNeedsSaveFirst: () => dirty, cgAsk, cgSaveVersion: vi.fn(async () => outcome) };
     const names = Object.keys(stubs);
     const fn = new Function(...names, `${extractBlock(js, 'function cgConfirmSaveFirst(')}; return cgConfirmSaveFirst;`)(...names.map(n => stubs[n]));
     return { fn, cgAsk, stubs };
@@ -197,7 +212,7 @@ describe('Save first?', () => {
   it('Generate, Publish, New version and Clone of the open version ask "Save first?" when dirty', async () => {
     const asked = [];
     const base = {
-      cgIsDraftDirty: () => true,
+      cgIsDraftDirty: () => true, cgNeedsSaveFirst: () => true,
       cgConfirmSaveFirst: vi.fn((proceed, abort) => { asked.push('ask'); if (abort) abort(); }),
       _cgActiveCgId: 'cg1', _cgActiveVersionId: 'v1',
       _cgDraft: { versionId: 'v1', pipeline: 'Draft', projectName: 'P', phases: [], linkedProjects: [] },
@@ -223,7 +238,7 @@ describe('Save first?', () => {
   it('Clone of another version than the open one does not ask', async () => {
     const ask = vi.fn();
     const stubs = {
-      cgIsDraftDirty: () => true, cgConfirmSaveFirst: ask,
+      cgIsDraftDirty: () => true, cgNeedsSaveFirst: () => true, cgConfirmSaveFirst: ask,
       _cgActiveCgId: 'cg1', _cgActiveVersionId: 'v1', _cgCloneInFlight: false,
       cgLoadStructureFromApi: vi.fn(async () => false), showInfo: vi.fn(), cgLoad: () => null,
     };
@@ -231,6 +246,158 @@ describe('Save first?', () => {
     const clone = new Function(...names, 'window', `${extractBlock(js, 'async function cgCloneGrid(')}; return cgCloneGrid;`)(...names.map(n => stubs[n]), window);
     await clone('cg2', 'v9');
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('Save blocked by a cell that is not an amount', () => {
+  function editor({ dirty = true } = {}) {
+    const stubs = { dirty, _cgVueApp: null, cgAutoSave: vi.fn(async () => ({ kind: 'ok' })), clearTimeout: () => {}, _cgAutoSaveTimer: null };
+    const src = ['function cgSetSaveState(', 'function cgRefreshSaveState(', 'function cgSetSaveBlock(', 'async function cgSaveVersion(']
+      .map(h => extractBlock(js, h)).join('\n');
+    const make = new Function('stubs', `
+      const { _cgVueApp, cgAutoSave, clearTimeout, _cgAutoSaveTimer } = stubs;
+      const cgIsDraftDirty = () => stubs.dirty;
+      let _cgSaving = false;
+      let _cgSaveBlock = null;
+      const cgSaveState = { status: 'saved', message: '', reloadable: false };
+      ${src}
+      return { cgSetSaveBlock, cgSaveVersion, cgRefreshSaveState, cgSaveState, setSaving: v => { _cgSaving = v; } };`);
+    return { ...make(stubs), stubs };
+  }
+
+  it('a blocked Save answers a rule outcome, sends nothing and shows the message as failed', async () => {
+    const e = editor();
+    e.cgSetSaveBlock('m');
+    expect(e.cgSaveState).toMatchObject({ status: 'failed', message: 'm', blocked: true });
+    expect(await e.cgSaveVersion()).toEqual({ kind: 'rule', message: 'm' });
+    expect(e.stubs.cgAutoSave).not.toHaveBeenCalled();
+    expect(e.cgSaveState.status).toBe('failed');
+  });
+
+  it('a block set while a Save is in flight is shown when that Save ends', () => {
+    const e = editor();
+    e.setSaving(true);
+    e.cgSaveState.status = 'saving';
+    e.cgSetSaveBlock('m');
+    expect(e.cgSaveState.status).toBe('saving');
+    e.setSaving(false);
+    e.cgRefreshSaveState(); // what the end of a successful Save calls (js/api-sync.js)
+    expect(e.cgSaveState).toMatchObject({ status: 'failed', message: 'm', blocked: true });
+  });
+
+  it('lifting the block returns the state to dirty, then Save saves', async () => {
+    const e = editor();
+    e.cgSetSaveBlock('m');
+    e.cgSetSaveBlock(null);
+    expect(e.cgSaveState).toMatchObject({ status: 'dirty', message: '', blocked: false });
+    expect(await e.cgSaveVersion()).toEqual({ kind: 'ok' });
+    expect(e.stubs.cgAutoSave).toHaveBeenCalledTimes(1);
+    const clean = editor({ dirty: false });
+    clean.cgSetSaveBlock('m');
+    clean.cgSetSaveBlock(null);
+    expect(clean.cgSaveState.status).toBe('saved');
+  });
+
+  it('cgNeedsSaveFirst is true for a dirty draft or an active block, and the four gates use it', () => {
+    const make = (dirty) => new Function('cgIsDraftDirty', `let _cgSaveBlock = null; ${extractBlock(js, 'function cgNeedsSaveFirst(')}; return { cgNeedsSaveFirst, set: m => { _cgSaveBlock = m; } };`)(() => dirty);
+    const clean = make(false);
+    expect(clean.cgNeedsSaveFirst()).toBe(false);
+    clean.set('m');
+    expect(clean.cgNeedsSaveFirst()).toBe(true);
+    expect(make(true).cgNeedsSaveFirst()).toBe(true);
+    for (const head of ['async function cgPublishDraft(', 'async function cgCreateNewVersionDirect(', 'async function cgCloneGrid(', 'function cgGenerateProject(']) {
+      const src = extractBlock(js, head);
+      expect(src).toContain('cgNeedsSaveFirst()');
+      expect(src).not.toContain('cgIsDraftDirty()');
+    }
+  });
+
+  it('Save first? does not proceed on a clean draft while a block is active', async () => {
+    const cgAsk = vi.fn();
+    const stubs = { cgNeedsSaveFirst: () => true, cgAsk, cgSaveVersion: vi.fn(async () => ({ kind: 'rule', message: 'm' })) };
+    const names = Object.keys(stubs);
+    const fn = new Function(...names, `${extractBlock(js, 'function cgConfirmSaveFirst(')}; return cgConfirmSaveFirst;`)(...names.map(n => stubs[n]));
+    const proceed = vi.fn();
+    const abort = vi.fn();
+    fn(proceed, abort);
+    expect(proceed).not.toHaveBeenCalled();
+    expect(cgAsk).toHaveBeenCalledTimes(1);
+    await cgAsk.mock.calls[0][3]();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(abort).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('removing a cell with an invalid text lifts its mark', () => {
+  const pruneInvalid = extractBlock(html, 'pruneInvalid() {');
+  const syncSaveBlock = extractBlock(html, 'syncSaveBlock() {');
+  const make = (draft, rateInvalid, ptcInvalid) => {
+    const calls = [];
+    const win = { invalidCellsMessage: (n) => (n ? 'blocked' : null) };
+    const stubs = { cgSetSaveBlock: m => calls.push(m), cgScheduleAutoSave: () => {}, showConfirm: (m, ok) => ok(), showInfo: () => {}, window: win };
+    const names = Object.keys(stubs);
+    const o = new Function(...names, `return { ${pruneInvalid}, ${syncSaveBlock},
+      ${extractBlock(html, 'onRemoveColumnClick(role) {')},
+      ${extractBlock(html, 'deleteTask(phase, task) {')} };`)(...names.map(n => stubs[n]));
+    const vm = { draft, rateInvalid, ptcInvalid, isReadOnly: false, removeColumnConfirm: 'R1', openRoleMenuCode: null, isTaskAssigned: () => false };
+    Object.assign(vm, o);
+    return { vm, calls };
+  };
+
+  it('removing the column of an invalid rate leaves no block', () => {
+    const draft = { roles: [{ roleCode: 'R1' }, { roleCode: 'R2' }], phases: [{ tasks: [{ taskId: 't1', hours: {} }] }] };
+    const { vm, calls } = make(draft, { R1: 'abc' }, {});
+    vm.syncSaveBlock();
+    expect(calls.at(-1)).toBe('blocked');
+    vm.onRemoveColumnClick({ roleCode: 'R1' });
+    expect(vm.rateInvalid).toEqual({});
+    vm.syncSaveBlock();
+    expect(calls.at(-1)).toBe(null);
+  });
+
+  it('deleting the task of an invalid PTC leaves no block', () => {
+    const phase = { tasks: [{ taskId: 't1', hours: {} }, { taskId: 't2', hours: {} }] };
+    const draft = { roles: [], phases: [phase] };
+    const { vm, calls } = make(draft, {}, { t1: 'abc' });
+    vm.syncSaveBlock();
+    expect(calls.at(-1)).toBe('blocked');
+    vm.deleteTask(phase, phase.tasks[0]);
+    expect(vm.ptcInvalid).toEqual({});
+    vm.syncSaveBlock();
+    expect(calls.at(-1)).toBe(null);
+  });
+
+  it('"Change role…" on a role with an invalid rate drops its mark', () => {
+    const draft = { roles: [{ roleCode: 'A', roleLabel: 'A', rate: 10 }], phases: [{ tasks: [{ taskId: 't1', hours: { A: 2 } }] }] };
+    const { vm, calls } = make(draft, { A: '107.5' }, {});
+    vm.syncSaveBlock();
+    expect(calls.at(-1)).toBe('blocked');
+    const cb = { value: 'B', dataset: { label: 'B', rate: '20' } };
+    const stubs = {
+      document: { querySelectorAll: () => [cb], getElementById: () => ({}) },
+      bootstrap: { Modal: { getInstance: () => ({ hide: () => {} }) } },
+      alert: () => {}, renderCgEditor: () => {}, cgScheduleAutoSave: () => {},
+      _cgRoleModalMode: 'change', _cgRoleModalSourceCode: 'A', _cgDraft: draft, _cgVueApp: vm,
+    };
+    const names = Object.keys(stubs);
+    new Function(...names, `${extractBlock(js, 'function cgAddSelectedRoles(')}; cgAddSelectedRoles();`)(...names.map(n => stubs[n]));
+    expect(draft.roles[0].roleCode).toBe('B');
+    expect(vm.rateInvalid).toEqual({});
+    vm.syncSaveBlock();
+    expect(calls.at(-1)).toBe(null);
+  });
+
+  it('opening a version empties both maps', () => {
+    const open = extractBlock(html, 'async openVersion(cgId, versionId) {');
+    expect(open).toContain('this.rateInvalid = {}; this.ptcInvalid = {};');
+  });
+
+  it('a mark of a cell still in the draft stays', () => {
+    const draft = { roles: [{ roleCode: 'R1' }], phases: [] };
+    const { vm, calls } = make(draft, { R1: 'abc', GONE: 'x' }, {});
+    vm.syncSaveBlock();
+    expect(vm.rateInvalid).toEqual({ R1: 'abc' });
+    expect(calls.at(-1)).toBe('blocked');
   });
 });
 
@@ -268,7 +435,7 @@ describe('round 1 fixes', () => {
   it('Clone of the open version by a viewer never asks "Save first?"', async () => {
     const ask = vi.fn();
     const stubs = {
-      cgIsDraftDirty: () => true, cgConfirmSaveFirst: ask,
+      cgIsDraftDirty: () => true, cgNeedsSaveFirst: () => true, cgConfirmSaveFirst: ask,
       _cgActiveCgId: 'cg1', _cgActiveVersionId: 'v1', _cgCloneInFlight: false,
       cgLoadStructureFromApi: vi.fn(async () => false), showInfo: vi.fn(),
       cgLoad: () => ({ id: 'cg1', myPermission: 'viewer', versions: [] }),
@@ -287,7 +454,7 @@ describe('round 2 fix', () => {
     const stubs = {
       _cgActiveCgId: 'cg1', _cgActiveVersionId: 'v1',
       get _cgDraft() { return draft; },
-      cgIsDraftDirty: () => false,
+      cgIsDraftDirty: () => false, cgNeedsSaveFirst: () => false,
       cgLoad: () => ({ id: 'cg1', versions: [{ versionId: 'v1', pipeline: 'Draft', versionLabel: 'v1' }] }),
       cgSave: () => {},
       showConfirm: (msg, ok) => ok(),

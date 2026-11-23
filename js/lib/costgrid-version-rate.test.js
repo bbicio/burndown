@@ -102,7 +102,7 @@ describe('pipeline.html refresh-rate confirmation', () => {
     const src = `const o = { ${extractBlock(pipeline, 'confirmRefreshRate() {')} }; return o.confirmRefreshRate;`;
     const fn = new Function('showConfirm', 'Api', src)((...a) => shown.push(a), {});
     fn.call({ selectedCgId: 'cg1', selectedVerId: 'v1', selectedVersion: { currency: 'USD', currencyRate: 1.1 }, liveRate: 1.2 });
-    expect(shown[0][0]).toContain('Budget amounts and role rates remain in USD. Only the EUR equivalent changes. In the editor, a change of ratecard or a rate reset uses the new rate.');
+    expect(shown[0][0]).toContain('Budget amounts and role rates remain in USD. Only the EUR equivalent changes. Role rates already saved in this version keep their value. The new rate applies to roles added afterwards, to a change of ratecard and to resetting a custom rate.');
     expect(shown[0][0]).not.toContain('reset to');
     expect(shown[0][0]).not.toContain('recalculated');
   });

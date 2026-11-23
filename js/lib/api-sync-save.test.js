@@ -54,7 +54,7 @@ function build() {
   const names = Object.keys(stubs);
   const body = `
     let _cgActiveCgId = 'cg1', _cgActiveVersionId = 'v1', _cgDraft = null, _cgBase = null, _cgSaving = false;
-    let _cgAutoSaveTimer = null, _cgVueApp = null;
+    let _cgAutoSaveTimer = null, _cgVueApp = null, _cgSaveBlock = null;
     ${flag}
     const cgSaveState = { status: 'saved', message: '', reloadable: false };
     const _cgCurrencyChangePending = new Set();
