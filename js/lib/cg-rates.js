@@ -1,4 +1,4 @@
-import { readMoneyInput, moneyFormatExample } from './money.js';
+import { readMoneyInput, moneyFormatExample } from './money.js?v=6';
 
 // The cost grid's rate and PTC cells commit their text when the field is left: what the text means.
 // `stored`: the amount the cell was opened with (readMoneyInput keeps it when the text is unchanged).

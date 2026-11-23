@@ -192,7 +192,7 @@ An offer is split into phases, each phase into tasks, and each task has hours pe
 <summary>Details</summary>
 
 - A role's rate comes from the client's rate card if it has one, otherwise from the role's default in the offer's currency, otherwise from the euro rate converted at the offer's exchange rate.
-- A rate typed by hand is marked "Custom"; a rate of 0 is shown as "Missing rate" unless it was typed on purpose. Rates are typed in the offer's currency format and the cell shows the expected format when the text is not a valid amount.
+- A rate typed by hand is marked "Custom"; a rate of 0 is shown as "Missing rate" unless it was typed on purpose. Rates are typed in the offer's currency format; a text that is not a valid amount stays outlined in red with the expected format, and Save is refused until it is fixed.
 - Each role column has a menu to move it left or right, **Change role…**, **Duplicate with another role…**, **Reset rate** (when the rate is custom) and **Remove column**. Remove asks for a second click on the same item before it deletes the hours.
 - A saved offer is never repriced by itself. Rates change only when you change the rate card or the currency, or reset a single role.
 - Pass-through costs are entered per task, in the offer's currency.

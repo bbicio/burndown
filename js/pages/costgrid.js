@@ -670,7 +670,7 @@ Vue.createApp({
     },
     async switchVersion(verId) {
       if (verId === this.verId) return;
-      if (cgIsDraftDirty()) {
+      if (cgNeedsSaveFirst()) {
         cgAsk('You have unsaved changes. Leave without saving?', 'Leave', 'Stay', () => this.openVersion(this.cgId, verId));
         return;
       }
@@ -678,7 +678,7 @@ Vue.createApp({
     },
     async goBack() {
       const leave = () => { this.leaving = true; window.location.href = '/pipeline.html'; };
-      if (cgIsDraftDirty()) { cgAsk('You have unsaved changes. Leave without saving?', 'Leave', 'Stay', leave); return; }
+      if (cgNeedsSaveFirst()) { cgAsk('You have unsaved changes. Leave without saving?', 'Leave', 'Stay', leave); return; }
       leave();
     },
     onSaveState(state) { this.saveState = state; },
@@ -687,7 +687,7 @@ Vue.createApp({
     onAnyInput() { if (this.draft) cgRefreshSaveState(); },
     // Sidebar links, closing or reloading the tab: the browser's own question, only with unsaved changes.
     onBeforeUnload(e) {
-      if (this.leaving || !cgIsDraftDirty()) return;
+      if (this.leaving || !cgNeedsSaveFirst()) return;
       e.preventDefault();
       e.returnValue = '';
     },
@@ -827,7 +827,7 @@ Vue.createApp({
     publishDraft() { cgPublishDraft(); },
     openLinkedProject(projId) {
       const leave = () => { this.leaving = true; showDashboardView(projId); };
-      if (cgIsDraftDirty()) { cgAsk('You have unsaved changes. Leave without saving?', 'Leave', 'Stay', leave); return; }
+      if (cgNeedsSaveFirst()) { cgAsk('You have unsaved changes. Leave without saving?', 'Leave', 'Stay', leave); return; }
       leave();
     },
     exportXls() { cgExportXls(); },

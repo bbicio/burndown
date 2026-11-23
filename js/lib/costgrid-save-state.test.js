@@ -18,9 +18,9 @@ function method(head, stubs) {
 }
 
 describe('leaving the editor', () => {
-  let dirty, cgAsk, loc, ctx, writes;
+  let dirty, blocked, cgAsk, loc, ctx, writes;
   const pageStubs = () => ({
-    cgIsDraftDirty: () => dirty,
+    cgNeedsSaveFirst: () => dirty || blocked,
     cgAsk,
     showDashboardView: vi.fn(id => { loc.href = '/portfolio.html#' + id; }),
     cgAutoSave: vi.fn(() => { writes++; }),
@@ -28,7 +28,7 @@ describe('leaving the editor', () => {
     window: { location: loc },
   });
   beforeEach(() => {
-    dirty = false; writes = 0;
+    dirty = false; blocked = false; writes = 0;
     cgAsk = vi.fn();
     loc = { href: '/costgrid.html' };
     ctx = { verId: 'v1', cgId: 'cg1', openVersion: vi.fn(async () => {}), backSaving: false };
@@ -65,6 +65,21 @@ describe('leaving the editor', () => {
     expect(loc.href).toBe('/costgrid.html');
     expect(ctx.openVersion).not.toHaveBeenCalled();
     expect(d.s.showDashboardView).not.toHaveBeenCalled();
+  });
+
+  it('a clean draft with only an invalid cell still asks before leaving, and beforeunload prevents', async () => {
+    blocked = true;
+    const m = methods();
+    await m.goBack.call(ctx);
+    await m.switchVersion.call(ctx, 'v2');
+    m.openLinkedProject.call(ctx, 'p1');
+    expect(cgAsk).toHaveBeenCalledTimes(3);
+    for (const call of cgAsk.mock.calls) expect(call.slice(0, 3)).toEqual(LEAVE);
+    expect(ctx.openVersion).not.toHaveBeenCalled();
+    const { onBeforeUnload } = method('onBeforeUnload(e) {', pageStubs());
+    const ev = { preventDefault: vi.fn(), returnValue: undefined };
+    onBeforeUnload.call({}, ev);
+    expect(ev.preventDefault).toHaveBeenCalled();
   });
 
   it('Leave proceeds without any write', async () => {
@@ -246,7 +261,7 @@ describe('Save blocked by a cell that is not an amount', () => {
       let _cgSaveBlock = null;
       const cgSaveState = { status: 'saved', message: '', reloadable: false };
       ${src}
-      return { cgSetSaveBlock, cgSaveVersion, cgSaveState };`);
+      return { cgSetSaveBlock, cgSaveVersion, cgRefreshSaveState, cgSaveState, setSaving: v => { _cgSaving = v; } };`);
     return { ...make(stubs), stubs };
   }
 
@@ -257,6 +272,17 @@ describe('Save blocked by a cell that is not an amount', () => {
     expect(await e.cgSaveVersion()).toEqual({ kind: 'rule', message: 'm' });
     expect(e.stubs.cgAutoSave).not.toHaveBeenCalled();
     expect(e.cgSaveState.status).toBe('failed');
+  });
+
+  it('a block set while a Save is in flight is shown when that Save ends', () => {
+    const e = editor();
+    e.setSaving(true);
+    e.cgSaveState.status = 'saving';
+    e.cgSetSaveBlock('m');
+    expect(e.cgSaveState.status).toBe('saving');
+    e.setSaving(false);
+    e.cgRefreshSaveState(); // what the end of a successful Save calls (js/api-sync.js)
+    expect(e.cgSaveState).toMatchObject({ status: 'failed', message: 'm', blocked: true });
   });
 
   it('lifting the block returns the state to dirty, then Save saves', async () => {
@@ -339,6 +365,31 @@ describe('removing a cell with an invalid text lifts its mark', () => {
     expect(vm.ptcInvalid).toEqual({});
     vm.syncSaveBlock();
     expect(calls.at(-1)).toBe(null);
+  });
+
+  it('"Change role…" on a role with an invalid rate drops its mark', () => {
+    const draft = { roles: [{ roleCode: 'A', roleLabel: 'A', rate: 10 }], phases: [{ tasks: [{ taskId: 't1', hours: { A: 2 } }] }] };
+    const { vm, calls } = make(draft, { A: '107.5' }, {});
+    vm.syncSaveBlock();
+    expect(calls.at(-1)).toBe('blocked');
+    const cb = { value: 'B', dataset: { label: 'B', rate: '20' } };
+    const stubs = {
+      document: { querySelectorAll: () => [cb], getElementById: () => ({}) },
+      bootstrap: { Modal: { getInstance: () => ({ hide: () => {} }) } },
+      alert: () => {}, renderCgEditor: () => {}, cgScheduleAutoSave: () => {},
+      _cgRoleModalMode: 'change', _cgRoleModalSourceCode: 'A', _cgDraft: draft, _cgVueApp: vm,
+    };
+    const names = Object.keys(stubs);
+    new Function(...names, `${extractBlock(js, 'function cgAddSelectedRoles(')}; cgAddSelectedRoles();`)(...names.map(n => stubs[n]));
+    expect(draft.roles[0].roleCode).toBe('B');
+    expect(vm.rateInvalid).toEqual({});
+    vm.syncSaveBlock();
+    expect(calls.at(-1)).toBe(null);
+  });
+
+  it('opening a version empties both maps', () => {
+    const open = extractBlock(html, 'async openVersion(cgId, versionId) {');
+    expect(open).toContain('this.rateInvalid = {}; this.ptcInvalid = {};');
   });
 
   it('a mark of a cell still in the draft stays', () => {

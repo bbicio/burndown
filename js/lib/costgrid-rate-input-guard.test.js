@@ -27,7 +27,7 @@ describe('costgrid.html role rate input', () => {
     expect(inp).not.toContain('readMoneyInput');
     expect(inp).not.toContain('role.rate');
     expect(blur).toContain('window.commitMoneyCell(');
-    expect(html).toContain('<script type="module" src="js/lib/cg-rates.js?v=2"></script>');
+    expect(html).toContain('<script type="module" src="js/lib/cg-rates.js?v=3"></script>');
   });
 
   it('shows the invalid text kept for a role when the cell is not focused', () => {
@@ -75,6 +75,17 @@ describe('costgrid.html role rate input', () => {
       const type = (t) => { m.onRateFocus.call(vm, role); m.onRateInput.call(vm, role, { target: { value: t } }); };
       return { vm, role, calls, m, type, blur: () => m.onRateBlur.call(vm, role) };
     }
+
+    it('the blur commits synchronously, so Save clicked from the focused cell sends the typed value', () => {
+      // mousedown on Save blurs the cell before the click: the value must be in the draft by then.
+      for (const head of ['onRateBlur(role) {', 'onPtcBlur(task) {']) {
+        expect(src(head)).not.toMatch(/await |setTimeout|\$nextTick|Promise/);
+      }
+      const s = setup({});
+      s.type('70');
+      s.blur();
+      expect(s.role.rate).toBe(70);
+    });
 
     it('typing writes nothing to the role', () => {
       const s = setup({});

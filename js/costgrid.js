@@ -468,6 +468,8 @@ function cgAddSelectedRoles() {
         delete task.hours[oldCode];
       }
     }));
+    // An invalid rate text of the replaced role cannot be corrected any more: its mark goes with it.
+    if (_cgVueApp && typeof _cgVueApp.pruneInvalid === 'function') _cgVueApp.pruneInvalid();
 
   } else if (_cgRoleModalMode === 'duplicate') {
     const cb = checked[0];
@@ -729,8 +731,11 @@ function cgSetSaveBlock(message) {
 }
 
 // saved or dirty from the draft against its base; a Save in flight or a failed one stays shown until the next Save.
+// An active Save block is shown instead, also when it was set while a Save was in flight.
 function cgRefreshSaveState() {
-  if (_cgSaving || cgSaveState.status === 'failed') return;
+  if (_cgSaving) return;
+  if (_cgSaveBlock) { cgSetSaveState({ status: 'failed', message: _cgSaveBlock, blocked: true }); return; }
+  if (cgSaveState.status === 'failed') return;
   cgSetSaveState({ status: cgIsDraftDirty() ? 'dirty' : 'saved' });
 }
 
