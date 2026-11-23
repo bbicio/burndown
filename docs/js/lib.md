@@ -304,7 +304,7 @@ Page behaviour: `docs/pages/config.md` "Currencies". Tests: `master-currencies.t
 
 ## dates.js (2026-10-24, dates C1)
 
-The single implementation of date validation, ordering and typed-text parsing for the browser (`<script type="module">`, `window.*` bridge for each export). Pure. Loaded by `costgrid.html`, `project-config.html`, `pipeline.html`, `portfolio.html` and `program.html` (every page that loads `api-sync.js` loads it too). Rules to keep: `CLAUDE.md`'s "Dates".
+The single implementation of date validation, ordering and typed-text parsing for the browser (`<script type="module">`, `window.*` bridge for each export). Pure. Which pages must load it, every page that loads `api-sync.js` among them: `js/lib/dates-guard.test.js`. Rules to keep: `CLAUDE.md`'s "Dates".
 
 - `isMonth(v)`: `YYYYMM` is a real calendar month. `isDay(v)`: `YYYYMMDD` or `YYYY-MM-DD` is a real calendar day.
 - `toYmd(v)`, `toIso(v)`: each accepts either day format and returns `YYYYMMDD` / `YYYY-MM-DD`, `null` for an invalid day.
