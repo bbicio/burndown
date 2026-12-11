@@ -18,11 +18,12 @@
 // POST /api/cost-grids {name} -> POST …/versions {label, startDate YYYYMM, endDate, currency, clientId, projectName, pipelineYear}
 // -> PUT …/:vId {version, structure:{phases:[{phaseName, tasks:[{taskName, taskStartDate, taskEndDate, hours:{code:n}}]}], roles:[{roleCode, rate}]}}
 // -> PUT …/tags/:itemId -> POST …/publish -> PUT …/:vId {version, header:{pipeline}}; POST /api/programs {id, name};
-// POST /api/projects {name, code, programId, clientId, startDate, endDate, currency, pipeline, status, cgVersionId}
-// -> PUT /api/projects/:id/tasks [{name, startDate, endDate, resources:[{role, soldHours, hourlyRate}]}]
-// -> POST …/versions/:vId/linked-projects {projectId, taskIds, taskNames}; POST /api/timesheets/upload?projectCode= (CSV).
+// POST …/versions/:vId/projects {name, code, programId, clientId, startDate, endDate,
+// tasks:[{name, startDate, endDate, resources:[{role, soldHours, hourlyRate}]}], taskIds, taskNames} (Generate)
+// -> PUT /api/projects/:id {version, header:{status}}; POST /api/timesheets/upload?projectCode= (.xlsx).
 
 const D = require('./seed-smoke-data');
+const XLSX = require('xlsx');
 
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
@@ -50,9 +51,16 @@ async function must(method, path, body) {
   if (r.status < 200 || r.status >= 300) throw new Error(`${method} ${path} -> ${r.status} ${JSON.stringify(r.data)}`);
   return r.data;
 }
+// The upload accepts only .xlsx: the CSV rows become one sheet, dates kept as ISO text, hours as numbers.
+function csvToXlsx(csv) {
+  const rows = csv.split('\n').map((line, i) => line.split(',').map((v, j) => (i > 0 && j === 5 ? Number(v) : v)));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Actuals');
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+}
 async function upload(csv, code) {
   const form = new FormData();
-  form.append('file', new Blob([csv], { type: 'text/csv' }), 'ts.csv');
+  form.append('file', new Blob([csvToXlsx(csv)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'ts.xlsx');
   const res = await fetch(`${url}/api/timesheets/upload?projectCode=${encodeURIComponent(code)}`, { method: 'POST', headers: { Cookie: cookie }, body: form });
   let data = null; try { data = await res.json(); } catch { /* no body */ }
   if (res.status !== 201) throw new Error(`upload ${code} -> ${res.status} ${JSON.stringify(data)}`);
@@ -133,17 +141,19 @@ async function main() {
     versionOf[o.name] = ver.id;
 
     if (o.projectCode) {
-      const proj = await must('POST', '/api/projects', {
-        name: o.name, code: o.projectCode, programId: o.program ? D.PROGRAM.id : undefined, clientId: clientId[o.client],
-        startDate: ym(period.start), endDate: ym(period.end), currency: o.currency, pipeline: o.stage, status: 'Started', cgVersionId: ver.id,
-      });
-      await must('PUT', `/api/projects/${proj.id}/tasks`, slices.map((s) => ({
-        name: s.task, startDate: compact(s.start), endDate: compact(s.end),
-        resources: s.roles.map((r) => ({ role: r.role, soldHours: r.hours, hourlyRate: roles.find((x) => x.roleCode === r.role).rate })),
-      })));
       const structure = await must('GET', `${base}/structure`);
       const tasks = structure.phases.flatMap((p) => p.tasks);
-      await must('POST', `${base}/linked-projects`, { projectId: proj.id, taskIds: tasks.map((t) => t.id), taskNames: tasks.map((t) => t.title) });
+      // Generate: project (currency and stage of the version), tasks and link in one call; status set afterwards.
+      const proj = await must('POST', `${base}/projects`, {
+        name: o.name, code: o.projectCode, programId: o.program ? D.PROGRAM.id : undefined, clientId: clientId[o.client],
+        startDate: ym(period.start), endDate: ym(period.end),
+        tasks: slices.map((s) => ({
+          name: s.task, startDate: compact(s.start), endDate: compact(s.end),
+          resources: s.roles.map((r) => ({ role: r.role, soldHours: r.hours, hourlyRate: roles.find((x) => x.roleCode === r.role).rate })),
+        })),
+        taskIds: tasks.map((t) => t.id), taskNames: tasks.map((t) => t.title),
+      });
+      await must('PUT', `/api/projects/${proj.id}`, { version: proj.version, header: { status: 'Started' } });
     }
   }
   for (const o of D.OFFERS.filter((x) => x.projectCode)) await upload(D.buildActualsCsv(o.projectCode, today), o.projectCode);
