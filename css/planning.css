@@ -450,6 +450,19 @@ body.pp-fullwidth .app-container { --app-pad: 12px; max-width: 100% !important; 
 .ta-tag { margin: 0 var(--space-1) var(--space-1) 0; }
 .ta-flags { font-size: var(--text-2xs); color: var(--color-danger-text); }
 .ta-rationale { min-width: 220px; white-space: normal; }
+.ta-empty { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+
+/* ---- Team assistant full screen (768px and up: ta-full is never set on the phone) ---- */
+#teamAssistantPanel.ta-full {
+  right: -100vw; width: 100vw; border-left: 0;
+  display: grid; grid-template-columns: minmax(320px, 34%) 1fr; grid-template-rows: auto 1fr;
+}
+#teamAssistantPanel.ta-full.open { right: 0; }
+.ta-full .ta-header { grid-column: 1 / -1; }
+.ta-full .ta-convo { min-height: 0; overflow-y: auto; border-right: 1px solid var(--border-light); }
+.ta-full .ta-chat { max-height: none; flex: 1; min-height: 160px; }
+.ta-full .ta-composer { margin-top: auto; border-top: 1px solid var(--border-light); border-bottom: 0; }
+.ta-full .ta-tables { min-height: 0; overflow: auto; }
 
 /* ---- Smartphone: Team assistant (after its base rules above, so these win) ---- */
 @media (max-width: 767.98px) {

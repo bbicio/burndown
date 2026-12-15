@@ -52,7 +52,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         suppressed: { byrole: new Set(), byproject: new Set(), byowner: new Set() },
         legendOpen: false, isTablet: false, isPhone: false, phonePeriodIdx: 0, phoneIdxReset: true, projectQuery: '', periodMenuOpen: false,
         taOpen: false, taProjectId: '', taMessages: [], taInput: '', taBusy: false, taTables: null, taParams: {}, taError: null, taRoles: [],
-        taHelpOpen: false,
+        // taFull: the panel's full-screen choice, kept for the visit (closing the panel does not reset it), never stored
+        taHelpOpen: false, taFull: false,
       };
     },
     computed: {

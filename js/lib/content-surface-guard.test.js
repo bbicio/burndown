@@ -310,7 +310,7 @@ describe('planning grid (2026-11-02, planning redesign)', () => {
     expect(panel).toBeGreaterThan(-1);
     const before = html.slice(Math.max(0, panel - 400), panel);
     expect(before).toMatch(/class="pl-ta-backdrop"/);
-    const header = html.slice(panel, html.indexOf('</div>', html.indexOf('class="ta-header"', panel)) + 400);
+    const header = html.slice(panel, html.indexOf('class="ta-convo"', panel));
     expect(header).not.toContain('btn-close-white');
     expect(html).not.toContain('🤖');
     expect(header).toMatch(/<button[^>]*aria-label="Close Team assistant"[^>]*>\s*<ph-icon name="close"/);

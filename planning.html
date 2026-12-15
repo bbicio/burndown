@@ -397,7 +397,7 @@
   </div>
 
 <div v-if="isAdminUser" class="pl-ta-backdrop" :class="{ open: taOpen }" aria-hidden="true" @click="taOpen = false"></div>
-<div id="teamAssistantPanel" v-if="isAdminUser" :class="{ open: taOpen }" role="dialog" aria-modal="true" aria-labelledby="taTitle" :aria-hidden="taOpen ? 'false' : 'true'">
+<div id="teamAssistantPanel" v-if="isAdminUser" :class="{ open: taOpen, 'ta-full': taFull && !isPhone }" role="dialog" aria-modal="true" aria-labelledby="taTitle" :aria-hidden="taOpen ? 'false' : 'true'">
   <div class="ta-header">
     <div class="ta-header-main">
       <h2 class="ta-title" id="taTitle"><ph-icon name="team" :size="16"></ph-icon> Team assistant</h2>
@@ -410,6 +410,7 @@
       </span>
     </div>
     <div class="ta-header-actions">
+      <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" :aria-pressed="taFull ? 'true' : 'false'" :aria-label="taFull ? 'Exit full screen' : 'Expand to full screen'" :title="taFull ? 'Exit full screen' : 'Expand to full screen'" @click="taFull = !taFull"><ph-icon :name="taFull ? 'minimize' : 'maximize'"></ph-icon></button>
       <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" aria-label="Close Team assistant" @click="taOpen = false"><ph-icon name="close"></ph-icon></button>
       <button v-else type="button" class="btn btn-ghost pl-sheet-close" aria-label="Close Team assistant" @click="taOpen = false">Close</button>
     </div>
@@ -445,6 +446,7 @@
   </div>
   <div class="ta-tables">
     <div v-if="taError" class="alert alert-warning alert-sm">{{ taError }}</div>
+    <p v-if="taFull && !isPhone && !taTables" class="ta-empty">The best, alternative and available teams appear here. Pick a project, then press Calculate team or ask in the chat.</p>
     <template v-if="taTables">
       <section v-for="key in ['best', 'alternative', 'available']" :key="key" class="ta-section">
         <h3 class="ta-section-title">{{ tableTitle(key) }}</h3>

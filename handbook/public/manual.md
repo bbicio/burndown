@@ -279,6 +279,8 @@ The answer is three tables for each role the project needs: the best team (peopl
 
 The **ⓘ** button next to the panel's title explains how the assistant works and what the three tables mean. A click outside it, the button again or Esc closes the explanation; a second Esc closes the panel.
 
+On a screen 768px wide or more, the full-screen button in the panel's header spreads the panel over the whole window: the conversation on the left, the three tables on the right, each scrolling on its own. Press it again to go back to the side panel. PDash keeps your choice while you stay on the page.
+
 <details>
 <summary>Details</summary>
 

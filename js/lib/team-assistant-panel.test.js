@@ -176,3 +176,56 @@ describe('Team assistant panel — Esc and click outside', () => {
     expect(self.taHelpOpen).toBe(false);
   });
 });
+
+describe('Team assistant panel — full screen', () => {
+  const panel = panelHtml();
+  const header = panel.slice(panel.indexOf('class="ta-header"'), panel.indexOf('class="ta-convo"'));
+  const actions = header.slice(header.indexOf('class="ta-header-actions"'));
+
+  it('puts ta-full on the panel only above the phone layout', () => {
+    const open = panel.slice(0, panel.indexOf('>'));
+    expect(open).toContain(`'ta-full': taFull && !isPhone`);
+    expect(pageJs).toContain('taFull: false');
+  });
+
+  it('has a toggle before the close button, hidden on the phone', () => {
+    const btn = actions.match(/<button[^>]*@click="taFull = !taFull"[^>]*>[^]*?<\/button>/);
+    expect(btn).not.toBeNull();
+    const b = btn[0];
+    expect(b).toContain('v-if="!isPhone"');
+    expect(b).toContain(':aria-pressed="taFull');
+    expect(b).toContain('Exit full screen');
+    expect(b).toContain('Expand to full screen');
+    expect(b).toContain('minimize');
+    expect(b).toContain('maximize');
+    expect(actions.indexOf('@click="taFull = !taFull"')).toBeLessThan(actions.indexOf('aria-label="Close Team assistant"'));
+  });
+
+  it('shows the waiting text in the tables column at full screen only', () => {
+    const tables = panel.slice(panel.indexOf('class="ta-tables"'));
+    const p = tables.match(/<[a-z]+[^>]*v-if="([^"]*)"[^>]*>\s*The best, alternative and available teams appear here\. Pick a project, then press Calculate team or ask in the chat\.\s*</);
+    expect(p).not.toBeNull();
+    expect(p[1]).toContain('taFull');
+    expect(p[1]).toContain('!taTables');
+  });
+
+  it('turns the panel into a two-column grid outside every @media', () => {
+    const full = rule('#teamAssistantPanel.ta-full');
+    expect(full).toMatch(/display:\s*grid/);
+    expect(full).toMatch(/grid-template-columns:\s*minmax\(320px,\s*34%\)\s+1fr/);
+    expect(full).toMatch(/grid-template-rows:\s*auto\s+1fr/);
+    expect(full).toMatch(/width:\s*100vw/);
+    expect(full).toMatch(/right:\s*-100vw/);
+    expect(rule('#teamAssistantPanel.ta-full.open')).toMatch(/right:\s*0/);
+    expect(rule('.ta-full .ta-header')).toMatch(/grid-column:\s*1\s*\/\s*-1/);
+  });
+
+  it('lets the chat fill the left column and both columns scroll on their own', () => {
+    expect(rule('.ta-full .ta-chat')).toMatch(/max-height:\s*none/);
+    expect(rule('.ta-full .ta-chat')).toMatch(/flex:\s*1/);
+    for (const sel of ['.ta-full .ta-convo', '.ta-full .ta-tables']) {
+      expect(rule(sel)).toMatch(/min-height:\s*0/);
+      expect(rule(sel)).toMatch(/overflow(-y)?:\s*auto/);
+    }
+  });
+});
