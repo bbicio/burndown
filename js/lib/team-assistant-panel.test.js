@@ -12,7 +12,7 @@ const pageJs = readFileSync(join(ROOT, 'js/pages/planning.js'), 'utf8');
 
 // One method of the page's Vue options, as a plain function to call with a fake `this`.
 function pageMethod(head) {
-  return new Function(`return { ${extractBlock(pageJs, head)} };`)()[head.slice(0, head.indexOf('('))];
+  return new Function(`return { ${extractBlock(pageJs, head)} };`)()[head.replace(/^async /, '').slice(0, head.replace(/^async /, '').indexOf('('))];
 }
 
 // From `<div id="teamAssistantPanel"` to the `</div>` that closes it.
@@ -227,5 +227,85 @@ describe('Team assistant panel — full screen', () => {
       expect(rule(sel)).toMatch(/min-height:\s*0/);
       expect(rule(sel)).toMatch(/overflow(-y)?:\s*auto/);
     }
+  });
+});
+
+describe('Team assistant panel — download XLSX', () => {
+  const panel = panelHtml();
+  const header = panel.slice(panel.indexOf('class="ta-header"'), panel.indexOf('class="ta-convo"'));
+  const actions = header.slice(header.indexOf('class="ta-header-actions"'));
+
+  it('has the download button before the full-screen toggle, at every width', () => {
+    const btn = actions.match(/<button[^>]*@click="taExport"[^>]*>[^]*?<\/button>/);
+    expect(btn).not.toBeNull();
+    const b = btn[0];
+    expect(b).toContain('aria-label="Download the team tables as XLSX"');
+    expect(b).toContain(':disabled="!taTables"');
+    expect(b).toContain('<ph-icon name="download"');
+    expect(b).toContain('Download XLSX');
+    expect(b).not.toContain('v-if');
+    expect(actions.indexOf('@click="taExport"')).toBeLessThan(actions.indexOf('@click="taFull = !taFull"'));
+  });
+
+  const row = (name, extra = {}) => ({
+    resourceId: name, name, roleCode: 'DEV', score: 70.04, roleHours: 10, tags: [], projects: [{ name: '+cmd', hours: 2 }],
+    tasks: [], topics: [], freeAvg: 5, freeMin: 1, currentLoad: 3, hoursOnProject: 0, flags: [], rationale: '@why', ...extra,
+  });
+  const tables = {
+    best: [{ role: 'DEV', rows: [row('=HYPERLINK("x")')] }],
+    alternative: [{ role: 'QA', rows: [], note: 'No alternative.' }],
+    available: [{ role: 'DEV', rows: [row('Sara Conti', { currentLoad: undefined })] }],
+  };
+
+  async function runExport(self) {
+    await import('./team-assistant-ui.js');
+    const sheets = [];
+    let saved = null;
+    globalThis.ExcelJS = {
+      Workbook: class {
+        constructor() { this.xlsx = { writeBuffer: async () => new ArrayBuffer(1) }; }
+        addWorksheet(name) {
+          const ws = { name, rows: [], columns: [], getColumn: () => ({}), addRow(values) {
+            ws.rows.push(values);
+            return { values, font: null, eachCell: () => {}, getCell: () => ({}) };
+          } };
+          sheets.push(ws);
+          return ws;
+        }
+      },
+    };
+    globalThis.localYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const vm = { saveXlsx: async (buf, name) => { saved = name; }, ...self };
+    await pageMethod('async taExport() {').call(vm);
+    return { sheets, saved: () => saved };
+  }
+
+  it('writes Summary, Best, Alternative and Available from the helpers', async () => {
+    const params = { roles: ['DEV'], includeAlternatives: false };
+    const { sheets, saved } = await runExport({
+      taTables: tables, taParams: params, taProjectId: 'p1',
+      taProjectOptions: [{ id: 'p1', label: 'DEMO Valmora – HCP Portal Phase 2' }],
+    });
+    expect(sheets.map(s => s.name)).toEqual(['Summary', 'Best', 'Alternative', 'Available']);
+    const summary = sheets[0].rows;
+    expect(summary[0]).toEqual(['Project', 'DEMO Valmora – HCP Portal Phase 2']);
+    expect(summary[1][0]).toBe('Generated');
+    expect(typeof summary[1][1]).toBe('string');
+    expect(summary.slice(2).map(r => r[1])).toEqual(window.describeParams(params));
+    expect(summary[2][0]).toBe('Constraints');
+    ['best', 'alternative', 'available'].forEach((key, i) => {
+      expect(sheets[i + 1].rows).toEqual(window.teamSheetRows(tables[key]).map(r => r.values));
+    });
+    for (const s of sheets) for (const r of s.rows) for (const v of r) {
+      expect(v === null || typeof v === 'string' || typeof v === 'number').toBe(true);
+    }
+    expect(sheets[1].rows[2][0]).toBe('=HYPERLINK("x")');
+    expect(saved()).toBe(window.teamExportFilename('DEMO Valmora – HCP Portal Phase 2', globalThis.localYmd(new Date())));
+  });
+
+  it('writes nothing without tables', async () => {
+    const { sheets, saved } = await runExport({ taTables: null, taParams: {}, taProjectId: '', taProjectOptions: [] });
+    expect(sheets).toEqual([]);
+    expect(saved()).toBeNull();
   });
 });

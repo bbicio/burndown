@@ -281,6 +281,8 @@ The **ⓘ** button next to the panel's title explains how the assistant works an
 
 On a screen 768px wide or more, the full-screen button in the panel's header spreads the panel over the whole window: the conversation on the left, the three tables on the right, each scrolling on its own. Press it again to go back to the side panel. PDash keeps your choice while you stay on the page.
 
+**Download XLSX** in the panel's header saves the three tables as an Excel file named after the project and the day. It has a Summary sheet with the project, the date and time and the constraints in force, then one sheet each for Best, Alternative and Available, with the same columns as the screen. The button is available once a team has been calculated.
+
 <details>
 <summary>Details</summary>
 
