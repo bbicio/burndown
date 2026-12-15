@@ -117,3 +117,10 @@ Spec `docs/superpowers/specs/2026-11-03-planning-redesign-mobile-design.md`, pla
 - **Team assistant.** Full screen (`100vw` × `100dvh`, no visible backdrop) with a text "Close"; results are `.ta-pcard` person cards (name, score, role and hours on role, free h/wk, load, hours on project, tags, flags, rationale) instead of the table. Its overrides sit in a second phone `@media` block at the end of `css/planning.css`, after the drawer's base rules.
 - **Files.** `css/planning.css?v=2`, `js/lib/planning-rows.js?v=2`. `js/lib/content-surface-guard.test.js` now expects four head buttons, Filters being `v-if="isPhone"`. Test cases PL-45…PL-58 in `TEST_CASES.md`.
 - **Known gaps (accepted).** `periodMenuOpen` / `legendOpen` stay true when the window narrows below 768px with the menu open; focus is lost when the breakpoint flips while it sits on Close or the head Filters button; with no periods the card-head label has a double space.
+
+## Team assistant help, full screen and Excel export (2026-12-15)
+
+Spec `docs/superpowers/specs/2026-12-15-team-assistant-help-fullscreen-export-design.md`, plan `docs/superpowers/plans/2026-12-15-team-assistant-help-fullscreen-export.md`. Panel tests: `js/lib/team-assistant-panel.test.js`.
+
+- **Structure.** Setup, starters, hint, chat and composer sit in `.ta-convo`; `.ta-tables` (error line and tables) follows it. The header has two groups: `.ta-header-main` (title and help) and `.ta-header-actions` (the panel's buttons, Close last).
+- **Help.** An ⓘ button (`ref="taHelpBtn"`, `aria-expanded`, `aria-controls="taHelpPopover"`) next to the title opens a `.pl-popover` dialog with `TEAM_ASSISTANT_HELP` (`js/lib/team-assistant-ui.js`, computed `taHelp`). `taHelpOpen` closes on a click outside `ref="taHelpBox"`, on ⓘ, or on Esc: `onDocKeydown` handles it first, focuses ⓘ and returns, so a second Esc closes the drawer. The popover anchors to `.ta-header-main`, so it opens from the header's left edge at every width.

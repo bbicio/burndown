@@ -277,6 +277,8 @@ Administrators see a **Team assistant** button at the top of the page. It helps 
 
 The answer is three tables for each role the project needs: the best team (people with that job title, ranked by experience), an alternative team (other job titles with relevant experience) and the available team (ranked by experience and free hours over the project's period).
 
+The **ⓘ** button next to the panel's title explains how the assistant works and what the three tables mean. A click outside it, the button again or Esc closes the explanation; a second Esc closes the panel.
+
 <details>
 <summary>Details</summary>
 

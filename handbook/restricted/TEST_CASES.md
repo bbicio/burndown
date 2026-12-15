@@ -510,6 +510,7 @@
 | PL-56 | Smartphone Team assistant (2026-11-03) | As admin at 390px, open Team assistant, calculate a team; press Esc; open it again and press Close | It covers the whole screen with a Close button; each person is a card with name, score, role, free hours, load, hours on project, tags, flags and rationale; Esc and Close close it and focus returns to the Team assistant button | |
 | PL-57 | Resize across 768px (2026-11-03) | Open the Filters panel (or the Team assistant), then widen the window past 768px and narrow it again | The panel stays open and moves between the bottom sheet / full screen and the side panel; the grid and the cards swap with it; nothing stays half-styled | |
 | PL-58 | No change at 768px and above (2026-11-03) | Open the page at 768px and at 1024px | The grid, the toolbar and the tablet Filters panel are those of PL-44; no stepper and no cards | |
+| PL-59 | Team assistant help (2026-12-15) | As admin, open Team assistant and press ⓘ next to the title; click outside it; open it again and press Esc twice | The popover explains how it works and what Best, Alternative and Available team are; a click outside closes it; the first Esc closes only the popover with focus on ⓘ, the second closes the panel with focus on the Team assistant button | ✓ (vitest, `team-assistant-panel.test.js`: Esc order and click outside) |
 
 ---
 

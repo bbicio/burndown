@@ -399,9 +399,20 @@
 <div v-if="isAdminUser" class="pl-ta-backdrop" :class="{ open: taOpen }" aria-hidden="true" @click="taOpen = false"></div>
 <div id="teamAssistantPanel" v-if="isAdminUser" :class="{ open: taOpen }" role="dialog" aria-modal="true" aria-labelledby="taTitle" :aria-hidden="taOpen ? 'false' : 'true'">
   <div class="ta-header">
-    <h2 class="ta-title" id="taTitle"><ph-icon name="team" :size="16"></ph-icon> Team assistant</h2>
-    <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" aria-label="Close Team assistant" @click="taOpen = false"><ph-icon name="close"></ph-icon></button>
-    <button v-else type="button" class="btn btn-ghost pl-sheet-close" aria-label="Close Team assistant" @click="taOpen = false">Close</button>
+    <div class="ta-header-main">
+      <h2 class="ta-title" id="taTitle"><ph-icon name="team" :size="16"></ph-icon> Team assistant</h2>
+      <span class="ta-help" ref="taHelpBox">
+        <button type="button" class="btn btn-ghost btn-icon" ref="taHelpBtn" aria-label="How the Team assistant works" :aria-expanded="taHelpOpen ? 'true' : 'false'" aria-controls="taHelpPopover" @click="taHelpOpen = !taHelpOpen"><ph-icon name="info"></ph-icon></button>
+        <div v-if="taHelpOpen" id="taHelpPopover" class="pl-popover ta-help-popover" role="dialog" aria-label="How the Team assistant works">
+          <div class="pl-popover-title">{{ taHelp.title }}</div>
+          <p v-for="item in taHelp.items" :key="item.term"><strong>{{ item.term }}</strong> — {{ item.text }}</p>
+        </div>
+      </span>
+    </div>
+    <div class="ta-header-actions">
+      <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" aria-label="Close Team assistant" @click="taOpen = false"><ph-icon name="close"></ph-icon></button>
+      <button v-else type="button" class="btn btn-ghost pl-sheet-close" aria-label="Close Team assistant" @click="taOpen = false">Close</button>
+    </div>
   </div>
   <div class="ta-convo">
   <div class="ta-setup">
@@ -544,7 +555,7 @@
 
 <script type="module" src="js/pages/planning-overrides.js?v=1"></script>
 
-<script src="js/pages/planning.js?v=1"></script>
+<script src="js/pages/planning.js?v=2"></script>
 
 </body>
 </html>

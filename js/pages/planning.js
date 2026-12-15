@@ -52,6 +52,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         suppressed: { byrole: new Set(), byproject: new Set(), byowner: new Set() },
         legendOpen: false, isTablet: false, isPhone: false, phonePeriodIdx: 0, phoneIdxReset: true, projectQuery: '', periodMenuOpen: false,
         taOpen: false, taProjectId: '', taMessages: [], taInput: '', taBusy: false, taTables: null, taParams: {}, taError: null, taRoles: [],
+        taHelpOpen: false,
       };
     },
     computed: {
@@ -60,6 +61,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       isAdminUser() { this.loading; return ['admin', 'sysadmin'].includes(window.__navUser?.role); },
       taProjectOptions() { this.refreshTick; return projectOptions(this.eligibleProjects); },
       taStarters() { return starterPrompts(this.taRoles); },
+      taHelp() { return window.TEAM_ASSISTANT_HELP; },
       allPipelines() {
         this.refreshTick; // reactive dependency
         return [...new Set((config.projects || []).map(p => p.pipeline || '').filter(p => p && p !== 'Canceled'))].sort();
@@ -701,6 +703,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
       onDocClick(e) {
         if (this.legendOpen && this.$refs.legendInfo && !this.$refs.legendInfo.contains(e.target)) this.legendOpen = false;
+        if (this.taHelpOpen && this.$refs.taHelpBox && !this.$refs.taHelpBox.contains(e.target)) this.taHelpOpen = false;
         if (this.periodMenuOpen && this.$refs.periodBox && !this.$refs.periodBox.contains(e.target) && e.target.isConnected) this.periodMenuOpen = false;
       },
       onDocKeydown(e) {
@@ -714,6 +717,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           return;
         }
         if (e.key !== 'Escape') return;
+        // the help popover closes first; the next Esc closes the drawer
+        if (this.taHelpOpen) { this.taHelpOpen = false; this.$refs.taHelpBtn?.focus(); return; }
         if (this.legendOpen) { this.legendOpen = false; this.$refs.legendBtn?.focus(); }
         if (this.periodMenuOpen) { this.periodMenuOpen = false; this.$refs.periodLabelBtn?.focus(); }
         if (this.taOpen) this.taOpen = false;

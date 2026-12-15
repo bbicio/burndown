@@ -3,10 +3,17 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extractBlock } from '../../scripts/lib/extract-source.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const html = readFileSync(join(ROOT, 'planning.html'), 'utf8');
 const css = readFileSync(join(ROOT, 'css/planning.css'), 'utf8');
+const pageJs = readFileSync(join(ROOT, 'js/pages/planning.js'), 'utf8');
+
+// One method of the page's Vue options, as a plain function to call with a fake `this`.
+function pageMethod(head) {
+  return new Function(`return { ${extractBlock(pageJs, head)} };`)()[head.slice(0, head.indexOf('('))];
+}
 
 // From `<div id="teamAssistantPanel"` to the `</div>` that closes it.
 function panelHtml() {
@@ -91,3 +98,81 @@ describe('Team assistant panel — structure of the drawer', () => {
   });
 });
 
+
+describe('Team assistant panel — header and help popover', () => {
+  const panel = panelHtml();
+  const header = panel.slice(panel.indexOf('class="ta-header"'), panel.indexOf('class="ta-convo"'));
+
+  it('puts the help button after the title, with its label and state', () => {
+    const btn = header.match(/<button[^>]*ref="taHelpBtn"[^>]*>/);
+    expect(btn).not.toBeNull();
+    expect(header.indexOf('ref="taHelpBtn"')).toBeGreaterThan(header.indexOf('id="taTitle"'));
+    expect(btn[0]).toContain('aria-label="How the Team assistant works"');
+    expect(btn[0]).toMatch(/:aria-expanded="taHelpOpen/);
+    expect(btn[0]).toContain('aria-controls="taHelpPopover"');
+    const afterBtn = header.slice(header.indexOf('ref="taHelpBtn"'));
+    expect(afterBtn.slice(0, afterBtn.indexOf('</button>'))).toContain('<ph-icon name="info"');
+  });
+
+  it('shows TEAM_ASSISTANT_HELP in a popover dialog inside the help box', () => {
+    const box = header.slice(header.indexOf('ref="taHelpBox"'));
+    const pop = box.match(/<div[^>]*id="taHelpPopover"[^>]*>/);
+    expect(pop).not.toBeNull();
+    expect(pop[0]).toContain('class="pl-popover');
+    expect(pop[0]).toContain('role="dialog"');
+    expect(pop[0]).toContain('v-if="taHelpOpen"');
+    expect(box).toContain('{{ taHelp.title }}');
+    expect(box).toContain('v-for="item in taHelp.items"');
+    expect(pageJs).toContain('taHelp() { return window.TEAM_ASSISTANT_HELP; }');
+  });
+
+  it('keeps the close button inside .ta-header-actions', () => {
+    const actions = header.slice(header.indexOf('class="ta-header-actions"'));
+    expect(header.indexOf('class="ta-header-actions"')).toBeGreaterThan(-1);
+    expect(actions).toContain('aria-label="Close Team assistant"');
+  });
+
+  it('starts with the help closed', () => {
+    expect(pageJs).toMatch(/taHelpOpen: false/);
+  });
+});
+
+describe('Team assistant panel — Esc and click outside', () => {
+  const onDocKeydown = pageMethod('onDocKeydown(e) {');
+  const onDocClick = pageMethod('onDocClick(e) {');
+  const esc = { key: 'Escape' };
+  const vm = extra => {
+    let focused = 0;
+    const self = { legendOpen: false, periodMenuOpen: false, taOpen: true, taHelpOpen: true, taFull: false,
+      $refs: { taHelpBtn: { focus: () => { focused++; } } }, ...extra };
+    return { self, focused: () => focused };
+  };
+
+  it('closes the help first and gives the focus back to its button', () => {
+    const { self, focused } = vm();
+    onDocKeydown.call(self, esc);
+    expect(self.taHelpOpen).toBe(false);
+    expect(self.taOpen).toBe(true);
+    expect(focused()).toBe(1);
+    onDocKeydown.call(self, esc);
+    expect(self.taOpen).toBe(false);
+  });
+
+  it('keeps full screen chosen when Esc closes the panel', () => {
+    const { self } = vm({ taFull: true });
+    onDocKeydown.call(self, esc);
+    onDocKeydown.call(self, esc);
+    expect(self.taOpen).toBe(false);
+    expect(self.taFull).toBe(true);
+  });
+
+  it('closes the help on a click outside its box, not inside', () => {
+    const inside = {};
+    const box = { contains: t => t === inside };
+    const self = { legendOpen: false, periodMenuOpen: false, taHelpOpen: true, $refs: { taHelpBox: box } };
+    onDocClick.call(self, { target: inside });
+    expect(self.taHelpOpen).toBe(true);
+    onDocClick.call(self, { target: {} });
+    expect(self.taHelpOpen).toBe(false);
+  });
+});
