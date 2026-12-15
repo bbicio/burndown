@@ -72,6 +72,65 @@ export function shouldSendOnEnter(e) {
   return !!e && e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
 }
 
+// The help popover's text. The thresholds it quotes are pinned against the backend by team-assistant-ui.test.js.
+export const TEAM_ASSISTANT_HELP = {
+  title: 'How the Team assistant works',
+  items: [
+    { term: 'How it works', text: 'Pick a project that is in Planning, then press Calculate team or ask in the chat. The server ranks people from their actuals (hours in the role, matching tags, similar tasks, topics) and from their free hours: a 32 h week minus their load on other projects. The chat turns your sentences into constraints and explains the result; it never computes scores.' },
+    { term: 'Best team', text: "People with the project's role, ranked by score." },
+    { term: 'Alternative team', text: 'People with another role whose experience scores at least 30.' },
+    { term: 'Available team', text: "The same candidates, re-ranked by score weighted by their free hours over the project's window." },
+  ],
+};
+
+export const TEAM_SHEET_COLUMNS = ['Resource', 'Role', 'Score', 'h on role', 'Tags', 'Similar projects', 'Similar tasks',
+  'Topics', 'Free h/wk', 'Current load', 'h on project', 'Rationale'];
+
+const tagList = tags => tags.map(t => `${t.list}: ${t.value}`).join(', ');
+
+// The active constraints of the last ranking, one readable line each, for the export's Summary sheet.
+export function describeParams(params) {
+  const p = params || {};
+  const has = a => Array.isArray(a) && a.length > 0;
+  const out = [];
+  if (has(p.roles)) out.push(`Roles: ${p.roles.join(', ')}`);
+  if (has(p.excludeResources)) out.push(`Excluded: ${p.excludeResources.join(', ')}`);
+  if (has(p.requireTags)) out.push(`Required tags: ${tagList(p.requireTags)}`);
+  if (has(p.preferTags)) out.push(`Preferred tags: ${tagList(p.preferTags)}`);
+  if (p.minFreeHoursPerWeek != null) out.push(`Min free hours per week: ${p.minFreeHoursPerWeek}`);
+  if (p.topN != null) out.push(`Rows per role: ${p.topN}`);
+  if (p.window && (p.window.from || p.window.to)) out.push(`Window: ${p.window.from || '…'} – ${p.window.to || '…'}`);
+  if (p.includeAlternatives === false) out.push('Alternatives: off');
+  return out.length ? out : ['None'];
+}
+
+const num = (v, digits) => (v == null || !Number.isFinite(Number(v)) ? null
+  : digits ? Number(Number(v).toFixed(digits)) : Math.round(Number(v)));
+
+// One table (best/alternative/available) as sheet rows: per role a title, the header and the people, or the section's note.
+// Every value is a string, a number or null — never an object a spreadsheet would read as a formula.
+export function teamSheetRows(sections) {
+  const out = [];
+  for (const section of sections || []) {
+    out.push({ kind: 'role', values: [String(section.role ?? '')] });
+    if (!(section.rows || []).length) { out.push({ kind: 'note', values: [String(section.note || 'Nobody.')] }); continue; }
+    out.push({ kind: 'header', values: TEAM_SHEET_COLUMNS });
+    for (const row of section.rows) {
+      const v = rowView(row);
+      out.push({ kind: 'row', values: [String(v.name ?? ''), String(v.role ?? ''), num(row.score, 1), num(row.roleHours), v.tags,
+        v.projects, v.tasks, v.topics, v.free, num(row.currentLoad), num(row.hoursOnProject), String(v.rationale ?? '')] });
+    }
+  }
+  return out;
+}
+
+// team_<project>_<YYYY-MM-DD>.xlsx: accents dropped, every run of other characters becomes one '-', at most 60 characters.
+export function teamExportFilename(projectLabel, ymd) {
+  const slug = String(projectLabel || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+  return `team_${slug || 'project'}_${ymd}.xlsx`;
+}
+
 window.renderChatText = renderChatText;
 window.rowView = rowView;
 window.projectOptions = projectOptions;
@@ -81,3 +140,8 @@ window.isStaleResponse = isStaleResponse;
 window.chatPayload = chatPayload;
 window.selectionStillValid = selectionStillValid;
 window.shouldSendOnEnter = shouldSendOnEnter;
+window.TEAM_ASSISTANT_HELP = TEAM_ASSISTANT_HELP;
+window.TEAM_SHEET_COLUMNS = TEAM_SHEET_COLUMNS;
+window.describeParams = describeParams;
+window.teamSheetRows = teamSheetRows;
+window.teamExportFilename = teamExportFilename;

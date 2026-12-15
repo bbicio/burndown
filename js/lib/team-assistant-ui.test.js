@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { renderChatText, rowView, projectOptions, starterPrompts, tableTitle, isStaleResponse, chatPayload, selectionStillValid, shouldSendOnEnter } from './team-assistant-ui.js';
+import { renderChatText, rowView, projectOptions, starterPrompts, tableTitle, isStaleResponse, chatPayload, selectionStillValid, shouldSendOnEnter,
+  TEAM_ASSISTANT_HELP, TEAM_SHEET_COLUMNS, describeParams, teamSheetRows, teamExportFilename } from './team-assistant-ui.js';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 describe('renderChatText', () => {
   it('escapes HTML from the model before applying bold and line breaks', () => {
@@ -125,5 +131,104 @@ describe('shouldSendOnEnter', () => {
   it('does not send for other keys or a missing event', () => {
     expect(shouldSendOnEnter({ key: 'a', shiftKey: false, isComposing: false, keyCode: 65 })).toBe(false);
     expect(shouldSendOnEnter(null)).toBe(false);
+  });
+});
+
+describe('TEAM_ASSISTANT_HELP', () => {
+  const backendNumber = (file, name) => Number(readFileSync(join(ROOT, file), 'utf8').match(new RegExp(name + ' = (\\d+)'))[1]);
+  const text = term => TEAM_ASSISTANT_HELP.items.find(i => i.term === term).text;
+
+  it('has the title and the four terms in order', () => {
+    expect(TEAM_ASSISTANT_HELP.title).toBe('How the Team assistant works');
+    expect(TEAM_ASSISTANT_HELP.items.map(i => i.term)).toEqual(['How it works', 'Best team', 'Alternative team', 'Available team']);
+  });
+  it('quotes the backend thresholds', () => {
+    const minAlt = backendNumber('api/src/lib/team-scoring.js', 'MIN_ALT_SCORE');
+    const week = backendNumber('api/src/lib/team-load.js', 'WEEKLY_TARGET_HOURS');
+    expect(text('Alternative team')).toContain(`at least ${minAlt}`);
+    expect(text('How it works')).toContain(`a ${week} h week`);
+    expect(text('Alternative team')).toContain('at least 30');
+    expect(text('How it works')).toContain('a 32 h week');
+  });
+});
+
+describe('describeParams', () => {
+  it('says None without constraints', () => {
+    expect(describeParams(undefined)).toEqual(['None']);
+    expect(describeParams({})).toEqual(['None']);
+  });
+  it('describes every active constraint', () => {
+    expect(describeParams({
+      roles: ['DEV', 'QA'], excludeResources: ['Sara Conti'], requireTags: [{ list: 'Market', value: 'Italy' }],
+      preferTags: [{ list: 'Brand', value: 'X' }], minFreeHoursPerWeek: 10, topN: 5,
+      window: { from: '2027-01-01', to: '2027-03-31' }, includeAlternatives: false,
+    })).toEqual(['Roles: DEV, QA', 'Excluded: Sara Conti', 'Required tags: Market: Italy', 'Preferred tags: Brand: X',
+      'Min free hours per week: 10', 'Rows per role: 5', 'Window: 2027-01-01 – 2027-03-31', 'Alternatives: off']);
+  });
+  it('adds no line for alternatives on or absent', () => {
+    expect(describeParams({ includeAlternatives: true })).toEqual(['None']);
+    expect(describeParams({ roles: ['DEV'] })).toEqual(['Roles: DEV']);
+  });
+});
+
+describe('teamSheetRows', () => {
+  const row = {
+    resourceId: 'r1', name: 'Mario Rossi', roleCode: 'DEV', score: 81.26, roleHours: 142.4,
+    tags: [{ list: 'Market', value: 'Italy', hours: 90.4 }], projects: [{ name: 'Brand X', hours: 90 }],
+    tasks: [{ name: 'Data analysis', project: 'Brand X', hours: 60 }],
+    topics: [{ name: 'Data viz', kind: 'direct', hours: 60 }],
+    freeAvg: 12.4, freeMin: 8, currentLoad: 20.6, hoursOnProject: 3, flags: [], rationale: 'r',
+  };
+  const allPlain = rows => rows.every(r => r.values.every(v => v === null || typeof v === 'string' || typeof v === 'number'));
+
+  it('has the 12 screen columns', () => {
+    expect(TEAM_SHEET_COLUMNS).toEqual(['Resource', 'Role', 'Score', 'h on role', 'Tags', 'Similar projects', 'Similar tasks',
+      'Topics', 'Free h/wk', 'Current load', 'h on project', 'Rationale']);
+  });
+  it('writes a role title, the header and one row per person, numbers as numbers', () => {
+    const out = teamSheetRows([{ role: 'DEV', rows: [row] }]);
+    expect(out).toEqual([
+      { kind: 'role', values: ['DEV'] },
+      { kind: 'header', values: TEAM_SHEET_COLUMNS },
+      { kind: 'row', values: ['Mario Rossi', 'DEV', 81.3, 142, 'Italy (90 h)', 'Brand X (90 h)', 'Data analysis (60 h)',
+        'Data viz (direct)', '12 avg / 8 min', 21, 3, 'r'] },
+    ]);
+  });
+  it('writes the note of an empty section, or Nobody.', () => {
+    expect(teamSheetRows([{ role: 'QA', rows: [], note: 'No candidate.' }])).toEqual([
+      { kind: 'role', values: ['QA'] }, { kind: 'note', values: ['No candidate.'] }]);
+    expect(teamSheetRows([{ role: 'QA', rows: [] }])).toEqual([
+      { kind: 'role', values: ['QA'] }, { kind: 'note', values: ['Nobody.'] }]);
+  });
+  it('returns no rows for a table without sections', () => {
+    expect(teamSheetRows(null)).toEqual([]);
+    expect(teamSheetRows([])).toEqual([]);
+  });
+  it('keeps formula-like text as plain strings', () => {
+    const out = teamSheetRows([{ role: '@R', rows: [{ ...row, name: '=HYPERLINK("x")', projects: [{ name: '+cmd', hours: 1 }], rationale: '-1' }] }]);
+    expect(out[2].values[0]).toBe('=HYPERLINK("x")');
+    expect(out[2].values[5]).toBe('+cmd (1 h)');
+    expect(out[2].values[11]).toBe('-1');
+    expect(allPlain(out)).toBe(true);
+  });
+  it('writes null for a missing number', () => {
+    const out = teamSheetRows([{ role: 'DEV', rows: [{ ...row, currentLoad: undefined }] }]);
+    expect(out[2].values[9]).toBeNull();
+    expect(allPlain(out)).toBe(true);
+  });
+});
+
+describe('teamExportFilename', () => {
+  it('keeps only letters, digits and dashes in the project part', () => {
+    expect(teamExportFilename('DEMO Valmora – HCP Portal Phase 2', '2026-12-15')).toBe('team_DEMO-Valmora-HCP-Portal-Phase-2_2026-12-15.xlsx');
+  });
+  it('drops accents and keeps the letters', () => {
+    expect(teamExportFilename('Città / Übersicht u0300', '2026-12-15')).toBe('team_Citta-Ubersicht-u0300_2026-12-15.xlsx');
+  });
+  it('truncates the project part to 60 characters', () => {
+    expect(teamExportFilename('a'.repeat(100), '2026-12-15')).toBe(`team_${'a'.repeat(60)}_2026-12-15.xlsx`);
+  });
+  it('falls back to project when nothing is left', () => {
+    expect(teamExportFilename('///', '2026-12-15')).toBe('team_project_2026-12-15.xlsx');
   });
 });

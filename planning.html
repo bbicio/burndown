@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
   <link rel="stylesheet" href="css/controls.css?v=1">
-  <link rel="stylesheet" href="css/planning.css?v=2">
+  <link rel="stylesheet" href="css/planning.css?v=3">
 </head>
 <body class="pp-fullwidth">
 
@@ -397,12 +397,26 @@
   </div>
 
 <div v-if="isAdminUser" class="pl-ta-backdrop" :class="{ open: taOpen }" aria-hidden="true" @click="taOpen = false"></div>
-<div id="teamAssistantPanel" v-if="isAdminUser" :class="{ open: taOpen }" role="dialog" aria-modal="true" aria-labelledby="taTitle" :aria-hidden="taOpen ? 'false' : 'true'">
+<div id="teamAssistantPanel" v-if="isAdminUser" :class="{ open: taOpen, 'ta-full': taFull && !isPhone }" role="dialog" aria-modal="true" aria-labelledby="taTitle" :aria-hidden="taOpen ? 'false' : 'true'">
   <div class="ta-header">
-    <h2 class="ta-title" id="taTitle"><ph-icon name="team" :size="16"></ph-icon> Team assistant</h2>
-    <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" aria-label="Close Team assistant" @click="taOpen = false"><ph-icon name="close"></ph-icon></button>
-    <button v-else type="button" class="btn btn-ghost pl-sheet-close" aria-label="Close Team assistant" @click="taOpen = false">Close</button>
+    <div class="ta-header-main">
+      <h2 class="ta-title" id="taTitle"><ph-icon name="team" :size="16"></ph-icon> Team assistant</h2>
+      <span class="ta-help" ref="taHelpBox">
+        <button type="button" class="btn btn-ghost btn-icon" ref="taHelpBtn" aria-label="How the Team assistant works" :aria-expanded="taHelpOpen ? 'true' : 'false'" aria-controls="taHelpPopover" @click="taHelpOpen = !taHelpOpen"><ph-icon name="info"></ph-icon></button>
+        <div v-if="taHelpOpen" id="taHelpPopover" class="pl-popover ta-help-popover" role="dialog" aria-label="How the Team assistant works">
+          <div class="pl-popover-title">{{ taHelp.title }}</div>
+          <p v-for="item in taHelp.items" :key="item.term"><strong>{{ item.term }}</strong> — {{ item.text }}</p>
+        </div>
+      </span>
+    </div>
+    <div class="ta-header-actions">
+      <button type="button" class="btn btn-ghost btn-sm ta-download" aria-label="Download the team tables as XLSX" :disabled="!taTables" @click="taExport"><ph-icon name="download"></ph-icon> <span class="ta-download-text">Download XLSX</span></button>
+      <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" :aria-pressed="taFull ? 'true' : 'false'" :aria-label="taFull ? 'Exit full screen' : 'Expand to full screen'" :title="taFull ? 'Exit full screen' : 'Expand to full screen'" @click="taFull = !taFull"><ph-icon :name="taFull ? 'minimize' : 'maximize'"></ph-icon></button>
+      <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" aria-label="Close Team assistant" @click="taOpen = false"><ph-icon name="close"></ph-icon></button>
+      <button v-else type="button" class="btn btn-ghost pl-sheet-close" aria-label="Close Team assistant" @click="taOpen = false">Close</button>
+    </div>
   </div>
+  <div class="ta-convo">
   <div class="ta-setup">
     <div class="ta-setup-row">
       <select class="form-select form-select-sm ta-select" ref="taSelect" aria-label="Project" v-model="taProjectId" :disabled="taBusy" @change="taNewChat()">
@@ -430,8 +444,10 @@
       <span v-if="taBusy" class="spinner-border spinner-border-sm" role="status" aria-label="Sending"></span><span v-else>Send</span>
     </button>
   </div>
+  </div>
   <div class="ta-tables">
     <div v-if="taError" class="alert alert-warning alert-sm">{{ taError }}</div>
+    <p v-if="taFull && !isPhone && !taTables" class="ta-empty">The best, alternative and available teams appear here. Pick a project, then press Calculate team or ask in the chat.</p>
     <template v-if="taTables">
       <section v-for="key in ['best', 'alternative', 'available']" :key="key" class="ta-section">
         <h3 class="ta-section-title">{{ tableTitle(key) }}</h3>
@@ -527,7 +543,7 @@
 <script type="module" src="js/lib/planning-calc.js?v=5"></script>
 <script type="module" src="js/lib/planning-model-ui.js?v=1"></script>
 <script type="module" src="js/lib/planning-rows.js?v=6"></script>
-<script type="module" src="js/lib/team-assistant-ui.js?v=3"></script>
+<script type="module" src="js/lib/team-assistant-ui.js?v=4"></script>
 <script defer src="js/clients.js?v=1"></script>
 <script defer src="js/programs.js"></script>
 <script defer src="js/portfolio.js?v=2"></script>
@@ -542,7 +558,7 @@
 
 <script type="module" src="js/pages/planning-overrides.js?v=1"></script>
 
-<script src="js/pages/planning.js?v=1"></script>
+<script src="js/pages/planning.js?v=2"></script>
 
 </body>
 </html>

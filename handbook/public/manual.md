@@ -277,6 +277,12 @@ Administrators see a **Team assistant** button at the top of the page. It helps 
 
 The answer is three tables for each role the project needs: the best team (people with that job title, ranked by experience), an alternative team (other job titles with relevant experience) and the available team (ranked by experience and free hours over the project's period).
 
+The **ⓘ** button next to the panel's title explains how the assistant works and what the three tables mean. A click outside it, the button again or Esc closes the explanation; a second Esc closes the panel.
+
+On a screen 768px wide or more, the full-screen button in the panel's header spreads the panel over the whole window: the conversation on the left, the three tables on the right, each scrolling on its own. Press it again to go back to the side panel. PDash keeps your choice while you stay on the page.
+
+**Download XLSX** in the panel's header saves the three tables as an Excel file named after the project and the day. It has a Summary sheet with the project, the date and time and the constraints in force, then one sheet each for Best, Alternative and Available, with the same columns as the screen. The button is available once a team has been calculated; on a phone it shows only the download icon.
+
 <details>
 <summary>Details</summary>
 

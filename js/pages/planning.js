@@ -52,6 +52,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         suppressed: { byrole: new Set(), byproject: new Set(), byowner: new Set() },
         legendOpen: false, isTablet: false, isPhone: false, phonePeriodIdx: 0, phoneIdxReset: true, projectQuery: '', periodMenuOpen: false,
         taOpen: false, taProjectId: '', taMessages: [], taInput: '', taBusy: false, taTables: null, taParams: {}, taError: null, taRoles: [],
+        // taFull: the panel's full-screen choice, kept for the visit (closing the panel does not reset it), never stored
+        taHelpOpen: false, taFull: false,
       };
     },
     computed: {
@@ -60,6 +62,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       isAdminUser() { this.loading; return ['admin', 'sysadmin'].includes(window.__navUser?.role); },
       taProjectOptions() { this.refreshTick; return projectOptions(this.eligibleProjects); },
       taStarters() { return starterPrompts(this.taRoles); },
+      taHelp() { return window.TEAM_ASSISTANT_HELP; },
       allPipelines() {
         this.refreshTick; // reactive dependency
         return [...new Set((config.projects || []).map(p => p.pipeline || '').filter(p => p && p !== 'Canceled'))].sort();
@@ -614,13 +617,42 @@ document.addEventListener('DOMContentLoaded', async () => {
         ];
         ws.views = [{ state: 'frozen', xSplit: nameCount + metricCount, ySplit: 1 }];
 
-        const buffer = await wb.xlsx.writeBuffer();
+        await this.saveXlsx(await wb.xlsx.writeBuffer(), filename);
+      },
+      async saveXlsx(buffer, filename) {
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url; a.download = filename;
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
         URL.revokeObjectURL(url);
+      },
+      // The Team assistant's three tables as an .xlsx: Summary (project, time, constraints), then Best, Alternative, Available.
+      // Cells get only strings, numbers or null from the helpers, so a name starting with '=' stays text.
+      async taExport() {
+        if (!this.taTables) return;
+        const label = (this.taProjectOptions.find(o => o.id === this.taProjectId) || {}).label || this.taProjectId;
+        const now = new Date();
+        const wb = new ExcelJS.Workbook();
+        // column widths and styles first: new rows take them, and a later `columns` assignment would replace them
+        const summary = wb.addWorksheet('Summary');
+        summary.columns = [{ width: 14 }, { width: 80 }];
+        summary.getColumn(1).font = { bold: true };
+        summary.addRow(['Project', label]);
+        summary.addRow(['Generated', `${localYmd(now)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`]);
+        window.describeParams(this.taParams).forEach((line, i) => summary.addRow([i === 0 ? 'Constraints' : null, line]));
+        const widths = [24, 10, 8, 10, 28, 32, 32, 28, 16, 12, 12, 60];
+        for (const [key, name] of [['best', 'Best'], ['alternative', 'Alternative'], ['available', 'Available']]) {
+          const ws = wb.addWorksheet(name);
+          ws.columns = widths.map(width => ({ width }));
+          ws.getColumn(12).alignment = { wrapText: true, vertical: 'top' };
+          for (const r of window.teamSheetRows(this.taTables[key])) {
+            const wsRow = ws.addRow(r.values);
+            if (r.kind === 'role' || r.kind === 'header') wsRow.font = { bold: true };
+            if (r.kind === 'header') wsRow.eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD8DFF7' } }; });
+          }
+        }
+        await this.saveXlsx(await wb.xlsx.writeBuffer(), window.teamExportFilename(label, localYmd(now)));
       },
       // ── Grid ──
       isOpen(id) {
@@ -701,6 +733,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
       onDocClick(e) {
         if (this.legendOpen && this.$refs.legendInfo && !this.$refs.legendInfo.contains(e.target)) this.legendOpen = false;
+        if (this.taHelpOpen && this.$refs.taHelpBox && !this.$refs.taHelpBox.contains(e.target)) this.taHelpOpen = false;
         if (this.periodMenuOpen && this.$refs.periodBox && !this.$refs.periodBox.contains(e.target) && e.target.isConnected) this.periodMenuOpen = false;
       },
       onDocKeydown(e) {
@@ -714,6 +747,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           return;
         }
         if (e.key !== 'Escape') return;
+        // the help popover closes first; the next Esc closes the drawer
+        if (this.taHelpOpen) { this.taHelpOpen = false; this.$refs.taHelpBtn?.focus(); return; }
         if (this.legendOpen) { this.legendOpen = false; this.$refs.legendBtn?.focus(); }
         if (this.periodMenuOpen) { this.periodMenuOpen = false; this.$refs.periodLabelBtn?.focus(); }
         if (this.taOpen) this.taOpen = false;

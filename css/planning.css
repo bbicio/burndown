@@ -408,7 +408,12 @@ body.pp-fullwidth .app-container { --app-pad: 12px; max-width: 100% !important; 
   display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
   padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-light); background: var(--surface-white);
 }
+/* the help popover anchors to the title group, so it opens from the header's left edge at every width */
+.ta-header-main { position: relative; display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.ta-header-actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+.ta-help-popover strong { color: var(--text-primary); }
 .ta-title { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); color: var(--text-primary); }
+.ta-convo { display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; }
 .ta-setup { flex-shrink: 0; padding: var(--space-4); border-bottom: 1px solid var(--border-light); display: flex; flex-direction: column; gap: var(--space-3); }
 .ta-setup-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ta-select { max-width: 420px; }
@@ -445,6 +450,19 @@ body.pp-fullwidth .app-container { --app-pad: 12px; max-width: 100% !important; 
 .ta-tag { margin: 0 var(--space-1) var(--space-1) 0; }
 .ta-flags { font-size: var(--text-2xs); color: var(--color-danger-text); }
 .ta-rationale { min-width: 220px; white-space: normal; }
+.ta-empty { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+
+/* ---- Team assistant full screen (768px and up: ta-full is never set on the phone) ---- */
+#teamAssistantPanel.ta-full {
+  right: -100vw; width: 100vw; border-left: 0;
+  display: grid; grid-template-columns: minmax(320px, 34%) 1fr; grid-template-rows: auto 1fr;
+}
+#teamAssistantPanel.ta-full.open { right: 0; }
+.ta-full .ta-header { grid-column: 1 / -1; }
+.ta-full .ta-convo { min-height: 0; overflow-y: auto; border-right: 1px solid var(--border-light); }
+.ta-full .ta-chat { max-height: none; flex: 1; min-height: 160px; }
+.ta-full .ta-composer { margin-top: auto; border-top: 1px solid var(--border-light); border-bottom: 0; }
+.ta-full .ta-tables { min-height: 0; overflow: auto; }
 
 /* ---- Smartphone: Team assistant (after its base rules above, so these win) ---- */
 @media (max-width: 767.98px) {
@@ -453,6 +471,9 @@ body.pp-fullwidth .app-container { --app-pad: 12px; max-width: 100% !important; 
   #teamAssistantPanel { width: 100vw; height: 100dvh; border-left: 0; }
   .pl-ta-backdrop.open { opacity: 0; }
   .ta-header { position: sticky; top: 0; z-index: 1; }
+  /* the header keeps the title on one line: the download button shows only its icon (aria-label names it) */
+  .ta-title { white-space: nowrap; }
+  .ta-download-text { display: none; }
   .ta-setup-row { flex-wrap: wrap; }
   .ta-setup-row .ta-select, .ta-setup-row .btn { width: 100%; max-width: none; min-height: 44px; }
   .ta-composer .btn, .ta-starter { min-height: 44px; }
