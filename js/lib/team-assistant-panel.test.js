@@ -309,3 +309,13 @@ describe('Team assistant panel — download XLSX', () => {
     expect(saved()).toBeNull();
   });
 });
+
+describe('Team assistant panel — phone header (visual check, 2026-12-15)', () => {
+  it('keeps the title on one line at 390px: the download button drops its text below 768px', () => {
+    const panel = panelHtml();
+    expect(panel).toMatch(/<span class="ta-download-text">Download XLSX<\/span>/);
+    const phone = css.slice(css.lastIndexOf('@media (max-width: 767.98px)'));
+    expect(phone).toMatch(/\.ta-download-text\s*\{[^}]*display:\s*none/);
+    expect(phone).toMatch(/\.ta-title\s*\{[^}]*white-space:\s*nowrap/);
+  });
+});

@@ -471,6 +471,9 @@ body.pp-fullwidth .app-container { --app-pad: 12px; max-width: 100% !important; 
   #teamAssistantPanel { width: 100vw; height: 100dvh; border-left: 0; }
   .pl-ta-backdrop.open { opacity: 0; }
   .ta-header { position: sticky; top: 0; z-index: 1; }
+  /* the header keeps the title on one line: the download button shows only its icon (aria-label names it) */
+  .ta-title { white-space: nowrap; }
+  .ta-download-text { display: none; }
   .ta-setup-row { flex-wrap: wrap; }
   .ta-setup-row .ta-select, .ta-setup-row .btn { width: 100%; max-width: none; min-height: 44px; }
   .ta-composer .btn, .ta-starter { min-height: 44px; }

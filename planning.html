@@ -410,7 +410,7 @@
       </span>
     </div>
     <div class="ta-header-actions">
-      <button type="button" class="btn btn-ghost btn-sm ta-download" aria-label="Download the team tables as XLSX" :disabled="!taTables" @click="taExport"><ph-icon name="download"></ph-icon> Download XLSX</button>
+      <button type="button" class="btn btn-ghost btn-sm ta-download" aria-label="Download the team tables as XLSX" :disabled="!taTables" @click="taExport"><ph-icon name="download"></ph-icon> <span class="ta-download-text">Download XLSX</span></button>
       <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" :aria-pressed="taFull ? 'true' : 'false'" :aria-label="taFull ? 'Exit full screen' : 'Expand to full screen'" :title="taFull ? 'Exit full screen' : 'Expand to full screen'" @click="taFull = !taFull"><ph-icon :name="taFull ? 'minimize' : 'maximize'"></ph-icon></button>
       <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" aria-label="Close Team assistant" @click="taOpen = false"><ph-icon name="close"></ph-icon></button>
       <button v-else type="button" class="btn btn-ghost pl-sheet-close" aria-label="Close Team assistant" @click="taOpen = false">Close</button>
