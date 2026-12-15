@@ -70,6 +70,7 @@ Accessed via the "🤖 Team assistant" button in the `planning.html` toolbar, vi
 - The result is three tables per required role: **Best team** (people with that job title, ranked by experience score), **Alternative team** (people with another job title and relevant experience) and **Available team** (ranked by experience and free hours over the project window).
 - The experience score combines hours with the job title, hours on the project's tags (market, brand, therapeutic area, service type...), hours on similar tasks and matching competence topics; availability is 32 h per week minus the planned and actual load of everything else in Planning.
 - The chat only turns sentences into constraints and writes a summary; every number and table comes from the server's calculation.
+- The panel's header has an ⓘ button that explains how the assistant works and what the three tables mean; from 768px up, a button that spreads the panel over the whole window (conversation on the left, tables on the right), kept while the user stays on the page; and **Download XLSX**, which saves the three tables as an Excel file (a Summary sheet with project, date and time and the constraints in force, then Best, Alternative and Available with the screen's columns). On a phone the download button shows only its icon (2026-12-15).
 
 ### 11.2 Where the request goes
 
