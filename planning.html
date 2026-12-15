@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
   <link rel="stylesheet" href="css/controls.css?v=1">
-  <link rel="stylesheet" href="css/planning.css?v=2">
+  <link rel="stylesheet" href="css/planning.css?v=3">
 </head>
 <body class="pp-fullwidth">
 
@@ -403,6 +403,7 @@
     <button v-if="!isPhone" type="button" class="btn btn-ghost btn-icon" aria-label="Close Team assistant" @click="taOpen = false"><ph-icon name="close"></ph-icon></button>
     <button v-else type="button" class="btn btn-ghost pl-sheet-close" aria-label="Close Team assistant" @click="taOpen = false">Close</button>
   </div>
+  <div class="ta-convo">
   <div class="ta-setup">
     <div class="ta-setup-row">
       <select class="form-select form-select-sm ta-select" ref="taSelect" aria-label="Project" v-model="taProjectId" :disabled="taBusy" @change="taNewChat()">
@@ -429,6 +430,7 @@
     <button type="button" class="btn btn-primary btn-sm ta-send" :disabled="taBusy || !taInput.trim()" @click="taSend()">
       <span v-if="taBusy" class="spinner-border spinner-border-sm" role="status" aria-label="Sending"></span><span v-else>Send</span>
     </button>
+  </div>
   </div>
   <div class="ta-tables">
     <div v-if="taError" class="alert alert-warning alert-sm">{{ taError }}</div>
