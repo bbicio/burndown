@@ -97,3 +97,5 @@ Unit (`node:test`): `planning-compute`, `team-params`, `team-load`, `team-requir
 Golden set: `api/src/eval/team-golden.test.js` runs the synthetic cases on `rankTeam` and prints the metric per case and overall (`node --test src/eval/team-golden.test.js` from `api/`); format and `known` marks: [docs/api/lib.md](lib.md) "api/src/eval/".
 
 Faithfulness: `api/src/eval/assistant-faithfulness.test.js` runs `checkReply` on recorded replies (`assistant-faithfulness.fixtures.js`: the Kestrel conversation rebuilt on the synthetic world, and two faithful replies) and requires exactly the expected issues of each (`node --test src/eval/assistant-faithfulness.test.js` from `api/`).
+
+Real cases: `api/src/scripts/team-golden-real.js` runs a JSON file of golden cases kept outside the repo against a stack, read-only (login, `GET /api/projects`, `POST /rank`), so it may point at the main stack: `SEED_URL`, `SEED_EMAIL`, `SEED_PASSWORD`, optional `PDASH_DEVICE`, argument `<cases.json>`, option `--as-of YYYY-MM-DD` (default today); it prints the metric per case and overall and exits with 1 when an unmarked assertion fails, 2 on a usage, file or request error. Manual case PA-M2.
