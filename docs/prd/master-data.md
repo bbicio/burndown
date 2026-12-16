@@ -80,8 +80,13 @@ Accessed via the **Roles & rates** page (`master-roles.html`, Master Data), alon
 | Team | Not stored on its own — the `TEAM - Role` prefix of Code, used as a group label for Resource Planning filters; the form edits it as a separate Team field that is joined into Code on save (2026-11-04) |
 | Rate (€/h) | Default hourly rate; can be overridden per cost grid version |
 | Default rate (per active non-EUR currency) | Optional — one extra field per active currency (§7.7) appears in the same Add/Edit Role form; blank means "convert the EUR rate at the current exchange rate," a value here fixes this role's own default rate in that currency regardless of exchange-rate movement. This is the "role's per-currency agency default" link in the rate fallback chain (§4.9) — distinct from a client's own rate-card override (§7.2, which takes priority over this) and from a per-offer rate edit (which takes priority over both). |
+| Department, Discipline, Family | Optional texts, at most 100 characters each, picked from the values in use or typed new (2026-12-17). A discipline has one family: saving a role with a family different from the one its discipline has on other roles moves those roles to that family, after a confirmation that says how many |
+| Seniority | Optional, 1 (most junior) to 9 (most senior) |
+| Description | Optional, at most 2000 characters, shown as text |
 
 Actions: Add, edit, delete.
+
+(2026-12-17) The list shows each role's Family and Seniority. The Team assistant takes alternatives only from job titles of the same family with a seniority from 3 below to 2 above the required one (§11 of `docs/prd/notifications.md`). The initial values come from the rate card through a load script run by hand (`docs/api/config.md`).
 
 (2026-10-30) Each rate is typed in the convention of its own currency (§7.7). A blank default rate is refused with "Default rate is required."; a blank per-currency field means no override, while a `0` typed there is saved as a 0 override.
 

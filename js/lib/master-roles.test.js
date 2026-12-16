@@ -101,3 +101,58 @@ describe('teamOptions', () => {
     expect(teamOptions([{ code: 'B - x' }, { code: 'A - y' }, { code: 'A - z' }, { code: 'LEGACY' }])).toEqual(['A', 'B']);
   });
 });
+
+// ── Role attributes (team assistant cycle 2b) ─────────────────────────────────
+import { valueOptions, familyForDiscipline, disciplineMoveCount, roleAttributesError } from './master-roles.js';
+
+const attrRoles = [
+  { id: '1', department: 'Medical', discipline: 'Medical writing', family: 'Medical' },
+  { id: '2', department: 'medical ', discipline: 'medical writing ', family: 'Medical' },
+  { id: '3', department: 'Creative', discipline: 'Copy', family: 'Creative' },
+  { id: '4', department: null, discipline: ' ', family: null },
+];
+
+describe('valueOptions', () => {
+  it('lists the values in use once, whatever their case and spaces, sorted', () => {
+    expect(valueOptions(attrRoles, 'department')).toEqual(['Creative', 'Medical']);
+    expect(valueOptions(attrRoles, 'discipline')).toEqual(['Copy', 'Medical writing']);
+    expect(valueOptions(null, 'family')).toEqual([]);
+  });
+});
+
+describe('familyForDiscipline', () => {
+  it('finds the family of a discipline in use, case- and space-insensitive', () => {
+    expect(familyForDiscipline(attrRoles, '  MEDICAL WRITING')).toBe('Medical');
+    expect(familyForDiscipline(attrRoles, 'Copy')).toBe('Creative');
+    expect(familyForDiscipline(attrRoles, 'Alchemy')).toBeNull();
+    expect(familyForDiscipline(attrRoles, '')).toBeNull();
+  });
+});
+
+describe('disciplineMoveCount', () => {
+  it('counts the other roles of the discipline that would move to the family', () => {
+    expect(disciplineMoveCount(attrRoles, '1', 'medical writing', 'Science')).toBe(1);
+    expect(disciplineMoveCount(attrRoles, null, ' Medical Writing ', 'Science')).toBe(2);
+    expect(disciplineMoveCount(attrRoles, '1', 'Medical writing', ' medical')).toBe(0);
+    expect(disciplineMoveCount(attrRoles, '1', '', 'Science')).toBe(0);
+    expect(disciplineMoveCount(attrRoles, '1', 'Medical writing', '')).toBe(0);
+  });
+});
+
+describe('roleAttributesError', () => {
+  it('applies the server limits', () => {
+    expect(roleAttributesError({ department: 'a'.repeat(100), discipline: '', family: ' x ', seniority: '', description: 'a'.repeat(2000) })).toBeNull();
+    expect(roleAttributesError({ department: 'a'.repeat(101) })).toMatch(/Department/);
+    expect(roleAttributesError({ discipline: 'a'.repeat(101) })).toMatch(/Discipline/);
+    expect(roleAttributesError({ family: 'a'.repeat(101) })).toMatch(/Family/);
+    expect(roleAttributesError({ description: 'a'.repeat(2001) })).toMatch(/Description/);
+    for (const s of [0, 10, 4.5, 'x']) expect(roleAttributesError({ seniority: s }), String(s)).toMatch(/Seniority/);
+    expect(roleAttributesError({ seniority: 9 })).toBeNull();
+    expect(roleAttributesError({ seniority: '3' })).toBeNull();
+  });
+  it('a description with <script> stays a string', () => {
+    const description = '<script>alert(1)</script>';
+    expect(roleAttributesError({ description })).toBeNull();
+    expect(typeof description).toBe('string');
+  });
+});

@@ -17,8 +17,16 @@ window.__cfgApp = Vue.createApp({
       phoneCurrency: 'EUR',
       lastTeam:      '',   // team of the last role opened or saved: a new role starts in it
 
-      // Role panel state; the saved code is joinCode(team, roleCode)
-      rf: { show: false, id: null, version: null, title: '', label: '', team: '', roleCode: '', teamOpen: false, teamIdx: -1, rateText: '', overrideTexts: {}, stored: {}, error: null, reloadable: false, loading: false },
+      // Role panel state; the saved code is joinCode(team, roleCode). comboField: the combo whose list is open.
+      rf: { show: false, id: null, version: null, title: '', label: '', team: '', roleCode: '', comboField: null, comboIdx: -1,
+            department: '', discipline: '', family: '', seniority: '', description: '', attrError: null,
+            rateText: '', overrideTexts: {}, stored: {}, error: null, reloadable: false, loading: false },
+      // The three text attributes of a role, each a combo of the values in use plus a new one.
+      attrFields: [
+        { key: 'department', label: 'Department', hint: 'Pick one in use or type a new one' },
+        { key: 'discipline', label: 'Discipline', hint: 'A discipline in use brings its family' },
+        { key: 'family', label: 'Family', hint: 'Alternatives come from the same family' },
+      ],
 
       // Delete dialog state
       del: { role: null, error: null, blocked: false, reloadable: false, loading: false, closeWhenShown: false },
@@ -48,10 +56,6 @@ window.__cfgApp = Vue.createApp({
     fullCode() {
       const role = this.rf.roleCode.trim() || (this.rf.team.trim() ? 'ROLE' : '');
       return window.joinCode(this.rf.team, role).toUpperCase();
-    },
-    teamMatches() {
-      const q = this.rf.team.trim().toLowerCase();
-      return window.teamOptions(this.roles).filter(t => !q || t.toLowerCase().includes(q));
     },
   },
 
@@ -108,7 +112,9 @@ window.__cfgApp = Vue.createApp({
     },
     // A role as the server answers it (GET /roles row or the saved snapshot) → the row in memory.
     fromApi(r) {
-      return { id: r.id, label: r.label, code: r.code, rate: r.hourly_rate || 0, rateOverrides: r.rate_overrides || {}, version: r.version };
+      return { id: r.id, label: r.label, code: r.code, rate: r.hourly_rate || 0, rateOverrides: r.rate_overrides || {}, version: r.version,
+        department: r.department || null, discipline: r.discipline || null, family: r.family || null,
+        seniority: r.seniority ?? null, description: r.description || null };
     },
 
     // ── List ──
@@ -177,7 +183,13 @@ window.__cfgApp = Vue.createApp({
         team, roleCode,
         // the code as stored and as it opened: untouched, it is sent back unchanged (spacing included)
         origCode, origTeam: team, origRole: roleCode,
-        teamOpen: false, teamIdx: -1,
+        comboField: null, comboIdx: -1,
+        department:   role?.department || '',
+        discipline:   role?.discipline || '',
+        family:       role?.family || '',
+        seniority:    role?.seniority == null ? '' : String(role.seniority),
+        description:  role?.description || '',   // shown in a textarea: always text, never markup
+        attrError:    null,
         rateText:     this.amountText(role?.rate, 'EUR'),
         overrideTexts,
         // the amounts the form opened with: an untouched field is sent back as the stored value, not re-rounded
@@ -208,23 +220,45 @@ window.__cfgApp = Vue.createApp({
     // it: the panel closes before that dialog opens.
     onPanelKeydown(e) {
       if (!this.rf.show) return;
+      if (document.querySelector('.modal.show')) return;   // the move confirmation sits above the panel: its keys are its own
       if (e.key === 'Escape') { this.closePanel(); return; }
       if (e.key !== 'Tab') return;
       const drawer = document.querySelector('.mdr-drawer');
-      const items = drawer ? [...drawer.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')] : [];
+      const items = drawer ? [...drawer.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')] : [];
       if (!items.length) return;
       const first = items[0], last = items[items.length - 1];
       if (e.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
     },
-    onTeamKey(e) {
-      const n = this.teamMatches.length;
-      if (e.key === 'ArrowDown' && n) { e.preventDefault(); this.rf.teamOpen = true; this.rf.teamIdx = (this.rf.teamIdx + 1) % n; }
-      else if (e.key === 'ArrowUp' && n) { e.preventDefault(); this.rf.teamOpen = true; this.rf.teamIdx = (this.rf.teamIdx - 1 + n) % n; }
-      else if (e.key === 'Enter' && this.rf.teamOpen && this.rf.teamIdx >= 0) { e.preventDefault(); this.pickTeam(this.teamMatches[this.rf.teamIdx]); }
-      else if (e.key === 'Escape' && this.rf.teamOpen && n) { e.stopPropagation(); this.rf.teamOpen = false; }
+    // ── Combos: Team, Department, Discipline, Family — values in use, filtered by the text typed ──
+    comboOptions(field) {
+      const all = field === 'team' ? window.teamOptions(this.roles) : window.valueOptions(this.roles, field);
+      const q = String(this.rf[field] ?? '').trim().toLowerCase();
+      return all.filter(t => !q || t.toLowerCase().includes(q));
     },
-    pickTeam(t) { this.rf.team = t; this.rf.teamOpen = false; this.rf.teamIdx = -1; },
+    comboShown(field) { return this.rf.comboField === field && this.comboOptions(field).length > 0; },
+    openCombo(field) { this.rf.comboField = field; this.rf.comboIdx = -1; },
+    closeCombo(field) {
+      if (this.rf.comboField === field) this.rf.comboField = null;
+      if (field === 'discipline') this.fillFamily();
+    },
+    onComboKey(e, field) {
+      const options = this.comboOptions(field), n = options.length;
+      const open = this.rf.comboField === field;
+      if (e.key === 'ArrowDown' && n) { e.preventDefault(); this.rf.comboField = field; this.rf.comboIdx = open ? (this.rf.comboIdx + 1) % n : 0; }
+      else if (e.key === 'ArrowUp' && n) { e.preventDefault(); this.rf.comboField = field; this.rf.comboIdx = open ? (this.rf.comboIdx - 1 + n) % n : n - 1; }
+      else if (e.key === 'Enter' && open && this.rf.comboIdx >= 0) { e.preventDefault(); this.pickCombo(field, options[this.rf.comboIdx]); }
+      else if (e.key === 'Escape' && open && n) { e.stopPropagation(); this.rf.comboField = null; }
+    },
+    pickCombo(field, value) {
+      this.rf[field] = value; this.rf.comboField = null; this.rf.comboIdx = -1;
+      if (field === 'discipline') this.fillFamily();
+    },
+    // A discipline already used by another role brings that role's family.
+    fillFamily() {
+      const family = window.familyForDiscipline(this.roles.filter(r => r.id !== this.rf.id), this.rf.discipline);
+      if (family) this.rf.family = family;
+    },
     // The € rate typed so far, when it can be converted (a positive amount and a currency with a rate).
     typedEur(cu) {
       const eur = window.readMoneyInput(this.rf.rateText, 'EUR', this.currencies, { stored: this.rf.stored['EUR'] });
@@ -298,19 +332,33 @@ window.__cfgApp = Vue.createApp({
       const dup = this.roles.find(r => r.code.toLowerCase() === code.toLowerCase() && r.id !== this.rf.id);
       if (dup) { this.rf.error = `Code "${code}" is already used by role "${dup.label}".`; return; }
 
+      this.rf.attrError = window.roleAttributesError(this.rf);
+      if (this.rf.attrError) return;
+      const attrs = {
+        department: this.rf.department.trim(), discipline: this.rf.discipline.trim(), family: this.rf.family.trim(),
+        seniority: this.rf.seniority === '' ? null : Number(this.rf.seniority), description: this.rf.description.trim(),
+      };
+      // A discipline has one family: saving moves its other roles to this family, after a confirmation.
+      const moves = window.disciplineMoveCount(this.roles, this.rf.id, attrs.discipline, attrs.family);
+      if (moves > 0 && !(await this.confirmMove(moves, attrs.family))) return;
+
       const form = this.rf;
+      if (form.loading) return;
       form.loading = true;
       form.reloadable = false;
       try {
         const res = form.id
-          ? await window.apiSave('PATCH', '/roles/' + form.id, { label, code, hourlyRate: rate, rateOverrides, version: form.version })
-          : await window.apiSave('POST', '/roles', { label, code, hourlyRate: rate, rateOverrides });
+          ? await window.apiSave('PATCH', '/roles/' + form.id, { label, code, hourlyRate: rate, rateOverrides, ...attrs, version: form.version })
+          : await window.apiSave('POST', '/roles', { label, code, hourlyRate: rate, rateOverrides, ...attrs });
         if (res.kind !== 'ok') {
-          form.error = res.kind === 'conflict' ? ROLE_CONFLICT : res.message;
+          if (res.kind === 'rule' && res.code === 'ROLE_RULE') form.attrError = res.message;
+          else form.error = res.kind === 'conflict' ? ROLE_CONFLICT : res.message;
           form.reloadable = res.kind === 'conflict' || res.kind === 'unknown' || res.status === 404;
           if (this.rf === form) this.$nextTick(() => this.$refs.rfLabel?.focus());
           return;
         }
+        // the moved roles have a new family and version: read them again before anyone edits them
+        if ((res.data.moved || []).length) await this.loadAll();
         // the row is the server's answer, not the form's inputs
         const row = this.fromApi(res.data);
         const i = this.roles.findIndex(r => r.id === row.id);
@@ -325,6 +373,12 @@ window.__cfgApp = Vue.createApp({
       } finally {
         form.loading = false;
       }
+    },
+
+    confirmMove(count, family) {
+      return new Promise(resolve => window.showConfirm(
+        `${count} other roles with this discipline will move to the ${family} family`,
+        () => resolve(true), () => resolve(false), 'Move the discipline'));
     },
 
     // ── Delete ──

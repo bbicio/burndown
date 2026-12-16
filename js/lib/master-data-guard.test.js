@@ -204,7 +204,7 @@ describe('master-roles.html (Roles & rates)', () => {
     expect(html).not.toContain('globalError(msg)');
   });
   it('loads its helpers module and carries the list copy', () => {
-    expect(html).toContain('<script type="module" src="js/lib/master-roles.js?v=1"></script>');
+    expect(html).toContain('<script type="module" src="js/lib/master-roles.js?v=2"></script>');
     expect(html).toContain('Missing rates');
     expect(html).toContain('No roles match the current search.');
     expect(html).toContain('No roles yet. Roles define columns in Cost Grid and drive rate calculations.');

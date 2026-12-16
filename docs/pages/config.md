@@ -139,6 +139,14 @@ Spec `docs/superpowers/specs/2026-11-03-master-data-shell-design.md`, plan `docs
 - **Fixed after the visual review:** amounts carried symbol and decimals; the amber was the full warning background; the scrim was black; at 1024px the table scrolled and the header wrapped; the description took two lines at 1400px; on phone "+ Add" came before the search; a new role opened with an empty Team.
 - **Tests:** `js/lib/master-roles.test.js` (team, filter, groups, columns, fallback, code split/join), `js/lib/master-roles-page-guard.test.js` (panel, delete dialog, layouts), `js/lib/master-roles-rate-input-guard.test.js` (unchanged), `js/lib/master-data-guard.test.js`. Manual case `MD-16`.
 
+## Role attributes (2026-12-17, team assistant cycle 2b)
+
+The panel of `master-roles.html` adds, under the full code, Department, Discipline and Family (combos of the values in use plus a new one), Seniority (a `<select>` 1-9 and empty) and Description (a `<textarea>`, bound with `v-model`, never rendered as markup); the table and the phone cards show Family and Seniority.
+
+- **One combo for four fields:** Team and the three attributes share `comboOptions(field)` (Team: `teamOptions`, the others: `valueOptions` of `js/lib/master-roles.js`), `comboShown`, `openCombo`, `closeCombo`, `onComboKey`, `pickCombo`; `rf.comboField` is the open one. Picking a discipline, or leaving its field, fills the family from `familyForDiscipline` over the other roles.
+- **Save:** `roleAttributesError` checks the server's limits first; the five fields travel in the same `PATCH`/`POST` as label, code and rates. When `disciplineMoveCount` is above 0 the save asks, through `showConfirm` (the page now carries `#confirmModal`), "N other roles with this discipline will move to the <family> family"; Cancel saves nothing. A `ROLE_RULE` refusal is shown under the attribute fields, a save whose answer lists `moved` roles reloads the list (their versions changed). `onPanelKeydown` leaves Esc and Tab to an open Bootstrap modal.
+- **Tests:** `js/lib/master-roles.test.js` (the four helpers), `js/lib/master-roles-page-guard.test.js` ("master-roles role attributes").
+
 ## Currencies (2026-11-05, Master Data phase 2)
 
 `master-currencies.html` is "Currencies": a read-first list, inline rate edit with a confirm dialog, an inline activation row with a searchable picker, a history drawer with a trend chart, and tablet and phone layouts. No server route, shell, stylesheet or shared script changed; no Bootstrap modal is left on the page (its script stays for `nav.js`). The pure helpers are in `js/lib/master-currencies.js`.

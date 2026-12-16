@@ -139,6 +139,13 @@
     .mdr-money input::placeholder { color: var(--text-placeholder); font-weight: var(--weight-semibold); }
     .mdr-money-unit { font-size: 11px; color: var(--text-muted); }
     .mdr-note { font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border-light); padding-top: var(--space-3); }
+    .mdr-attrs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px var(--space-3); }
+    .mdr-textarea { height: auto; min-height: 84px; padding: 8px 10px; resize: vertical; line-height: 1.45; }
+    .mdr-hint.is-error { color: var(--color-danger-text); }
+    .mdr-attr { width: 150px; font-size: 12px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mdr-attr.is-num { width: 84px; }
+    .mdr-attr-empty { color: var(--text-muted); }
+    .mdr-card-attr { display: block; font-size: 11px; color: var(--text-muted); }
     .mdr-dr-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border-light); background: var(--surface-white); }
     .mdr-dr-foot .mdr-spacer { flex: 1 1 auto; }
     .mdr-del-link { font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--color-danger-text); background: none; border: 0; padding: 8px 0; cursor: pointer; }
@@ -157,7 +164,7 @@
       .mdr-head-desc { display: none; }
       .mdr-head-text { flex: 1 1 auto; min-width: 0; }
       /* fixed columns; past ~220px for the role the table scrolls instead of squeezing it */
-      .mdr-table { table-layout: fixed; min-width: calc(220px + var(--mdr-cols, 1) * 80px + 36px); }
+      .mdr-table { table-layout: fixed; min-width: calc(220px + 150px + 84px + var(--mdr-cols, 1) * 80px + 36px); }
       .mdr-role { max-width: none; }
       .mdr-role-btn { max-width: 100%; }
       .mdr-table .is-num { width: 80px; }
@@ -202,7 +209,7 @@
       .mdr-dr-close { width: 44px; height: 44px; }
       .mdr-combo-opt { min-height: 44px; display: flex; align-items: center; }
       .mdr-input, .mdr-money { height: 44px; }
-      .mdr-pair, .mdr-rates { grid-template-columns: 1fr; }
+      .mdr-pair, .mdr-rates, .mdr-attrs { grid-template-columns: 1fr; }
       .mdr-dr-foot .btn, .mdr-dr-foot .mdr-cancel, .mdr-dr-foot .mdr-del-link { min-height: 46px; }
       .mdr-sheet { margin: 0; max-width: none; min-height: 100%; align-items: flex-end; }
       .mdr-sheet .modal-content { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
@@ -290,6 +297,8 @@
             <thead>
               <tr>
                 <th>Role · code</th>
+                <th class="mdr-attr">Family</th>
+                <th class="mdr-attr is-num">Seniority</th>
                 <th v-for="cu in columns" :key="cu.code" class="is-num">{{ currencyInfo(cu.code, currencies).symbol }}/h</th>
                 <th class="mdr-act-head"></th>
                 <th class="mdr-chev-col"></th>
@@ -298,7 +307,7 @@
             <tbody>
               <template v-for="g in groupedRoles" :key="g.team">
                 <tr class="mdr-grp" :class="{ 'is-closed': !isGroupOpen(g.team) }">
-                  <td :colspan="columns.length + 3">
+                  <td :colspan="columns.length + 5">
                     <button type="button" class="mdr-grp-btn" :aria-expanded="isGroupOpen(g.team)" :aria-disabled="filtering" @click="toggleGroup(g.team)">
                     <span class="mdr-grp-in">
                       <ph-icon name="chevron-down" :size="12"></ph-icon>
@@ -317,6 +326,8 @@
                         <span class="mdr-code" :title="r.code">{{ r.code }}</span>
                       </button>
                     </td>
+                    <td class="mdr-attr" :title="r.family || ''"><span v-if="r.family">{{ r.family }}</span><span v-else class="mdr-attr-empty">—</span></td>
+                    <td class="mdr-attr is-num"><span v-if="r.seniority">{{ r.seniority }}</span><span v-else class="mdr-attr-empty">—</span></td>
                     <td class="is-num">
                       <span v-if="isMissingRate(r.rate)" class="mdr-norate" title="No € rate: this role can't be priced">No rate</span>
                       <span v-else class="mdr-rate" :title="formatMoney(r.rate, 'EUR', currencies)">{{ rateText(r.rate, 'EUR') }}</span>
@@ -345,6 +356,7 @@
               <span class="mdr-role">
                 <span class="mdr-label">{{ r.label }}</span>
                 <span class="mdr-code">{{ r.code }}</span>
+                <span v-if="r.family || r.seniority" class="mdr-card-attr">{{ [r.family, r.seniority ? 'seniority ' + r.seniority : ''].filter(Boolean).join(' · ') }}</span>
               </span>
               <span class="mdr-card-val" :class="{ 'is-missing': phoneValue(r).missing, 'is-approx': phoneValue(r).approx }">{{ phoneValue(r).text }}</span>
             </button>
@@ -388,15 +400,15 @@
           <span class="mdr-field-label" id="rfTeamLabel">Team</span>
           <div class="mdr-combo">
             <input type="text" class="mdr-input" v-model="rf.team" autocomplete="off" role="combobox" :readonly="rf.loading"
-                   aria-labelledby="rfTeamLabel" :aria-expanded="rf.teamOpen && teamMatches.length > 0"
-                   :aria-controls="rf.teamOpen && teamMatches.length ? 'rfTeamList' : null"
-                   :aria-activedescendant="rf.teamOpen && rf.teamIdx >= 0 ? 'rfTeamOpt-' + rf.teamIdx : null"
-                   @focus="rf.teamOpen = true; rf.teamIdx = -1" @blur="rf.teamOpen = false" @input="rf.teamOpen = true; rf.teamIdx = -1"
-                   @keydown="onTeamKey">
+                   aria-labelledby="rfTeamLabel" :aria-expanded="comboShown('team')"
+                   :aria-controls="comboShown('team') ? 'rfTeamList' : null"
+                   :aria-activedescendant="comboShown('team') && rf.comboIdx >= 0 ? 'rfTeamOpt-' + rf.comboIdx : null"
+                   @focus="openCombo('team')" @blur="closeCombo('team')" @input="openCombo('team')"
+                   @keydown="onComboKey($event, 'team')">
             <ph-icon class="mdr-combo-chev" name="chevron-down" :size="12"></ph-icon>
-            <ul v-if="rf.teamOpen && teamMatches.length" id="rfTeamList" class="mdr-combo-list" role="listbox">
-              <li v-for="(t, i) in teamMatches" :key="t" :id="'rfTeamOpt-' + i" class="mdr-combo-opt" :class="{ 'is-active': i === rf.teamIdx }"
-                  role="option" :aria-selected="i === rf.teamIdx" @mousedown.prevent="pickTeam(t)">{{ t }}</li>
+            <ul v-if="comboShown('team')" id="rfTeamList" class="mdr-combo-list" role="listbox">
+              <li v-for="(t, i) in comboOptions('team')" :key="t" :id="'rfTeamOpt-' + i" class="mdr-combo-opt" :class="{ 'is-active': i === rf.comboIdx }"
+                  role="option" :aria-selected="i === rf.comboIdx" @mousedown.prevent="pickCombo('team', t)">{{ t }}</li>
             </ul>
           </div>
           <span class="mdr-hint">Pick a team or type a new one</span>
@@ -412,6 +424,44 @@
         <span class="mdr-full-code">{{ fullCode || '—' }}</span>
         <span class="mdr-full-note">Must match <strong>Job Role: Name</strong> in the XLS</span>
       </div>
+
+      <div class="mdr-field">
+        <span class="mdr-field-label">Profile</span>
+        <div class="mdr-attrs">
+          <div v-for="a in attrFields" :key="a.key" class="mdr-field">
+            <span class="mdr-field-label" :id="'rfLbl-' + a.key">{{ a.label }}</span>
+            <div class="mdr-combo">
+              <input type="text" class="mdr-input" v-model="rf[a.key]" autocomplete="off" role="combobox" :readonly="rf.loading" maxlength="100"
+                     :aria-labelledby="'rfLbl-' + a.key" :aria-expanded="comboShown(a.key)"
+                     :aria-controls="comboShown(a.key) ? 'rfList-' + a.key : null"
+                     :aria-activedescendant="comboShown(a.key) && rf.comboIdx >= 0 ? 'rfOpt-' + a.key + '-' + rf.comboIdx : null"
+                     @focus="openCombo(a.key)" @blur="closeCombo(a.key)" @input="openCombo(a.key)"
+                     @keydown="onComboKey($event, a.key)">
+              <ph-icon class="mdr-combo-chev" name="chevron-down" :size="12"></ph-icon>
+              <ul v-if="comboShown(a.key)" :id="'rfList-' + a.key" class="mdr-combo-list" role="listbox">
+                <li v-for="(t, i) in comboOptions(a.key)" :key="t" :id="'rfOpt-' + a.key + '-' + i" class="mdr-combo-opt" :class="{ 'is-active': i === rf.comboIdx }"
+                    role="option" :aria-selected="i === rf.comboIdx" @mousedown.prevent="pickCombo(a.key, t)">{{ t }}</li>
+              </ul>
+            </div>
+            <span class="mdr-hint">{{ a.hint }}</span>
+          </div>
+          <label class="mdr-field">
+            <span class="mdr-field-label">Seniority</span>
+            <select class="mdr-input" v-model="rf.seniority" :disabled="rf.loading">
+              <option value="">—</option>
+              <option v-for="n in 9" :key="n" :value="String(n)">{{ n }}</option>
+            </select>
+            <span class="mdr-hint">1 = most junior, 9 = most senior</span>
+          </label>
+        </div>
+      </div>
+      <label class="mdr-field">
+        <span class="mdr-field-label">Description</span>
+        <textarea class="mdr-input mdr-textarea" v-model="rf.description" rows="4" maxlength="2000" :readonly="rf.loading"
+                  placeholder="What this role does"></textarea>
+      </label>
+      <div v-if="rf.attrError" class="mdr-hint is-error" role="alert">{{ rf.attrError }}</div>
+      <div class="mdr-hint">The Team assistant proposes as alternatives only roles of the same family with a near seniority.</div>
 
       <div class="mdr-field">
         <span class="mdr-field-label">Default hourly rates</span>
@@ -477,6 +527,24 @@
   </div>
 </div>
 </div><!-- #app -->
+
+<!-- Confirm: the modal showConfirm() (js/core.js) writes into -->
+<div class="modal fade" id="confirmModal" tabindex="-1" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-centered mdr-del-dialog">
+    <div class="modal-content shadow-lg">
+      <div class="modal-header border-0 pb-1">
+        <h6 class="modal-title fw-bold" id="confirmModalTitle">Confirm</h6>
+      </div>
+      <div class="modal-body pt-1">
+        <p id="confirmModalMessage" class="mdr-del-body mb-0"></p>
+      </div>
+      <div class="modal-footer border-0 pt-2">
+        <button class="btn btn-secondary" id="confirmModalCancel" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary" id="confirmModalOk">Confirm</button>
+      </div>
+    </div>
+  </div>
+</div>
 </div><!-- /.md-content -->
 </div><!-- /.md-layout -->
 
@@ -493,10 +561,10 @@
 <script defer src="js/notifications.js?v=7"></script>
 <script type="module" src="js/lib/icons.js?v=7"></script>
 <script type="module" src="js/lib/md-subnav.js?v=7"></script>
-<script type="module" src="js/lib/master-roles.js?v=1"></script>
+<script type="module" src="js/lib/master-roles.js?v=2"></script>
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=25"></script>
 
-<script type="module" src="js/pages/master-roles.js?v=2"></script>
+<script type="module" src="js/pages/master-roles.js?v=3"></script>
 </body>
 </html>

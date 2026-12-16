@@ -277,6 +277,8 @@ Administrators see a **Team assistant** button at the top of the page. It helps 
 
 The answer is three tables for each role the project needs: the best team (people with that job title, ranked by experience), an alternative team (other job titles with relevant experience) and the available team (ranked by experience and free hours over the project's period).
 
+Alternatives come only from job titles of the same family as the role, with a seniority from three levels below to two above it (Master Data → Roles and rates). A role without a family or a seniority gets no alternatives, and the table says so. You can also ask for people of a department or a family, for example "Is anyone from Francesca's team available?".
+
 The **ⓘ** button next to the panel's title explains how the assistant works and what the three tables mean. A click outside it, the button again or Esc closes the explanation; a second Esc closes the panel.
 
 On a screen 768px wide or more, the full-screen button in the panel's header spreads the panel over the whole window: the conversation on the left, the three tables on the right, each scrolling on its own. Press it again to go back to the side panel. PDash keeps your choice while you stay on the page.
@@ -286,7 +288,7 @@ On a screen 768px wide or more, the full-screen button in the panel's header spr
 <details>
 <summary>Details</summary>
 
-- The experience score combines hours worked under the same job title, on the project's tags (market, brand, therapeutic area, service type), on similar tasks and on matching competence topics, the more hours the higher. Only experience **outside** the project you are staffing counts: hours already spent on it are shown as "h on project" and in the row's explanation, not in the score.
+- The experience score combines hours worked under the same job title, on the project's tags (market, brand, therapeutic area, service type), on similar tasks and on matching competence topics, the more hours the higher. Only experience **outside** the project you are staffing counts: hours already spent on it are shown as "h on project" and in the row's explanation, not in the score. Someone with that job title whose only experience is on this project is marked "experience only on this project".
 - In the three tables and in the Excel file, roles and job titles appear with their name (for example "Medical Writer"), not with their code.
 - When the project has no tags, a line above the tables says so: therapeutic area and brand cannot count in the scores until the project is tagged.
 - Free hours are counted as 32 a week minus the planned and actual load of everything else in Planning.
@@ -588,6 +590,8 @@ A POT is the total revenue target for a client, a client group or one of two gen
 ### Roles and rates
 
 Each role has a label, a code that must match the role code in the timesheet file, a team (the part of the code before the dash, used to filter Planning) and a default hourly rate in euros. For each active currency there is an optional default rate; left blank, PDash converts the euro rate at the current exchange rate. The list is grouped by team, with a search and a **Missing rates** switch to find roles with no euro rate. If someone else changed or deleted the role after you opened it, the save is refused with a message and a **Reload** button, which shows the current values and discards your edits (or tells you the role no longer exists).
+
+A role also has a profile: **Department**, **Discipline** and **Family** (pick a value already in use or type a new one), **Seniority** from 1 (most junior) to 9 (most senior) and a **Description**. Choosing a discipline already in use fills in its family. A discipline belongs to one family: if you give a role a family different from the one its discipline has on other roles, PDash asks for confirmation ("N other roles with this discipline will move to the … family") and moves them all. The list shows each role's family and seniority. The Team assistant uses the family and the seniority to choose alternatives.
 
 ### Currencies
 
