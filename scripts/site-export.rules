@@ -23,6 +23,8 @@ exclude package-lock.json
 exclude .gitattributes
 exclude api/nodemon.json
 exclude api/src/scripts/
+# measures of the team assistant: modules, fixtures and tests used only by tests and scripts
+exclude api/src/eval/
 # used only by test-api.js, scripts/shoot.mjs and the seed script, all excluded
 exclude api/src/trust-device.js
 # wipes development data and carries a personal email address
