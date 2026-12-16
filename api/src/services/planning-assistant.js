@@ -5,7 +5,8 @@
 const { query } = require('../db/client');
 const { getPlanningData } = require('./planning-data');
 const { loadVocabulary } = require('./topic-extraction');
-const { finalTopic, resolveProfileTopics } = require('../lib/topic-extract');
+const { finalTopic, resolveProfileTopics, resolveProfileTaskTopics } = require('../lib/topic-extract');
+const { profileWithoutProjects, targetCodes } = require('../lib/team-target');
 const { computePlanningModel } = require('../lib/planning-compute');
 const { buildMatchContext, matchOwner } = require('../lib/match-resource');
 const { isoDate, dateKey } = require('../lib/planning-calendar');
@@ -17,12 +18,16 @@ const { rankTeam, explainResource } = require('../lib/team-ranking');
 const fail = (status, message, fields) => Object.assign(new Error(message), { status, fields });
 const lc = s => String(s || '').trim().toLowerCase();
 
+// The score measures experience outside the project being staffed (spec 2026-12-16-team-assistant-fixes §2):
+// every profile loses the target's projects before any ranking; hoursOnProject still comes from the actuals.
+const withoutTarget = (profile, projectId) => profileWithoutProjects(profile, targetCodes(profile, projectId));
+
 async function prepare({ projectId }) {
   const data = await getPlanningData();
   const project = data.projects.get(projectId);
   if (!project) throw fail(404, 'Project not found');
 
-  const [tagsRes, linksRes, resRes, vocab, listsRes] = await Promise.all([
+  const [tagsRes, linksRes, resRes, vocab, listsRes, rolesRes] = await Promise.all([
     query(`SELECT al.slug, al.name AS list_name, ali.id AS item_id, ali.label
            FROM project_tags pt
            JOIN attribute_list_items ali ON ali.id = pt.item_id
@@ -35,7 +40,9 @@ async function prepare({ projectId }) {
     query(`SELECT al.slug, al.name AS list_name, ali.label
            FROM attribute_lists al LEFT JOIN attribute_list_items ali ON ali.list_id = al.id
            ORDER BY al.name, ali.label`),
+    query('SELECT code, label FROM roles'),
   ]);
+  const roleLabels = new Map(rolesRes.rows.filter(r => r.label).map(r => [r.code, r.label]));
 
   const listMap = new Map();
   for (const r of listsRes.rows) {
@@ -58,13 +65,14 @@ async function prepare({ projectId }) {
 
   const resources = resRes.rows.map(r => ({
     id: r.id, firstName: r.first_name, lastName: r.last_name, roleCode: r.role_code, status: r.status,
-    profile: r.profile ? { ...r.profile, topics: resolveProfileTopics(r.profile.topics, vocab.topicsById) } : null,
+    profile: r.profile ? withoutTarget(resolveProfileTaskTopics(
+      { ...r.profile, topics: resolveProfileTopics(r.profile.topics, vocab.topicsById) }, vocab.topicsById), projectId) : null,
   }));
 
   return {
     data, project, projectId,
     tags: tagsRes.rows.map(t => ({ slug: t.slug, listName: t.list_name, itemId: t.item_id, label: t.label })),
-    projectTopics, taskTopics, resources, attributeLists: [...listMap.values()],
+    projectTopics, taskTopics, resources, attributeLists: [...listMap.values()], roleLabels,
     matchCtx: buildMatchContext(data.resources, data.aliases),
     actuals: data.actuals.get(projectId) || [],
   };
@@ -126,12 +134,16 @@ function compute(ctx, { params, asOfStr }) {
   return { asOf, requirement, loads, projectHours, excludedIds: excluded.ids };
 }
 
-function summarize(requirement) {
+// The project has no tags: therapeutic area and brand cannot count in the scores.
+const notesOf = requirement => (requirement.tags.length ? [] : ['no-project-tags']);
+
+// roleLabels: Map code → label; a code without one is its own label.
+function summarize(requirement, roleLabels) {
   return {
     projectId: requirement.projectId, name: requirement.name,
     tags: requirement.tags.map(t => ({ list: t.listName, value: t.label })),
     roles: requirement.roles.map(r => ({
-      code: r.code, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
+      code: r.code, label: (roleLabels && roleLabels.get(r.code)) || r.code, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
       window: r.window ? { from: dateKey(r.window.from), to: dateKey(r.window.to) } : null,
     })),
   };
@@ -141,17 +153,17 @@ function rank(ctx, { params, asOf }) {
   const c = compute(ctx, { params, asOfStr: asOf });
   const tables = rankTeam({
     requirement: c.requirement, resources: ctx.resources, loads: c.loads, asOf: c.asOf,
-    params, excludedIds: c.excludedIds, projectHours: c.projectHours,
+    params, excludedIds: c.excludedIds, projectHours: c.projectHours, roleLabels: ctx.roleLabels,
   });
-  return { requirement: summarize(c.requirement), tables, params };
+  return { requirement: summarize(c.requirement, ctx.roleLabels), tables, params, notes: notesOf(c.requirement) };
 }
 
 function explain(ctx, { name, role, params, asOf }) {
   const c = compute(ctx, { params, asOfStr: asOf });
   return explainResource({
     requirement: c.requirement, resources: ctx.resources, loads: c.loads, asOf: c.asOf,
-    params, projectHours: c.projectHours, excludedIds: c.excludedIds, name, roleCode: role,
+    params, projectHours: c.projectHours, excludedIds: c.excludedIds, name, roleCode: role, roleLabels: ctx.roleLabels,
   });
 }
 
-module.exports = { prepare, describe, rank, explain, summarize, compute, fail };
+module.exports = { prepare, describe, rank, explain, summarize, notesOf, compute, fail };

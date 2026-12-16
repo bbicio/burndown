@@ -53,13 +53,15 @@ function makeRouter(deps = {}) {
       if (!llm.isConfigured()) return res.status(503).json({ error: 'Assistant unavailable' });
 
       const ctx = await svc.prepare({ projectId: base.projectId });
-      const summary = svc.summarize(svc.describe(ctx, { params: p.value, asOf: base.asOf }).requirement);
+      const described = svc.describe(ctx, { params: p.value, asOf: base.asOf }).requirement;
+      const summary = svc.summarize(described, ctx.roleLabels);
+      const notes = svc.notesOf(described);
 
       let params = p.value;
       let lastRank = null;
       const fallback = () => ({
         reply: 'The assistant could not finish, but the team tables below are up to date.',
-        params, tables: lastRank.tables, requirement: lastRank.requirement,
+        params, tables: lastRank.tables, requirement: lastRank.requirement, notes,
       });
       const runTool = async (name, input) => {
         if (name === 'rank_team') {
@@ -93,7 +95,7 @@ function makeRouter(deps = {}) {
       }
       res.json({
         reply: reply || 'I could not produce an answer. Please rephrase or use "Calculate team".',
-        params, tables: lastRank ? lastRank.tables : null, requirement: lastRank ? lastRank.requirement : summary,
+        params, tables: lastRank ? lastRank.tables : null, requirement: lastRank ? lastRank.requirement : summary, notes,
       });
     } catch (err) {
       if (err && (err.code === 'LLM_ERROR' || err.code === 'LLM_NOT_CONFIGURED')) return res.status(503).json({ error: 'Assistant unavailable' });
