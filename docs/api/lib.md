@@ -202,3 +202,10 @@ The password rule (NIST SP 800-63B): `MIN_LENGTH`, `MAX_LENGTH`, `MAX_BYTES`, `M
 ## share-rank.js (2026-11-18, save-contract cycle 3)
 
 The order of the share permissions, `owner` > `editor` > `viewer`: `PERMISSION_RANK`, `higherPermission(current, next)` (the higher of the two; no `current` → `next`) and `RANK_SQL(col)`, the same ranks as a SQL `CASE` over a column, so a query does not restate the scale. `POST /programs/:id/share` (`routes/config.js`) uses it so a program share never lowers a project permission. Tests: `share-rank.test.js`.
+
+## api/src/eval/ (2026-12-16, team assistant measure cycle)
+
+Measures of the team assistant, used only by tests and by the scripts of `api/src/scripts/`; excluded from the site by `scripts/site-export.rules`. Run with the rest of `node --test` from `api/`.
+
+- `golden-world.js`: the synthetic world, invented names only: `buildWorld()` returns `{ asOf, resources, loads, projects }` in the shape `rankTeam`/`explainResource` take (two projects: `kestrel`, untagged, and `orion`, tagged); `rankInput(world, projectKey, params, { excludeNames })` is the object to pass to `rankTeam`, with full names resolved to `excludedIds`.
+- `team-golden.js`: `evaluateCase(caseDef, rankResult)` → `[{ assertion, ok, detail }]` and `summarize(evaluations)` → `{ perCase, passed, total, ratio, known: { total, nowPassing } }`. A case is `{ id, title, project, params, assertions }`; an assertion is `expect` (the person is within the first `within` rows of the role section of `best`/`alternative`/`available`) or `forbid` (absent from it). An assertion marked `known: 'cycle N'` with a `why` fails today because of a defect that cycle fixes: it is left out of the metric, and the test fails as soon as it passes, so the mark is removed by the cycle that fixes it. The cases are `team-golden.fixtures.js`; `team-golden.test.js` prints the metric as test diagnostics.
