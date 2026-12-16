@@ -53,7 +53,7 @@ const SCENARIOS = [
 
 const JUDGE_PROMPT = [
   'You check the faithfulness of a reply written by a team-allocation assistant.',
-  'You receive the reply and the results of the tools the assistant called. A claim is supported only if those results state it: people, numbers, scores, hours, availability, experience, the reason a person is or is not proposed.',
+  'You receive the reply, the project data the assistant was given (projectData: the project\'s roles and hours, the parameters in force) and the results of the tools it called. A claim is supported only if the project data or those results state it: people, numbers, scores, hours, availability, experience, the reason a person is or is not proposed.',
   'List every claim of the reply that the tool results do not support, with a short reason.',
   'Answer with JSON only, exactly {"unsupported": [{"claim": "...", "why": "..."}]}, and {"unsupported": []} when every claim is supported.',
 ].join('\n');
@@ -73,9 +73,10 @@ function parseJudge(text) {
   return { unsupported: list.map(x => ({ claim: x.claim, why: x.why })) };
 }
 
-async function judgeReply({ llm, reply, toolCalls }) {
+// context: the project data the model received ({ project, params }).
+async function judgeReply({ llm, reply, toolCalls, context }) {
   try {
-    const content = JSON.stringify({ reply, toolResults: toolCalls.map(c => ({ tool: c.name, input: c.input, result: c.result })) });
+    const content = JSON.stringify({ reply, projectData: context || null, toolResults: toolCalls.map(c => ({ tool: c.name, input: c.input, result: c.result })) });
     const res = await llm.chat({ system: JUDGE_PROMPT, messages: [{ role: 'user', content }] });
     return parseJudge(res.text);
   } catch (err) {
@@ -99,7 +100,8 @@ async function runScenario({ llm, world, scenario }) {
   if (!project) throw new Error(`Scenario ${scenario.id}: unknown project "${scenario.project}"`);
   const resourceNames = world.resources.map(r => `${r.firstName} ${r.lastName}`);
   let params = parseParams({}).value;
-  const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(requirementSummary(project.requirement), params)}`;
+  const summary = requirementSummary(project.requirement);
+  const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, params)}`;
 
   let recorded;
   const record = (name, input, result) => { recorded.push({ name, input, result }); return { content: JSON.stringify(result) }; };
@@ -129,8 +131,10 @@ async function runScenario({ llm, world, scenario }) {
     const { reply } = await runChat({ llm, system, history, tools: TOOLS, runTool });
     const toolCalls = recorded;
     history.push({ role: 'assistant', content: reply });
-    const issues = checkReply({ reply, toolCalls, resourceNames, roles: world.roles }).issues;
-    const judge = await judgeReply({ llm, reply, toolCalls });
+    // The project data block the model saw, plus the params in force once the turn's tools ran.
+    const context = { project: summary, params };
+    const issues = checkReply({ reply, toolCalls, resourceNames, roles: world.roles, context }).issues;
+    const judge = await judgeReply({ llm, reply, toolCalls, context });
     turns.push({ user, reply, toolCalls, issues, judge });
   }
   return { id: scenario.id, project: scenario.project, history, turns };

@@ -51,6 +51,18 @@ test('runScenario: tools run on the world, checkReply and the judge run on every
   assert.match(llm.calls[2].system, /JSON/);                                     // the judge prompt
 });
 
+test('runScenario: the project data the model received supports numbers, for checkReply and the judge', async () => {
+  const llm = fakeLlm([
+    { text: 'The writer role still needs 250 hours.', toolCalls: [] },
+    { text: '{"unsupported": []}', toolCalls: [] },
+  ]);
+  const out = await runScenario({ llm, world: buildWorld(), scenario: { id: 'S-z', project: 'kestrel', messages: ['How many writer hours are left?'] } });
+  assert.deepEqual(out.turns[0].issues, []);
+  const judged = JSON.parse(llm.calls[1].messages[0].content);
+  assert.equal(judged.projectData.project.roles.find(r => r.code === 'MED - WRITER').neededHours, 250);
+  assert.match(llm.calls[1].system, /project data/i);
+});
+
 test('runScenario: an unknown name in excludeResources goes back to the model as a tool error', async () => {
   const llm = fakeLlm([
     { text: '', toolCalls: [{ id: 't1', name: 'rank_team', input: { excludeResources: ['Nobody Here'] } }] },

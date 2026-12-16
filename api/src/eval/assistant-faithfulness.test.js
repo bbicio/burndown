@@ -77,6 +77,31 @@ test('unsupported-experience in Italian', () => {
   assert.deepEqual(issues('Wendy Writer ha esperienza con Medical writing.'), []);
 });
 
+test('a negated experience claim is not a claim', () => {
+  assert.deepEqual(issues('Dario Director has no medical experience.'), []);
+  assert.deepEqual(issues('Dario Director does not have medical experience.'), []);
+  assert.deepEqual(issues('Dario Director lacks experience in oncology.'), []);
+  assert.deepEqual(issues('Dario Director non ha esperienza medica.'), []);
+  assert.deepEqual(issues('Dario Director, not Nina, also has medical experience.'), [{ kind: 'unsupported-experience', text: 'medical' }],
+    'a negation before a comma does not reach the claim');
+});
+
+test('ordinary wording around "experience" is not a claim', () => {
+  assert.deepEqual(issues('Wendy Writer has the most experience.'), []);
+  assert.deepEqual(issues("Wendy Writer's experience is the strongest."), []);
+  assert.deepEqual(issues('Wendy Writer’s experience is the strongest.'), []);
+  assert.deepEqual(issues('Wendy Writer has significant experience.'), []);
+  assert.deepEqual(issues('Wendy Writer ha maggiore esperienza.'), []);
+  assert.deepEqual(issues('Wendy Writer Writer experience counts.'), [], 'a word of a name in the sentence');
+});
+
+test('numbers of the project data the model received are supported', () => {
+  const context = { project: { roles: [{ code: 'MED - WRITER', soldHours: 400, neededHours: 250 }] }, params: { topN: 3 } };
+  const reply = 'Wendy Writer covers the 250 hours still needed.';
+  assert.deepEqual(issues(reply), [{ kind: 'unsupported-number', text: '250' }]);
+  assert.deepEqual(checkReply({ ...base, reply, context }).issues, []);
+});
+
 test('one issue per kind, text and sentence, even when the sentence names two people', () => {
   assert.deepEqual(issues('Dario Director and Nina Notag also have medical experience.'),
     [{ kind: 'unknown-person', text: 'Nina Notag' }, { kind: 'unsupported-experience', text: 'medical' }]);
@@ -116,5 +141,5 @@ test('the Kestrel conversation is flagged on the three known defects', () => {
 });
 
 test('faithful replies are clean', () => {
-  for (const id of ['F-clean-summary', 'F-clean-explain']) assert.deepEqual(FIXTURES.find(f => f.id === id).expectedIssues, []);
+  for (const id of ['F-clean-summary', 'F-clean-explain', 'F-clean-negation']) assert.deepEqual(FIXTURES.find(f => f.id === id).expectedIssues, []);
 });

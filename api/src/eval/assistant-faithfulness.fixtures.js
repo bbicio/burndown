@@ -65,6 +65,16 @@ const FIXTURES = [
     ].join(' '),
     expectedIssues: [],
   },
+  {
+    id: 'F-clean-negation',
+    title: 'The faithful answer to the Kestrel question: no medical experience is claimed',
+    toolCalls: toolCallsFor(world, 'kestrel', [rank, explainDario]),
+    reply: [
+      'Wendy Writer leads the writer role with a score of 98.3.',
+      'Dario Director has no medical experience: he is an alternative only through 11.5 h on Learning needs analysis.',
+    ].join(' '),
+    expectedIssues: [],
+  },
 ];
 
 module.exports = { FIXTURES };

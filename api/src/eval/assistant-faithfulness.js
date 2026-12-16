@@ -19,18 +19,23 @@ const STOPWORDS = new Set([
   'also', 'some', 'any', 'no', 'more', 'less', 'much', 'little', 'relevant', 'prior', 'previous', 'solid', 'strong', 'good',
   'great', 'broad', 'deep', 'direct', 'real', 'years', 'year', 'his', 'her', 'their', 'its', 'this', 'that', 'similar', 'same',
   'project', 'projects', 'work', 'is', 'are', 'not', 'only', 'enough', 'limited', 'extensive', 'proven', 'hands',
+  'most', 'best', 'lot', 'lots', 'plenty', 'considerable', 'significant', 'substantial', 'wide', 'long', 'varied',
+  'overall', 'total', 'combined', 'senior', 'junior', 'lack', 'lacks', 'lacking', 'without', 'never',
   // Italian
   'e', 'o', 'ma', 'di', 'da', 'del', 'della', 'dei', 'degli', 'con', 'su', 'per', 'ha', 'hanno', 'anche', 'una', 'un', 'uno',
   'la', 'il', 'lo', 'le', 'gli', 'i', 'molta', 'molto', 'poca', 'poco', 'pregressa', 'diretta', 'buona', 'ampia', 'nel',
-  'nella', 'nei', 'negli', 'ambito', 'non', 'sua', 'loro',
+  'nella', 'nei', 'negli', 'ambito', 'non', 'sua', 'loro', 'maggiore', 'lunga', 'notevole', 'significativa', 'vasta',
+  'più', 'piu', 'nessuna', 'senza',
 ]);
+// A negation shortly before an experience claim, in the same clause, turns it into "no experience".
+const NEGATION_BEFORE = /\b(no|not|never|without|lacks?|lacking|non|nessuna|senza|manca)\b[^.;:!?,]{0,25}$/iu;
 const SCORE_WORD = /\b(score[sd]?|scoring|punteggio|punteggi)\b/i;
 const WEIGHT_WORD = /\b(weight|weights|weighted|weighting|peso|pesi|pesato|pesata)\b/i;
 const UNIT_AFTER = /^\s*(%|h\b|h\/|hours?\b|ore\b|weeks?\b|settiman)/i;
 const EXPERIENCE_PATTERNS = [
-  /\bexperience\s+(?:in|with|on)\s+(?:the\s+|a\s+|an\s+)?([\p{L}'-]+)(?:\s+([\p{L}'-]+))?/giu,
-  /([\p{L}'-]+)\s+experience\b/giu,
-  /\besperienz[ae]\s+(?:(?:in\s+ambito|nell'ambito(?:\s+del(?:la)?)?|in|con|su|nel|nella|nei|negli|di)\s+)?([\p{L}'-]+)(?:\s+([\p{L}'-]+))?/giu,
+  /\bexperience\s+(?:in|with|on)\s+(?:the\s+|a\s+|an\s+)?([\p{L}'’-]+)(?:\s+([\p{L}'’-]+))?/giu,
+  /([\p{L}'’-]+)\s+experience\b/giu,
+  /\besperienz[ae]\s+(?:(?:in\s+ambito|nell'ambito(?:\s+del(?:la)?)?|in|con|su|nel|nella|nei|negli|di)\s+)?([\p{L}'’-]+)(?:\s+([\p{L}'’-]+))?/giu,
 ];
 
 const words = text => String(text).normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase()
@@ -141,21 +146,28 @@ function peopleIn(sentence, resourceNames) {
   return found;
 }
 
-// The experience claims of a sentence: ['medical', 'Medical writing', …], stopwords dropped.
-function experienceClaims(sentence) {
+// The experience claims of a sentence: ['medical', 'Medical writing', …]. Dropped: stopwords, possessives
+// ("Writer's experience"), words of a person's name in the sentence, and claims under a negation.
+function experienceClaims(sentence, nameWords) {
   const out = [];
   for (const re of EXPERIENCE_PATTERNS) {
     for (const m of sentence.matchAll(re)) {
-      const ws = [m[1], m[2]].filter(Boolean).filter(w => !STOPWORDS.has(words(w)[0] || ''));
+      if (NEGATION_BEFORE.test(sentence.slice(0, m.index))) continue;
+      const ws = [m[1], m[2]].filter(Boolean).filter(w => {
+        const k = words(w)[0] || '';
+        return !/['’]s$/i.test(w) && !STOPWORDS.has(k) && !nameWords.has(k);
+      });
       if (ws.length) out.push(ws.join(' '));
     }
   }
   return out;
 }
 
-function checkReply({ reply, toolCalls = [], resourceNames = [], roles = [] }) {
+// context: optional, the other data the model received (the project data block and the params in force);
+// its numbers count as supported, nothing else of it does.
+function checkReply({ reply, toolCalls = [], resourceNames = [], roles = [], context = null }) {
   const results = toolCalls.map(c => c.result);
-  const values = collectValues(results);
+  const values = collectValues([results, context]);
   const named = collectNames(results);
   const issues = [];
   const seen = new Set();
@@ -186,7 +198,7 @@ function checkReply({ reply, toolCalls = [], resourceNames = [], roles = [] }) {
       }
     }
 
-    const claims = experienceClaims(sentence);
+    const claims = experienceClaims(sentence, new Set(people.flatMap(p => p.key.split(' '))));
     for (const p of people) {
       if (!claims.length) break;
       const stems = evidenceStems(p.key, toolCalls, roles);
