@@ -7,6 +7,7 @@ const { isoDate, getCalendarWeeks } = require('../lib/planning-calendar');
 const { normalizeName } = require('../lib/match-resource');
 const { rankTeam, explainResource } = require('../lib/team-ranking');
 const { compactRankResult } = require('../lib/assistant-chat');
+const { profileWithoutProjects, targetCodes } = require('../lib/team-target');
 
 const AS_OF = '2099-03-02';
 const WINDOW = { from: '2099-03-02', to: '2099-05-31' };
@@ -21,14 +22,23 @@ const TOPICS = {
 const ONCOLOGY = { slug: 'therapeutic-area', listName: 'Therapeutic Area', itemId: 'I-ONC', label: 'Oncology' };
 const BRAND = { slug: 'brand', listName: 'Brand', itemId: 'I-LUM', label: 'Lumora' };
 
-// work: [[projectCode, projectName, taskName, hours]]; topics: [[topicKey, directHours, projectCodes]]
-// (directHours null = context only); tags: [[tag, hours]].
-function profile({ roles, work = [], topics = [], tags = [] }) {
+// The topics a task carries, as the topic extraction would link them.
+const TASK_TOPICS = {
+  'Learning needs analysis': ['lrn'], 'Module writing': ['sci'], 'Medical review cycles': ['rev'],
+  'E-learning build': ['sco'], 'Campaign copy': ['msg'],
+};
+// Project code → project id: the two world projects have theirs, every other code its own.
+const PROJECT_IDS = { 'KES-01': 'p-kestrel', 'ORI-01': 'p-orion' };
+const projectIdOf = code => PROJECT_IDS[code] || `p-${code.toLowerCase()}`;
+
+// work: [[projectCode, projectName, taskName, hours]]; topics: [[topicKey, directHours, projectCodes]];
+// tags: [[tag, hours]]; onProject: { roleCode: { projectCode: hours } } — the role hours spent on a project.
+function profile({ roles, work = [], topics = [], tags = [], onProject = {} }) {
   const projects = {};
   for (const [code, name, task, hours] of work) {
-    const p = projects[code] || (projects[code] = { name, hours: 0, tasks: [] });
+    const p = projects[code] || (projects[code] = { name, projectId: projectIdOf(code), hours: 0, tasks: [] });
     p.hours += hours;
-    p.tasks.push({ name: task, hours });
+    p.tasks.push({ name: task, hours, topics: (TASK_TOPICS[task] || []).map(k => ({ ...TOPICS[k] })) });
   }
   const dimensions = {};
   for (const [tag, hours] of tags) {
@@ -37,11 +47,14 @@ function profile({ roles, work = [], topics = [], tags = [] }) {
   }
   return {
     version: 2,
-    roles: Object.entries(roles).map(([code, hours]) => ({ code, hours })),
+    roles: Object.entries(roles).map(([code, hours]) => ({
+      code, hours,
+      ...(onProject[code] ? { byProject: Object.fromEntries(Object.entries(onProject[code]).map(([c, h]) => [c, { hours: h, tasks: [] }])) } : {}),
+    })),
     dimensions,
     projects,
     topics: topics.map(([key, hours, projectCodes]) => ({
-      ...TOPICS[key], ...(hours == null ? { context: true } : { direct: { hours, projectCodes } }),
+      ...TOPICS[key], projectCodes, direct: { hours, projectCodes }, context: { projectCodes: [] },
     })),
   };
 }
@@ -60,7 +73,7 @@ function resources() {
     })),
     // Paolo's writer-task hours are all on the target project; Olivia's are elsewhere.
     person('r-paolo', 'Paolo', 'Project', 'MED - WRITER', profile({
-      roles: { 'MED - WRITER': 300 },
+      roles: { 'MED - WRITER': 300 }, onProject: { 'MED - WRITER': { 'KES-01': 150 } },
       work: [[...KES, 'Module writing', 100], [...KES, 'Learning needs analysis', 50]],
       topics: [['sci', 100, ['KES-01']]],
     })),
@@ -72,7 +85,7 @@ function resources() {
     // The Kestrel defect: 11.5 h on the target project and every writer topic "direct" put him among
     // the writer's alternatives (score 25.3 with the role component, 44.3 without).
     person('r-dario', 'Dario', 'Director', 'ACC - DIRECTOR', profile({
-      roles: { 'ACC - DIRECTOR': 600 },
+      roles: { 'ACC - DIRECTOR': 600 }, onProject: { 'ACC - DIRECTOR': { 'KES-01': 11.5 } },
       work: [[...KES, 'Learning needs analysis', 11.5], ['VEG-02', 'Vega Account', 'Account planning', 300]],
       topics: [['sci', 4, ['KES-01']], ['lrn', 4, ['KES-01']], ['rev', 3.5, ['KES-01']]],
     })),
@@ -172,9 +185,14 @@ function rankInput(world, projectKey, params = {}, { excludeNames = [] } = {}) {
     if (found.length !== 1) throw new Error(`No single resource named "${name}"`);
     excludedIds.add(found[0].id);
   }
+  // As the service does: every profile without the target project, and the role labels.
+  const resources = world.resources.map(r => ({
+    ...r, profile: profileWithoutProjects(r.profile, targetCodes(r.profile, project.requirement.projectId)),
+  }));
   return {
-    requirement: project.requirement, resources: world.resources, loads: world.loads, asOf: world.asOf,
+    requirement: project.requirement, resources, loads: world.loads, asOf: world.asOf,
     params: { topN: 3, includeAlternatives: true, ...params }, excludedIds, projectHours: project.projectHours,
+    roleLabels: new Map(world.roles.map(r => [r.code, r.label])),
   };
 }
 

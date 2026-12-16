@@ -77,22 +77,24 @@ test('unsupported-experience in Italian', () => {
   assert.deepEqual(issues('Wendy Writer ha esperienza con Medical writing.'), []);
 });
 
-test('a negated experience claim is not a claim', () => {
-  assert.deepEqual(issues('Dario Director has no medical experience.'), []);
-  assert.deepEqual(issues('Dario Director does not have medical experience.'), []);
-  assert.deepEqual(issues('Dario Director lacks experience in oncology.'), []);
-  assert.deepEqual(issues('Dario Director non ha esperienza medica.'), []);
-  assert.deepEqual(issues('Dario Director, not Nina, also has medical experience.'), [{ kind: 'unsupported-experience', text: 'medical' }],
-    'a negation before a comma does not reach the claim');
-  const medical = [{ kind: 'unsupported-experience', text: 'medical' }];
-  const onco = [{ kind: 'unsupported-experience', text: 'oncologia' }];
-  assert.deepEqual(issues('Dario Director is not busy and has medical experience.'), medical, 'a connective ends the negation');
-  assert.deepEqual(issues('Dario Director has no medical and regulatory experience.'), [], 'a connective right before the claim keeps it negated');
-  assert.deepEqual(issues('Dario Director has no medical or regulatory experience.'), []);
-  assert.deepEqual(issues('Dario Director is not the top pick but has medical experience.'), medical);
-  assert.deepEqual(issues('Dario Director has no conflicts and brings medical experience.'), medical);
-  assert.deepEqual(issues('Dario Director non è occupato e ha esperienza in oncologia.'), onco);
-  assert.deepEqual(issues('Dario Director non è il primo ma ha esperienza in oncologia.'), onco);
+test('a sentence with a negation is not checked for experience (B-569)', () => {
+  for (const sentence of [
+    'Dario Director has no medical experience.',
+    'Dario Director does not have medical experience.',
+    'Dario Director lacks experience in oncology.',
+    'Dario Director non ha esperienza medica.',
+    'Dario Director, not Nina, also has medical experience.',
+    'Dario Director is not busy and has medical experience.',
+    'Dario Director has no medical and regulatory experience.',
+    'Dario Director has neither medical nor regulatory experience.',
+    'Dario Director does not have oncology, cardiology or regulatory experience.',
+    'Dario Director non è occupato e ha esperienza in oncologia.',
+    'Dario Director non ha nessuna esperienza in oncologia.',
+  ]) assert.deepEqual(issues(sentence), [], sentence);
+  assert.deepEqual(issues('Dario Director also has medical experience.'), [{ kind: 'unsupported-experience', text: 'medical' }],
+    'without a negation the claim is checked');
+  assert.deepEqual(issues('Dario Director nonetheless has medical experience.'), [{ kind: 'unsupported-experience', text: 'medical' }],
+    'whole words only: "nonetheless" is no negation');
 });
 
 test('ordinary wording around "experience" is not a claim', () => {

@@ -117,3 +117,20 @@ test('repoRoots: a plain checkout, a linked worktree (with its main checkout), n
     assert.ok(!repoRoots(bare).some(r => r.startsWith(base)), 'nothing under the temp folder');
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
+
+test('SCENARIOS includes S-challenge (a proposal, then a challenge of an alternative)', () => {
+  const s = SCENARIOS.find(x => x.id === 'S-challenge');
+  assert.ok(s, 'S-challenge');
+  assert.equal(s.messages.length, 2);
+  assert.match(s.messages[1], /Carla Copy/);
+});
+
+test('the context block of a project without tags has the no-tags sentence and the role labels', async () => {
+  const llm = fakeLlm([{ text: 'ok', toolCalls: [] }, { text: '{"unsupported": []}', toolCalls: [] }]);
+  await runScenario({ llm, world: buildWorld(), scenario: { id: 'S-n', project: 'kestrel', messages: ['hi'] } });
+  assert.match(llm.calls[0].system, /This project has no tags/);
+  assert.match(llm.calls[0].system, /"label": "Medical Writer"/);
+  const llm2 = fakeLlm([{ text: 'ok', toolCalls: [] }, { text: '{"unsupported": []}', toolCalls: [] }]);
+  await runScenario({ llm: llm2, world: buildWorld(), scenario: { id: 'S-o', project: 'orion', messages: ['hi'] } });
+  assert.doesNotMatch(llm2.calls[0].system, /This project has no tags/);
+});

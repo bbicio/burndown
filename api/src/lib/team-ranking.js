@@ -14,7 +14,7 @@ const byName = (a, b) => a.name.localeCompare(b.name);
 
 function rationale(row) {
   const parts = [];
-  if (row.roleHours > 0) parts.push(`${Math.round(row.roleHours)} h as ${row.roleCode}`);
+  if (row.roleHours > 0) parts.push(`${Math.round(row.roleHours)} h as ${row.roleLabel || row.roleCode}`);
   if (row.hoursOnProject > 0) parts.push(`${Math.round(row.hoursOnProject)} h already on this project`);
   for (const f of row.flags || []) parts.push(f);
   if (row.tags && row.tags.length) parts.push(`tags: ${row.tags.slice(0, 3).map(t => `${t.value} (${Math.round(t.hours)} h)`).join(', ')}`);

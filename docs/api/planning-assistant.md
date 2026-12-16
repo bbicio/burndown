@@ -95,7 +95,7 @@ The pool is every resource that is `active`, not excluded and (with `requireTags
 
 Unit (`node:test`): `planning-compute`, `team-params`, `team-load`, `team-requirement`, `team-scoring`, `team-ranking`, `assistant-chat`, `services/llm` (fake `fetch`); vitest for `js/lib/team-assistant-ui.js` and `team-ui.js` (`topicGroups`). Integration `PA-01..PA-12` in `test-api.js` (chat cases need the LLM stub of `scripts/run-tests.sh`, `LLM_STUB_ENABLED=1`); manual `PA-M1..PA-M10`: `TEST_CASES.md` section "Team assistant".
 
-Golden set: `api/src/eval/team-golden.test.js` runs the synthetic cases on `rankTeam` and prints the metric per case and overall (`node --test src/eval/team-golden.test.js` from `api/`); format and `known` marks: [docs/api/lib.md](lib.md) "api/src/eval/".
+Golden set: `api/src/eval/team-golden.test.js` runs the synthetic cases on `rankTeam` and prints the metric per case and overall (`node --test src/eval/team-golden.test.js` from `api/`); format and `known` marks: [docs/api/lib.md](lib.md) "api/src/eval/". The world goes through `profileWithoutProjects` and the role labels as the service does. Metric: 5/5 with 3 `known` (cycle 1, 2026-12-16), 8/8 with none after cycle 2a (target out of the score, topic weighted by hours).
 
 Faithfulness: `api/src/eval/assistant-faithfulness.test.js` runs `checkReply` on recorded replies (`assistant-faithfulness.fixtures.js`: the Kestrel conversation rebuilt on the synthetic world, and two faithful replies) and requires exactly the expected issues of each (`node --test src/eval/assistant-faithfulness.test.js` from `api/`).
 

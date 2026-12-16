@@ -27,13 +27,10 @@ const STOPWORDS = new Set([
   'nella', 'nei', 'negli', 'ambito', 'non', 'sua', 'loro', 'maggiore', 'lunga', 'notevole', 'significativa', 'vasta',
   'più', 'piu', 'nessuna', 'senza',
 ]);
-// A negation shortly before an experience claim, in the same clause, turns it into "no experience".
-// Punctuation and a connective followed by another word ("is not busy and has medical experience") end
-// the clause; a connective right before the claim ("no medical and regulatory experience") does not.
-const CONNECTIVE = '(?:and|or|but|yet|while|whereas|although|though|however|e|ed|o|ma|però|mentre|invece)';
-const NEGATION_BEFORE = new RegExp(
-  `(?<![\\p{L}])(?:no|not|never|without|lacks?|lacking|non|nessuna|senza|manca)(?![\\p{L}])`
-  + `(?:(?!(?<![\\p{L}])${CONNECTIVE}\\s+\\p{L})[^.;:!?,]){0,25}$`, 'iu');
+// A sentence with a negation anywhere is not checked for experience (B-569, spec 2026-12-16-team-assistant-fixes
+// §5): telling "no medical experience" from "is not busy and has medical experience" is left to the live judge.
+// Whole words only, accents included ("nonetheless" is no negation).
+const NEGATION = /(?<![\p{L}])(?:no|not|never|without|lack|lacks|lacking|neither|nor|non|nessuna|nessun|senza|manca)(?![\p{L}])/iu;
 const SCORE_WORD = /\b(score[sd]?|scoring|punteggio|punteggi)\b/i;
 const WEIGHT_WORD = /\b(weight|weights|weighted|weighting|peso|pesi|pesato|pesata)\b/i;
 const UNIT_AFTER = /^\s*(%|h\b|h\/|hours?\b|ore\b|weeks?\b|settiman)/i;
@@ -124,7 +121,7 @@ function evidenceStems(key, toolCalls, roles) {
   const parts = [];
   for (const r of rankRows(toolCalls)) {
     if (normalizeName(r.name) !== key) continue;
-    parts.push(...String(r.rationale || '').split(/;\s*/).filter(p => !/^similar projects:/i.test(p.trim())));
+    parts.push(r.roleLabel || '', ...String(r.rationale || '').split(/;\s*/).filter(p => !/^similar projects:/i.test(p.trim())));
   }
   for (const c of explains(toolCalls)) {
     const x = c.result;
@@ -155,12 +152,12 @@ function peopleIn(sentence, resourceNames) {
 }
 
 // The experience claims of a sentence: ['medical', 'Medical writing', …]. Dropped: stopwords, possessives
-// ("Writer's experience"), words of a person's name in the sentence, and claims under a negation.
+// ("Writer's experience") and words of a person's name in the sentence; none at all in a sentence with a negation.
 function experienceClaims(sentence, nameWords) {
   const out = [];
+  if (NEGATION.test(sentence)) return out;
   for (const re of EXPERIENCE_PATTERNS) {
     for (const m of sentence.matchAll(re)) {
-      if (NEGATION_BEFORE.test(sentence.slice(0, m.index))) continue;
       const ws = [m[1], m[2]].filter(Boolean).filter(w => {
         const k = words(w)[0] || '';
         return !/['’]s$/i.test(w) && !STOPWORDS.has(k) && !nameWords.has(k);
