@@ -261,3 +261,19 @@ test('a person whose only experience is the target scores 0 without the no-actua
   assert.equal(zed.score, 0);
   assert.equal(zed.flags.includes('no actuals matched'), false);
 });
+
+// ── Gate 3 round 1 ───────────────────────────────────────────────────────────
+test('an alternative\'s rationale names the required role for its role hours', () => {
+  const labels = new Map([['DEV', 'Developer'], ['PM', 'Project Manager']]);
+  const pmWithDevHours = person('g', 'Gil', 'PM', { ...prof(0, 150), roles: [{ code: 'DEV', hours: 300 }] });
+  const t = rankTeam({ ...base, resources: [...base.resources, pmWithDevHours], roleLabels: labels });
+  const gil = t.alternative[0].rows.find(r => r.name === 'Gil T');
+  assert.match(gil.rationale, /300 h as Developer/);
+  assert.doesNotMatch(gil.rationale, /as Project Manager/);
+  assert.equal(gil.roleLabel, 'Project Manager');
+});
+
+test('role labels are found whatever the case of the code', () => {
+  const t = rankTeam({ ...base, roleLabels: new Map([['dev', 'Developer']]) });
+  assert.equal(t.best[0].roleLabel, 'Developer');
+});

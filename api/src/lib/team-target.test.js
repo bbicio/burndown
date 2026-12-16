@@ -87,3 +87,25 @@ test('targetCodes: the codes whose project is the target; none → []', () => {
   assert.deepEqual(targetCodes(profile(), 'p-none'), []);
   assert.deepEqual(targetCodes(null, 'p-target'), []);
 });
+
+// ── Gate 3 round 1 ───────────────────────────────────────────────────────────
+test('raw task topic ids merged into one final topic subtract the task hours once per raw id', () => {
+  const p = {
+    version: 3, roles: [], dimensions: {},
+    projects: {
+      T: { name: 'Target', projectId: 'p-target', hours: 10, tasks: [{ name: 'Write', hours: 10, topicIds: ['A', 'B'] }] },
+      O: { name: 'Other', projectId: 'p-other', hours: 5, tasks: [{ name: 'Write', hours: 5, topicIds: ['A'] }] },
+    },
+    // A and B are merged into F: the profile summed 10 (A) + 10 (B) + 5 (A on O).
+    topics: [{ id: 'F', name: 'Final', projectCodes: ['O', 'T'], direct: { hours: 25, projectCodes: ['O', 'T'] }, context: { projectCodes: [] } }],
+  };
+  const finalOf = id => (id === 'A' || id === 'B' ? 'F' : null);
+  const out = profileWithoutProjects(p, ['T'], finalOf);
+  assert.equal(out.topics[0].direct.hours, 5);
+});
+
+test('a v1 topic named only by the target disappears', () => {
+  const p = { version: 1, roles: [], dimensions: {}, projects: { T: { name: 'T', projectId: 'p-target', hours: 1, tasks: [] } },
+    topics: [{ id: 'X', name: 'Only target', projectCodes: ['T'] }] };
+  assert.deepEqual(profileWithoutProjects(p, ['T']).topics, []);
+});

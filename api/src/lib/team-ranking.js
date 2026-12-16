@@ -14,7 +14,8 @@ const byName = (a, b) => a.name.localeCompare(b.name);
 
 function rationale(row) {
   const parts = [];
-  if (row.roleHours > 0) parts.push(`${Math.round(row.roleHours)} h as ${row.roleLabel || row.roleCode}`);
+  // roleHours are the hours of the REQUIRED role (an alternative's own job title is another one).
+  if (row.roleHours > 0) parts.push(`${Math.round(row.roleHours)} h as ${row.requiredRoleLabel || row.roleLabel || row.roleCode}`);
   if (row.hoursOnProject > 0) parts.push(`${Math.round(row.hoursOnProject)} h already on this project`);
   for (const f of row.flags || []) parts.push(f);
   if (row.tags && row.tags.length) parts.push(`tags: ${row.tags.slice(0, 3).map(t => `${t.value} (${Math.round(t.hours)} h)`).join(', ')}`);
@@ -52,7 +53,8 @@ function poolReason(r, { mustHave, excludedIds }) {
 }
 
 // roleLabels: Map code → label (roles.label); a code without one is its own label.
-const labelFor = roleLabels => code => (roleLabels && roleLabels.get(code)) || code;
+// Codes are compared case-insensitively everywhere else, so the label is found by the code or its lower case.
+const labelFor = roleLabels => code => (roleLabels && (roleLabels.get(code) || roleLabels.get(lc(code)))) || code;
 
 function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, projectHours, roleLabels }) {
   const topN = params.topN || 3;
@@ -76,7 +78,7 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
       else if (lc(r.roleCode) === lc(role.code) && sc.score < LOW_SCORE) flags.push('no relevant experience');
       if (sc.evidence.topicProvenanceMissing) flags.push('topic provenance not available, recalculate profiles');
       const row = {
-        resourceId: r.id, name: nameOf(r), roleCode: r.roleCode, roleLabel: labelOf(r.roleCode), score: sc.score, rank: rankValue == null ? sc.score : rankValue,
+        resourceId: r.id, name: nameOf(r), roleCode: r.roleCode, roleLabel: labelOf(r.roleCode), requiredRoleLabel: labelOf(role.code), score: sc.score, rank: rankValue == null ? sc.score : rankValue,
         roleHours: sc.evidence.roleHours, tags: sc.evidence.tags, projects: sc.evidence.projects, tasks: sc.evidence.tasks,
         topics: sc.evidence.topics, freeAvg: av ? av.freeAvg : null, freeMin: av ? av.freeMin : null,
         currentLoad: currentLoad(loads.get(r.id), asOf), hoursOnProject: projectHours.get(r.id) || 0, flags,
@@ -140,11 +142,6 @@ function explainResource({ requirement, resources, loads, asOf, params, projectH
   const weeks = role.window ? getCalendarWeeks(role.window.from, role.window.to, asOf) : [];
   const av = availabilityForWindow(loads.get(r.id), weeks);
   const sameRole = lc(r.roleCode) === lc(role.code);
-  const ranked = resources
-    .filter(x => !poolReason(x, inPool) && lc(x.roleCode) === lc(role.code))
-    .map(x => ({ id: x.id, score: scoreResource(x.profile, role, reqTags, { includeRole: true }).score, n: nameOf(x) }))
-    .sort((a, b) => b.score - a.score || a.n.localeCompare(b.n));
-  const pos = ranked.findIndex(x => x.id === r.id);
 
   const labelOf = labelFor(roleLabels);
   const tables = rankTeam({ requirement: { ...requirement, roles: [role] }, resources, loads, asOf,
@@ -166,7 +163,7 @@ function explainResource({ requirement, resources, loads, asOf, params, projectH
     usedInTable, ...(reason ? { reason } : {}),
     score: used.score, noProfile: sc.noProfile,
     availableRank: availableRow ? availableRow.rank : null,
-    positionInBest: sameRole && !notInPool && pos >= 0 ? pos + 1 : null,
+    positionInBest: usedInTable === 'best' ? tables.best[0].rows.findIndex(x => x.resourceId === r.id) + 1 : null,
     ...(notInPool ? { notInPool } : {}),
     components: Object.entries(used.components).map(([component, c]) => ({ component, weight: c.weight, value: Math.round(c.value * 1000) / 1000 })),
     evidence: used.evidence,

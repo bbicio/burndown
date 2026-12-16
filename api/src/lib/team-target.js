@@ -16,18 +16,26 @@ function targetCodes(profile, projectId) {
 
 // A copy of the profile without the given project codes: projects, role hours (by byProject), topic
 // direct hours (by the removed projects' tasks) and tag hours (by the removed projects' hours).
-// A role without byProject cannot be split and keeps its hours.
-function profileWithoutProjects(profile, codes) {
+// A role without byProject cannot be split and keeps its hours, and so does a topic whose hours on the target
+// no task records (a profile built before task topicIds existed): "Rebuild all" in profile-jobs.html fixes both.
+// finalTopicId(rawId) → the approved final topic id or null, for tasks that carry raw `topicIds`.
+function profileWithoutProjects(profile, codes, finalTopicId) {
   if (!profile) return profile;
   const gone = new Set([...(codes || [])].filter(c => profile.projects && profile.projects[c]));
   if (!gone.size) return profile;
   const p = structuredClone(profile);
 
-  // Hours per topic carried by the removed projects' tasks.
+  // Hours per final topic carried by the removed projects' tasks. The profile added a task's hours once per
+  // RAW topic id and resolveProfileTopics summed the raw ids merged into one final topic, so with raw
+  // `topicIds` (and finalTopicId to resolve them) the same is subtracted; resolved `topics` count once each.
   const topicHours = new Map();
+  const add = (id, h) => topicHours.set(id, (topicHours.get(id) || 0) + h);
   for (const c of gone) {
     for (const t of p.projects[c].tasks || []) {
-      for (const tp of t.topics || []) topicHours.set(tp.id, (topicHours.get(tp.id) || 0) + (Number(t.hours) || 0));
+      const h = Number(t.hours) || 0;
+      if (Array.isArray(t.topicIds) && finalTopicId) {
+        for (const raw of t.topicIds) { const f = finalTopicId(raw); if (f) add(f, h); }
+      } else for (const tp of t.topics || []) add(tp.id, h);
     }
   }
 
@@ -49,7 +57,7 @@ function profileWithoutProjects(profile, codes) {
   p.topics = (p.topics || []).map(t => {
     const projectCodes = without(t.projectCodes, gone);
     const context = t.context ? { ...t.context, projectCodes: without(t.context.projectCodes, gone) } : t.context;
-    if (!t.direct) return { ...t, projectCodes, ...(context ? { context } : {}) };
+    if (!t.direct) return projectCodes.length ? { ...t, projectCodes, ...(context ? { context } : {}) } : null;
     const hours = minus(t.direct.hours, topicHours.get(t.id));
     const directCodes = without(t.direct.projectCodes, gone);
     if (hours > 0 && directCodes.length) return { ...t, projectCodes, direct: { hours, projectCodes: directCodes }, context };

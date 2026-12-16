@@ -5,7 +5,7 @@
 const { query } = require('../db/client');
 const { getPlanningData } = require('./planning-data');
 const { loadVocabulary } = require('./topic-extraction');
-const { finalTopic, resolveProfileTopics, resolveProfileTaskTopics } = require('../lib/topic-extract');
+const { finalTopic, resolveProfileTopics } = require('../lib/topic-extract');
 const { profileWithoutProjects, targetCodes } = require('../lib/team-target');
 const { computePlanningModel } = require('../lib/planning-compute');
 const { buildMatchContext, matchOwner } = require('../lib/match-resource');
@@ -20,7 +20,7 @@ const lc = s => String(s || '').trim().toLowerCase();
 
 // The score measures experience outside the project being staffed (spec 2026-12-16-team-assistant-fixes §2):
 // every profile loses the target's projects before any ranking; hoursOnProject still comes from the actuals.
-const withoutTarget = (profile, projectId) => profileWithoutProjects(profile, targetCodes(profile, projectId));
+const withoutTarget = (profile, projectId, finalTopicId) => profileWithoutProjects(profile, targetCodes(profile, projectId), finalTopicId);
 
 async function prepare({ projectId }) {
   const data = await getPlanningData();
@@ -42,7 +42,8 @@ async function prepare({ projectId }) {
            ORDER BY al.name, ali.label`),
     query('SELECT code, label FROM roles'),
   ]);
-  const roleLabels = new Map(rolesRes.rows.filter(r => r.label).map(r => [r.code, r.label]));
+  // Keyed by the lower-case code: role codes are compared case-insensitively everywhere.
+  const roleLabels = new Map(rolesRes.rows.filter(r => r.label).map(r => [lc(r.code), r.label]));
 
   const listMap = new Map();
   for (const r of listsRes.rows) {
@@ -65,8 +66,8 @@ async function prepare({ projectId }) {
 
   const resources = resRes.rows.map(r => ({
     id: r.id, firstName: r.first_name, lastName: r.last_name, roleCode: r.role_code, status: r.status,
-    profile: r.profile ? withoutTarget(resolveProfileTaskTopics(
-      { ...r.profile, topics: resolveProfileTopics(r.profile.topics, vocab.topicsById) }, vocab.topicsById), projectId) : null,
+    profile: r.profile ? withoutTarget({ ...r.profile, topics: resolveProfileTopics(r.profile.topics, vocab.topicsById) },
+      projectId, id => (topicOf(id) || {}).id || null) : null,
   }));
 
   return {
@@ -143,7 +144,7 @@ function summarize(requirement, roleLabels) {
     projectId: requirement.projectId, name: requirement.name,
     tags: requirement.tags.map(t => ({ list: t.listName, value: t.label })),
     roles: requirement.roles.map(r => ({
-      code: r.code, label: (roleLabels && roleLabels.get(r.code)) || r.code, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
+      code: r.code, label: (roleLabels && roleLabels.get(lc(r.code))) || r.code, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
       window: r.window ? { from: dateKey(r.window.from), to: dateKey(r.window.to) } : null,
     })),
   };
