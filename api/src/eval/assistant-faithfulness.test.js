@@ -84,6 +84,13 @@ test('a negated experience claim is not a claim', () => {
   assert.deepEqual(issues('Dario Director non ha esperienza medica.'), []);
   assert.deepEqual(issues('Dario Director, not Nina, also has medical experience.'), [{ kind: 'unsupported-experience', text: 'medical' }],
     'a negation before a comma does not reach the claim');
+  const medical = [{ kind: 'unsupported-experience', text: 'medical' }];
+  const onco = [{ kind: 'unsupported-experience', text: 'oncologia' }];
+  assert.deepEqual(issues('Dario Director is not busy and has medical experience.'), medical, 'a connective ends the negation');
+  assert.deepEqual(issues('Dario Director is not the top pick but has medical experience.'), medical);
+  assert.deepEqual(issues('Dario Director has no conflicts and brings medical experience.'), medical);
+  assert.deepEqual(issues('Dario Director non è occupato e ha esperienza in oncologia.'), onco);
+  assert.deepEqual(issues('Dario Director non è il primo ma ha esperienza in oncologia.'), onco);
 });
 
 test('ordinary wording around "experience" is not a claim', () => {
