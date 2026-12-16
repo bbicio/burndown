@@ -4711,7 +4711,12 @@ async function testPlanningAssistant() {
   const sections8 = ['best', 'alternative', 'available'].flatMap(k => r8.data?.tables?.[k] || []);
   ok(sections8.length > 0 && sections8.every(s => typeof s.roleLabel === 'string' && s.roleLabel), 'PA-13 every section carries roleLabel');
   ok((r8.data?.requirement?.roles || []).every(x => typeof x.label === 'string'), 'PA-13 every required role carries its label');
-  const marketItem = market && (market.items || [])[0];
+  // Any item of any list will do: the seeded lists may be empty, other sections add items.
+  let marketItem = null;
+  for (const l of (await api('GET', '/api/attribute-lists', null, adminCookie)).data || []) {
+    marketItem = ((await api('GET', `/api/attribute-lists/${l.id}/items`, null, adminCookie)).data || [])[0];
+    if (marketItem) break;
+  }
   if (marketItem && marketItem.id) {
     const tagged = await api('PUT', `/api/projects/${target}/tags/${marketItem.id}`, null, adminCookie);
     const r9 = await rank({});
