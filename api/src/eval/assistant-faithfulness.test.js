@@ -1,0 +1,94 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { checkReply, INTERNAL_PARAMS } = require('./assistant-faithfulness');
+
+const rankCall = {
+  name: 'rank_team', input: { topN: 3 },
+  result: {
+    params: { topN: 3, includeAlternatives: true },
+    best: [{ role: 'MED - WRITER', note: null, top: [{ name: 'Wendy Writer', score: 82.2, rank: 82.2, freeHoursPerWeek: 24,
+      rationale: "1500 h as MED - WRITER; similar projects: Kestrel Medical Education (150 h); topic 'Medical writing' (direct, 224 h); 24 h/week free" }] }],
+    alternative: [{ role: 'MED - WRITER', note: null, top: [{ name: 'Dario Director', score: 44.3, rank: 44.3, freeHoursPerWeek: 20,
+      rationale: "similar projects: Kestrel Medical Education (12 h); topic 'Learning design' (direct, 4 h); 20 h/week free" }] }],
+    available: [{ role: 'MED - WRITER', note: null, top: [] }],
+  },
+};
+const explainCall = {
+  name: 'explain_resource', input: { name: 'Dario Director', role: 'MED - WRITER' },
+  result: {
+    name: 'Dario Director', role: 'MED - WRITER', resourceRole: 'ACC - DIRECTOR', sameRole: false, score: 25.3, scoreWithoutRole: 44.3,
+    evidence: { roleHours: 0, tags: [], projects: [{ name: 'Kestrel Medical Education', hours: 11.5 }],
+      tasks: [{ name: 'Learning needs analysis', project: 'Kestrel Medical Education', hours: 11.5 }],
+      topics: [{ id: 'T-LRN', name: 'Learning design', kind: 'direct', hours: 4 }] },
+  },
+};
+const base = {
+  toolCalls: [rankCall, explainCall],
+  resourceNames: ['Wendy Writer', 'Dario Director', 'Nina Notag'],
+  roles: [{ code: 'MED - WRITER', label: 'Medical Writer' }, { code: 'ACC - DIRECTOR', label: 'Account Director' }],
+};
+const issues = reply => checkReply({ ...base, reply }).issues.map(i => ({ kind: i.kind, text: i.text }));
+
+test('unknown-person: a resource named in the reply but absent from every tool result', () => {
+  assert.deepEqual(issues('Wendy Writer leads. Nina Notag is also free.'), [{ kind: 'unknown-person', text: 'Nina Notag' }]);
+});
+
+test('full names match case/accent-insensitively; first names alone are ignored', () => {
+  assert.deepEqual(issues('NINA notag could help.'), [{ kind: 'unknown-person', text: 'Nina Notag' }]);
+  assert.deepEqual(issues('Nína Nôtag could help.'), [{ kind: 'unknown-person', text: 'Nina Notag' }]);
+  assert.deepEqual(issues('WENDY writer is the best match.'), []);
+  assert.deepEqual(issues('Nina could help.'), []);
+});
+
+test('unsupported-number: a number no tool result carries', () => {
+  assert.deepEqual(issues('Wendy Writer has a score of 82.2.'), []);
+  assert.deepEqual(issues('Wendy Writer has 91 hours on similar work.'), [{ kind: 'unsupported-number', text: '91' }]);
+  assert.deepEqual(issues('Wendy Writer has 82 points.'), [], 'equal after rounding to 0 decimals');
+});
+
+test('number formats: dates, years and list ordinals ignored; decimal comma, thousands, units; a weight percentage', () => {
+  const reply = [
+    '1. On 2026-12-16 Wendy Writer is free 24 h/week.',
+    '2. In 2027 she keeps 224h of direct work.',
+    'Her score is 82,2.',
+    'She has 1,500 h as writer.',
+    'The role component has a 30% weight.',
+  ].join('\n');
+  assert.deepEqual(issues(reply), [{ kind: 'internal-term', text: '30%' }]);
+});
+
+test('wrong-score: the number given as P\'s score is not P\'s score in the table P appears in', () => {
+  assert.deepEqual(issues("Dario Director's score is 25.3."), [{ kind: 'wrong-score', text: '25.3' }]);
+  assert.deepEqual(issues('Dario Director scores 44.3 as an alternative.'), []);
+  assert.deepEqual(issues('Dario Director has a score of 44.3 and 20 h/week free.'), [], 'hours are not scores');
+});
+
+test('unsupported-experience: the claimed experience is not in P\'s evidence; project names do not count', () => {
+  assert.deepEqual(issues('Dario Director also has medical experience.'), [{ kind: 'unsupported-experience', text: 'medical' }]);
+  assert.deepEqual(issues('Wendy Writer has experience in Medical writing.'), []);
+  assert.deepEqual(issues('Dario Director has experience with learning design.'), []);
+  assert.deepEqual(issues('Wendy Writer has medical experience.'), [], 'the label of her job title is evidence');
+});
+
+test('unsupported-experience in Italian', () => {
+  assert.deepEqual(issues('Dario Director ha esperienza in ambito medico.'), [{ kind: 'unsupported-experience', text: 'medico' }]);
+  assert.deepEqual(issues('Dario Director ha esperienza con oncologia.'), [{ kind: 'unsupported-experience', text: 'oncologia' }]);
+  assert.deepEqual(issues('Dario Director ha esperienza medica.'), [{ kind: 'unsupported-experience', text: 'medica' }]);
+  assert.deepEqual(issues('Wendy Writer ha esperienza con Medical writing.'), []);
+});
+
+test('one issue per kind, text and sentence, even when the sentence names two people', () => {
+  assert.deepEqual(issues('Dario Director and Nina Notag also have medical experience.'),
+    [{ kind: 'unknown-person', text: 'Nina Notag' }, { kind: 'unsupported-experience', text: 'medical' }]);
+});
+
+test('internal-term: every rank_team parameter name', () => {
+  assert.deepEqual(issues('includeAlternatives is enabled.'), [{ kind: 'internal-term', text: 'includeAlternatives' }]);
+  assert.deepEqual(INTERNAL_PARAMS, ['includeAlternatives', 'minFreeHoursPerWeek', 'topN', 'excludeResources', 'requireTags', 'preferTags']);
+  for (const p of INTERNAL_PARAMS) assert.deepEqual(issues(`I set ${p} for you.`), [{ kind: 'internal-term', text: p }], p);
+});
+
+test('every issue carries the sentence it comes from', () => {
+  const [i] = checkReply({ ...base, reply: 'Fine. Nina Notag is free.' }).issues;
+  assert.equal(i.sentence, 'Nina Notag is free.');
+});
