@@ -8,7 +8,9 @@ const { sendShareNotification } = require('../services/email');
 const { withTransaction } = require('../db/transaction');
 const { versionedWrite, respondSaveError, NotFoundError } = require('../services/versioned-write');
 const { RANK_SQL } = require('../lib/share-rank');
-const { ratecardSnapshot } = require('../services/saved-entities');
+const { ratecardSnapshot, ROLE_COLUMNS } = require('../services/saved-entities');
+const { normalizeRoleAttributes, rolesToMove } = require('../lib/role-attributes');
+const ROLE_RULE_CODE = 'ROLE_RULE';
 let _createNotification; // lazy-loaded from notifications route to avoid circular deps
 
 const router = express.Router();
@@ -275,12 +277,26 @@ function answerRefusal(res, err) {
 
 router.get('/roles', requireAuth, async (req, res, next) => {
   try {
-    const { rows } = await query(
-      'SELECT id, label, code, team, hourly_rate, rate_overrides, version FROM roles ORDER BY label'
-    );
+    const { rows } = await query(`SELECT ${ROLE_COLUMNS} FROM roles ORDER BY label`);
     res.json(rows);
   } catch (err) { next(err); }
 });
+
+// A discipline has one family: once the role `roleId` is written, the other roles of its discipline
+// with another family get the role's family, each a logged server-started update. → their codes.
+async function moveDiscipline(client, roleId, userId) {
+  const { rows } = await client.query('SELECT id, code, discipline, family FROM roles');
+  const self = rows.find(r => r.id === roleId);
+  if (!self) return [];
+  const toMove = rolesToMove(roleId, self.discipline, self.family, rows);
+  for (const r of toMove) {
+    await versionedWrite(client, {
+      type: 'role', id: r.id, unchecked: true, action: 'update', userId,
+      write: c => c.query('UPDATE roles SET family = $1 WHERE id = $2', [self.family, r.id]),
+    });
+  }
+  return toMove.map(r => r.code);
+}
 
 router.post('/roles', requireAdmin, async (req, res, next) => {
   try {
@@ -289,14 +305,24 @@ router.post('/roles', requireAdmin, async (req, res, next) => {
     const moneyErr = (hourlyRate != null ? amountError(hourlyRate, 'EUR', 'Hourly rate', { max: MAX_DECIMAL_10_2 }) : null)
       || overridesError(rateOverrides, 'Rate overrides');
     if (moneyErr) return res.status(400).json({ error: moneyErr, code: MONEY_RULE_CODE });
+    const attrs = normalizeRoleAttributes(req.body);
+    if (attrs.error) return res.status(400).json({ error: attrs.error, code: ROLE_RULE_CODE });
+    const a = attrs.value;
+    let moved = [];
     const { entity } = await versionedWrite(pool, {
       type: 'role', userId: req.user.id, action: 'create',
-      write: async client => (await client.query(
-        'INSERT INTO roles (label, code, team, hourly_rate, rate_overrides) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-        [label.trim(), code.trim().toUpperCase(), team?.trim() || null, hourlyRate ?? null, JSON.stringify(rateOverrides ?? {})]
-      )).rows[0].id,
+      write: async client => {
+        const id = (await client.query(
+          `INSERT INTO roles (label, code, team, hourly_rate, rate_overrides, department, discipline, family, seniority, description)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+          [label.trim(), code.trim().toUpperCase(), team?.trim() || null, hourlyRate ?? null, JSON.stringify(rateOverrides ?? {}),
+           a.department ?? null, a.discipline ?? null, a.family ?? null, a.seniority ?? null, a.description ?? null]
+        )).rows[0].id;
+        moved = await moveDiscipline(client, id, req.user.id);
+        return id;
+      },
     });
-    res.status(201).json(entity);
+    res.status(201).json({ ...entity, moved });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'Role code already exists' });
     next(err);
@@ -310,6 +336,8 @@ router.patch('/roles/:id', requireAdmin, async (req, res, next) => {
     const moneyErr = (hourlyRate !== undefined && hourlyRate !== null ? amountError(hourlyRate, 'EUR', 'Hourly rate', { max: MAX_DECIMAL_10_2 }) : null)
       || (rateOverrides !== undefined ? overridesError(rateOverrides, 'Rate overrides') : null);
     if (moneyErr) return res.status(400).json({ error: moneyErr, code: MONEY_RULE_CODE });
+    const attrs = normalizeRoleAttributes(req.body);
+    if (attrs.error) return res.status(400).json({ error: attrs.error, code: ROLE_RULE_CODE });
     const fields = [];
     const params = [];
 
@@ -318,16 +346,21 @@ router.patch('/roles/:id', requireAdmin, async (req, res, next) => {
     if (team !== undefined)         { params.push(team?.trim() || null);           fields.push(`team = $${params.length}`); }
     if (hourlyRate !== undefined)   { params.push(hourlyRate);                     fields.push(`hourly_rate = $${params.length}`); }
     if (rateOverrides !== undefined){ params.push(JSON.stringify(rateOverrides));  fields.push(`rate_overrides = $${params.length}`); }
+    // Column names from the fixed list of normalizeRoleAttributes, never from the request.
+    for (const [col, v] of Object.entries(attrs.value)) { params.push(v); fields.push(`${col} = $${params.length}`); }
+    const touchesFamily = 'discipline' in attrs.value || 'family' in attrs.value;
 
+    let moved = [];
     const { entity } = await versionedWrite(pool, {
       type: 'role', id: req.params.id, expectedVersion: req.body?.version, userId: req.user.id, action: 'update',
       write: async client => {
         if (!fields.length) throw badRequest('Nothing to update');
         params.push(req.params.id);
         await client.query(`UPDATE roles SET ${fields.join(', ')} WHERE id = $${params.length}`, params);
+        if (touchesFamily) moved = await moveDiscipline(client, req.params.id, req.user.id);
       },
     });
-    res.json(entity);
+    res.json({ ...entity, moved });
   } catch (err) {
     if (answerRefusal(res, err)) return;
     if (err.code === '23505') return res.status(409).json({ error: 'Role code already exists' });

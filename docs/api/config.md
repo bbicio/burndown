@@ -36,9 +36,9 @@ Every write route of roles and rate cards goes through `versionedWrite` ([servic
 
 | Route | Body | Answer | `change_log` action |
 |---|---|---|---|
-| `GET /roles` | — | rows with `version` | — |
-| `POST /roles` | `{ label, code, team?, hourlyRate?, rateOverrides? }` | `201` the role | `create`, version 0 |
-| `PATCH /roles/:id` | fields to change + `version`; an absent field is left as it is | the role | `update` |
+| `GET /roles` | — | rows with `version` and the five role attributes | — |
+| `POST /roles` | `{ label, code, team?, hourlyRate?, rateOverrides?, department?, discipline?, family?, seniority?, description? }` | `201` the role with `moved` | `create`, version 0 |
+| `PATCH /roles/:id` | fields to change + `version`; an absent field is left as it is | the role with `moved` | `update` |
 | `DELETE /roles/:id` | `{ version }` | `{ ok: true }` | `delete`, stored version + 1, snapshot before |
 | `GET /ratecards/:id` | — | `id, name, client_id, version, entries[]` | — |
 | `POST /ratecards` | `{ name, clientId }` | `201` the card, or `200` the client's existing card | `create` (none for an existing card) |
@@ -47,6 +47,12 @@ Every write route of roles and rate cards goes through `versionedWrite` ([servic
 | `DELETE /ratecards/:id` | `{ version }` | `{ ok: true }` | `delete` |
 
 A duplicate role code stays `409 'Role code already exists'` without `code: 'STALE'`; the refusals found inside the write (role used in cost grids or by a team resource, card used in cost grids) stay `400`.
+
+## Role attributes (2026-12-17, team assistant cycle 2b, migration `039`)
+
+A role carries `department`, `discipline`, `family`, `seniority` and `description`, all optional. `POST` and `PATCH /roles` check them with `normalizeRoleAttributes` ([lib.md](lib.md) → `role-attributes.js`) before any write: texts trimmed, an empty one stored as `null`, the three short texts at most 100 characters, `description` at most 2000, `seniority` a whole number 1-9 or `null`; a refusal is `400 { error, code: 'ROLE_RULE' }` and writes nothing. The description is stored as sent; pages show it as text.
+
+A discipline has one family. When a write sets a role's `discipline` or `family`, every other role of that discipline (compared without case and outer spaces) whose family differs gets the role's family in the same transaction, each a logged `update` with its `version` + 1; the answer's `moved` lists their codes (`[]` when none). A page still open on a moved role gets `409 STALE` on its next save.
 
 Deleting a role locks first the rate cards holding it (in id order), then the role — the order the entries `PATCH` takes through its FK — and after the `CASCADE` gives each of those cards a new version and a `role-deleted` row, in the same transaction. Tests: `test-api.js` `SC-01..SC-14`, `SV-33..SV-35`, `SV-49`.
 

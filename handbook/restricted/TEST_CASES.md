@@ -528,6 +528,12 @@
 | RL-06 | A new role keeps its currency overrides (2026-10-29, currency cycle 1) | Master Data → Roles: create a role with an EUR rate and a USD override; reload the page and open it | The USD override is shown (it used to be dropped on create); `POST /api/roles` stores `rateOverrides` (`MR-09`) | ✓ |
 | RL-07 | Invalid role and rate card rates are refused (2026-10-29, currency cycle 1) | `POST`/`PATCH /api/roles` with `hourlyRate: -1`, `"100"` or `rateOverrides: [1]`; `PATCH /api/ratecards/:id/entries` with a valid entry followed by an invalid one, an entry with no rate, or a USD override of `1.234` | 400 `{ code: 'MONEY_RULE' }`; no role is created and nothing is changed, the valid first entry included (`MR-10..MR-12`) | ✓ |
 | RL-08 | Indian-grouped amounts are read back (2026-11-01, currency f1) | Master Data → Roles, open a role, type `150000` in the INR override, Tab out, Save, reopen the role | The field shows `₹ 1,50,000.00` after Tab out, Save succeeds without retyping, and the reopened role shows `1,50,000`. Unit cases: `js/lib/money.test.js` ("readMoneyInput — strict read (f1)") | ✓ (vitest) |
+| RA-01 | Role attributes are saved (2026-12-17, team assistant cycle 2b) | `PATCH /api/roles/:id` with `department`, `discipline`, `family`, `seniority`, `description`; then `GET /api/roles`; then a `PATCH` with `description: ''` | 200 with the values trimmed; `GET` returns the five fields; the emptied field is `null` | ✓ |
+| RA-02 | Only admins write role attributes | `PATCH /api/roles/:id` with `family` as a plain user | 403 | ✓ |
+| RA-03 | A stale role save is refused | `PATCH /api/roles/:id` with an older `version` | 409 `STALE` | ✓ |
+| RA-04 | Out-of-range attributes are refused | `PATCH` with `seniority: 10`, with a 2001-character `description`; `POST` with `seniority: 0` | 400 `ROLE_RULE` each, nothing written | ✓ |
+| RA-05 | Changing a discipline's family moves the whole discipline | Two roles with discipline `__ra_disc` (written with different case and spaces) and family A; `PATCH` the first with family B; then `PATCH` the second with its old `version` | 200 with `moved` holding the second role's code; the second has family B, `version` +1 and a `change_log` row; its old `version` gets 409 `STALE` | ✓ |
+| RA-06 | A description with markup is stored as sent | `PATCH` with a description holding `<script>` | Saved and returned unchanged (the Roles page shows it as text) | ✓ |
 
 ---
 
