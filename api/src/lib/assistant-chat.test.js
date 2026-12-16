@@ -134,3 +134,38 @@ test('normalizeMessages: 1-40 messages, valid roles, non-empty strings, the last
   assert.equal(C.normalizeMessages([{ role: 'user', content: '  ' }]).messages, undefined);
   assert.match(C.normalizeMessages([]).error, /1-40/);
 });
+
+// ── cycle 2a: prompt rules, labels, the no-tags sentence ─────────────────────
+test('SYSTEM_PROMPT: evidence for every experience claim', () => {
+  assert.match(C.SYSTEM_PROMPT, /experience[^\n]*(evidence|tool results)/i);
+});
+test('SYSTEM_PROMPT: never parameter names, tool names, weights or percentages', () => {
+  assert.match(C.SYSTEM_PROMPT, /parameter names/i);
+  assert.match(C.SYSTEM_PROMPT, /tool names/i);
+  assert.match(C.SYSTEM_PROMPT, /weight/i);
+  assert.match(C.SYSTEM_PROMPT, /percentage/i);
+});
+test('SYSTEM_PROMPT: roles by label, never by code', () => {
+  assert.match(C.SYSTEM_PROMPT, /label/i);
+  assert.match(C.SYSTEM_PROMPT, /never[^\n]*code/i);
+});
+test('SYSTEM_PROMPT: a challenged proposal is answered with explain_resource', () => {
+  assert.match(C.SYSTEM_PROMPT, /challeng[^\n]*explain_resource/i);
+});
+test('SYSTEM_PROMPT: no tags → say so when talking about the domain', () => {
+  assert.match(C.SYSTEM_PROMPT, /no tags/i);
+});
+
+const NO_TAGS = 'This project has no tags: therapeutic area and brand do not count in the scores.';
+test('buildContextBlock: notes no-project-tags add the sentence; none, no sentence', () => {
+  const req = { projectId: 'p', name: 'X', tags: [], roles: [{ code: 'DEV', label: 'Developer' }] };
+  assert.ok(C.buildContextBlock(req, { topN: 3 }, ['no-project-tags']).includes(NO_TAGS));
+  assert.equal(C.buildContextBlock(req, { topN: 3 }).includes(NO_TAGS), false);
+  assert.match(C.buildContextBlock(req, { topN: 3 }), /"label": "Developer"/);
+});
+test('compactRankResult carries roleLabel and notes', () => {
+  const c = C.compactRankResult({ params: {}, notes: ['no-project-tags'], tables: {
+    best: [{ role: 'DEV', roleLabel: 'Developer', rows: [] }], alternative: [], available: [] } });
+  assert.equal(c.best[0].roleLabel, 'Developer');
+  assert.deepEqual(c.notes, ['no-project-tags']);
+});

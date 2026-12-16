@@ -84,7 +84,7 @@ function makeRouter(deps = {}) {
         return { content: JSON.stringify({ error: `Unknown tool ${name}` }) };
       };
 
-      const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, p.value)}`;
+      const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, p.value, notes)}`;
       let reply;
       try {
         ({ reply } = await runChat({ llm, system, history: msgs, tools: TOOLS, runTool, signal: AbortSignal.timeout(CHAT_DEADLINE_MS) }));
