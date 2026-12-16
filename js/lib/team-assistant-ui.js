@@ -14,7 +14,7 @@ const list = (items, fmt) => (items && items.length ? items.map(fmt).join(', ') 
 export function rowView(row) {
   return {
     name: row.name,
-    role: row.roleCode,
+    role: row.roleLabel || row.roleCode,
     score: Number(row.score).toFixed(1),
     roleHours: String(Math.round(row.roleHours)),
     tags: list(row.tags, t => `${t.value} (${h(t.hours)})`),
@@ -107,12 +107,23 @@ export function describeParams(params) {
 const num = (v, digits) => (v == null || !Number.isFinite(Number(v)) ? null
   : digits ? Number(Number(v).toFixed(digits)) : Math.round(Number(v)));
 
+// A table section's heading: the role's label, its code when it has none.
+export function sectionTitle(section) {
+  return String((section && (section.roleLabel || section.role)) ?? '');
+}
+
+// The lines the panel shows above the three tables, one per known note of the ranking.
+const NOTE_TEXT = { 'no-project-tags': 'This project has no tags: therapeutic area and brand are not part of the scores.' };
+export function notesText(notes) {
+  return (Array.isArray(notes) ? notes : []).filter(n => NOTE_TEXT[n]).map(n => NOTE_TEXT[n]);
+}
+
 // One table (best/alternative/available) as sheet rows: per role a title, the header and the people, or the section's note.
 // Every value is a string, a number or null — never an object a spreadsheet would read as a formula.
 export function teamSheetRows(sections) {
   const out = [];
   for (const section of sections || []) {
-    out.push({ kind: 'role', values: [String(section.role ?? '')] });
+    out.push({ kind: 'role', values: [sectionTitle(section)] });
     if (!(section.rows || []).length) { out.push({ kind: 'note', values: [String(section.note || 'Nobody.')] }); continue; }
     out.push({ kind: 'header', values: TEAM_SHEET_COLUMNS });
     for (const row of section.rows) {
@@ -144,4 +155,6 @@ window.TEAM_ASSISTANT_HELP = TEAM_ASSISTANT_HELP;
 window.TEAM_SHEET_COLUMNS = TEAM_SHEET_COLUMNS;
 window.describeParams = describeParams;
 window.teamSheetRows = teamSheetRows;
+window.sectionTitle = sectionTitle;
+window.notesText = notesText;
 window.teamExportFilename = teamExportFilename;

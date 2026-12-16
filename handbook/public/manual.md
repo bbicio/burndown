@@ -286,7 +286,9 @@ On a screen 768px wide or more, the full-screen button in the panel's header spr
 <details>
 <summary>Details</summary>
 
-- The experience score combines hours worked under the same job title, on the project's tags (market, brand, therapeutic area, service type), on similar tasks and on matching competence topics.
+- The experience score combines hours worked under the same job title, on the project's tags (market, brand, therapeutic area, service type), on similar tasks and on matching competence topics, the more hours the higher. Only experience **outside** the project you are staffing counts: hours already spent on it are shown as "h on project" and in the row's explanation, not in the score.
+- Roles and job titles appear with their name (for example "Medical Writer"), not with their code.
+- When the project has no tags, a line above the tables says so: therapeutic area and brand cannot count in the scores until the project is tagged.
 - Free hours are counted as 32 a week minus the planned and actual load of everything else in Planning.
 - Calculate team uses no language model. The chat only turns your sentences into constraints and writes the summary; every number and table is calculated by the server. Chat messages, with the names, hours and project details they need, are sent to an external AI service.
 
