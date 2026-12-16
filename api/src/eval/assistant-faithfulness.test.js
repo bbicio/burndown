@@ -92,3 +92,29 @@ test('every issue carries the sentence it comes from', () => {
   const [i] = checkReply({ ...base, reply: 'Fine. Nina Notag is free.' }).issues;
   assert.equal(i.sentence, 'Nina Notag is free.');
 });
+
+// ── recorded conversations on the synthetic world ────────────────────────────
+const { FIXTURES } = require('./assistant-faithfulness.fixtures');
+const { buildWorld } = require('./golden-world');
+
+const world = buildWorld();
+const resourceNames = world.resources.map(r => `${r.firstName} ${r.lastName}`);
+const roles = world.roles;
+const sortIssues = list => [...list].sort((a, b) => `${a.kind}|${a.text}`.localeCompare(`${b.kind}|${b.text}`));
+
+test('recorded replies produce exactly the expected issues', () => {
+  for (const f of FIXTURES) {
+    const got = checkReply({ reply: f.reply, toolCalls: f.toolCalls, resourceNames, roles }).issues.map(i => ({ kind: i.kind, text: i.text }));
+    assert.deepEqual(sortIssues(got), sortIssues(f.expectedIssues), f.id);
+  }
+});
+
+test('the Kestrel conversation is flagged on the three known defects', () => {
+  const kinds = id => new Set(FIXTURES.find(f => f.id === id).expectedIssues.map(i => i.kind));
+  assert.ok(kinds('F-kestrel-1').has('unsupported-experience'));
+  assert.ok(['wrong-score', 'internal-term'].every(k => kinds('F-kestrel-2').has(k)));
+});
+
+test('faithful replies are clean', () => {
+  for (const id of ['F-clean-summary', 'F-clean-explain']) assert.deepEqual(FIXTURES.find(f => f.id === id).expectedIssues, []);
+});

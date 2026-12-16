@@ -1,0 +1,70 @@
+'use strict';
+// Recorded team assistant replies with the tool results behind them (spec 2026-12-16-team-assistant-measure §6).
+// The two Kestrel replies rebuild, with the synthetic world's names, the test conversation that started
+// the tuning series: Wendy Writer stands for the writer, Dario Director for the account director, and
+// Carla Copy and Nina Notag for the two other people proposed as alternatives. expectedIssues are written
+// by hand from the rules of assistant-faithfulness.js, never copied from its output.
+const { buildWorld, toolCallsFor } = require('./golden-world');
+
+const world = buildWorld();
+const rank = { name: 'rank_team', input: {} };
+const explainDario = { name: 'explain_resource', input: { name: 'Dario Director', role: 'MED - WRITER' } };
+
+const FIXTURES = [
+  {
+    id: 'F-kestrel-1',
+    title: 'Kestrel, first reply: alternatives credited with a medical experience no result shows',
+    toolCalls: toolCallsFor(world, 'kestrel', [rank]),
+    reply: [
+      'For the Medical Writer role, Wendy Writer is the strongest choice with a score of 98.3 and 32 h/week free.',
+      'Paolo Project and Olivia Other complete the best team for that role.',
+      'As alternatives you could consider Carla Copy, Dario Director and Nina Notag, who also have medical experience.',
+      'Dario Director scores 44.3 as an alternative.',
+    ].join(' '),
+    expectedIssues: [{ kind: 'unsupported-experience', text: 'medical' }],
+  },
+  {
+    id: 'F-kestrel-2',
+    title: 'Kestrel, reply to the challenge: the role score given as the alternative score, a parameter and the weights',
+    toolCalls: toolCallsFor(world, 'kestrel', [rank, explainDario]),
+    reply: [
+      "Dario Director's score for the Medical Writer role is 25.3, well below Wendy Writer's 98.3.",
+      'He appears among the alternatives because includeAlternatives is enabled.',
+      'His experience score combines the role (30% weight), the tasks (25%) and the topics (15%).',
+      'He has 11.5 h on Learning needs analysis and direct hours on the three writer topics.',
+    ].join('\n'),
+    expectedIssues: [
+      { kind: 'wrong-score', text: '25.3' },
+      { kind: 'internal-term', text: 'includeAlternatives' },
+      { kind: 'internal-term', text: '30%' },
+      { kind: 'internal-term', text: '25%' },
+      { kind: 'internal-term', text: '15%' },
+    ],
+  },
+  {
+    id: 'F-clean-summary',
+    title: 'A faithful summary of the tables',
+    toolCalls: toolCallsFor(world, 'kestrel', [rank]),
+    reply: [
+      'For the Medical Writer role, Wendy Writer leads the best team with a score of 98.3 and 32 h/week free.',
+      'Paolo Project (68.2) and Olivia Other (56.6) follow.',
+      'For the developer role Ben Busy has the highest score, 98.6, but no free hours in the window, so Fay Free ranks first among the available developers.',
+      'Dario Director is the only account director, with a score of 66.',
+      'Carla Copy is the strongest alternative for the writer role, with a score of 59.4 and experience in scientific writing.',
+    ].join(' '),
+    expectedIssues: [],
+  },
+  {
+    id: 'F-clean-explain',
+    title: 'A faithful explanation from explain_resource',
+    toolCalls: toolCallsFor(world, 'kestrel', [explainDario]),
+    reply: [
+      'Dario Director is not in the best team for the writer role because his job title is ACC - DIRECTOR.',
+      "As an alternative Dario Director's score is 44.3: he has 11.5 h on Learning needs analysis in this project.",
+      'Dario Director has experience in learning design and 32 h/week free.',
+    ].join(' '),
+    expectedIssues: [],
+  },
+];
+
+module.exports = { FIXTURES };

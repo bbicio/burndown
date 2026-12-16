@@ -5,6 +5,8 @@
 // conversation; changing one can move a case.
 const { isoDate, getCalendarWeeks } = require('../lib/planning-calendar');
 const { normalizeName } = require('../lib/match-resource');
+const { rankTeam, explainResource } = require('../lib/team-ranking');
+const { compactRankResult } = require('../lib/assistant-chat');
 
 const AS_OF = '2099-03-02';
 const WINDOW = { from: '2099-03-02', to: '2099-05-31' };
@@ -130,6 +132,10 @@ function buildWorld() {
 
   return {
     asOf,
+    roles: [
+      { code: 'MED - WRITER', label: 'Medical Writer' }, { code: 'DEV - DEVELOPER', label: 'Developer' },
+      { code: 'ACC - DIRECTOR', label: 'Account Director' }, { code: 'CRE - COPYWRITER', label: 'Copywriter' },
+    ],
     resources: resources(),
     loads: new Map([['r-ben', busy]]),
     projects: {
@@ -172,4 +178,20 @@ function rankInput(world, projectKey, params = {}, { excludeNames = [] } = {}) {
   };
 }
 
-module.exports = { buildWorld, rankInput };
+// Runs the assistant's tools on the world: calls [{ name, input }] → [{ name, input, result }], with
+// `result` what the model receives (rank_team: compactRankResult of the route's { params, tables };
+// explain_resource: explainResource with the default params).
+function toolCallsFor(world, projectKey, calls) {
+  return calls.map(({ name, input }) => {
+    if (name === 'rank_team') {
+      const args = rankInput(world, projectKey, input, { excludeNames: input.excludeResources || [] });
+      return { name, input, result: compactRankResult({ params: args.params, tables: rankTeam(args) }) };
+    }
+    if (name === 'explain_resource') {
+      return { name, input, result: explainResource({ ...rankInput(world, projectKey), name: input.name, roleCode: input.role }) };
+    }
+    throw new Error(`Unknown tool "${name}"`);
+  });
+}
+
+module.exports = { buildWorld, rankInput, toolCallsFor };
