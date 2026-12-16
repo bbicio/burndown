@@ -6,7 +6,7 @@
 **Scenario:** 2 (evoluzione)
 **Security surface:** yes — route (cambia la forma dei risultati di `/rank`, `/chat` ed `explain_resource`), rendering of user data (le label dei ruoli e l'avviso compaiono nel pannello e nell'Excel, sempre come testo)
 
-Il ciclo 2 del Brief è diviso in due (decisione dell'utente del 2026-12-16): questo ciclo, **2a**, corregge il punteggio, `explain_resource` e il prompt, e aggiunge l'avviso senza tag; il ciclo **2b** aggiunge gli attributi dei ruoli in Master Data e il filtro delle alternative per disciplina e seniority (punto 8 del Brief, golden case G-02). Il golden set del ciclo 1 misura le due metà.
+Il ciclo 2 del Brief è diviso in due (decisione dell'utente del 2026-12-16): questo ciclo, **2a**, corregge il punteggio, `explain_resource` e il prompt, e aggiunge l'avviso senza tag; il ciclo **2b** aggiunge gli attributi dei ruoli in Master Data e il filtro delle alternative per disciplina e seniority (punto 8 del Brief). Il golden set del ciclo 1 misura le due metà.
 
 ## 1. Fatti verificati
 
@@ -66,9 +66,9 @@ Il ciclo 2 del Brief è diviso in due (decisione dell'utente del 2026-12-16): qu
 - **B-569** (`api/src/eval/assistant-faithfulness.js`): una frase che contiene una parola di negazione (`no`, `not`, `never`, `without`, `lack(s|ing)`, `neither`, `nor`, `non`, `nessuna`, `nessun`, `senza`, `manca`) non viene controllata per l'esperienza; la finestra di 25 caratteri e i connettivi spariscono. I test dei round 2-3 del ciclo 1 sono riscritti su questa regola.
 - `checkReply` usa `explain_resource.score` come punteggio della persona (`scoresOf`), senza `sameRole`/`scoreWithoutRole`; `roleLabel` e `resourceRole.label` contano come evidenza.
 - Le fixture del ciclo 1 si rigenerano dal mondo; `F-kestrel-2` resta segnalata per il 25.3, che nessun risultato riporta più come punteggio di Dario.
-- Il mondo sintetico dà a ogni progetto del profilo il suo `projectId`; `rankInput` applica `profileWithoutProjects` come il servizio. G-03 e G-04 perdono la marca `known`; G-02 la tiene fino al ciclo 2b.
+- Il mondo sintetico dà a ogni progetto del profilo il suo `projectId`; `rankInput` applica `profileWithoutProjects` come il servizio. G-02, G-03 e G-04 perdono la marca `known`. G-02 passa già qui: come nel caso reale del Brief, l'esperienza da writer del Director del mondo viene tutta dal progetto target (11.5 h e i topic su `KES-01`). Il ciclo 2b aggiunge un caso con un'esperienza di scrittura fuori dal target, che solo il filtro per disciplina esclude.
 - `assistant-eval-live.js` aggiunge lo scenario `S-challenge` (proposta, poi "Why is X proposed? X is not a <label>").
-- **Metrica:** golden set del ciclo 1 = 5/5, known 3; atteso dopo = 7/7, known 1. PA-M2 (casi reali) e PA-M10 (live) si eseguono a mano prima del merge e i risultati vanno nel report; non sono un cancello.
+- **Metrica:** golden set del ciclo 1 = 5/5, known 3; atteso dopo = 8/8, known 0. PA-M2 (casi reali) e PA-M10 (live) si eseguono a mano prima del merge e i risultati vanno nel report; non sono un cancello.
 
 ## 6. Pannello
 
@@ -88,7 +88,7 @@ Il ciclo 2 del Brief è diviso in due (decisione dell'utente del 2026-12-16): qu
 5. **Label** — le sezioni, le righe, il contesto della chat e `compactRankResult` portano la label; l'intestazione del pannello e l'Excel mostrano la label.
 6. **Avviso senza tag** — su un progetto senza tag `rank` restituisce `notes: ['no-project-tags']`, il pannello mostra la riga sopra le tabelle (drawer, schermo intero, telefono) e il contesto della chat contiene la frase; su un progetto con tag non compare.
 7. **Prompt** — `SYSTEM_PROMPT` contiene le cinque regole di §4 (test).
-8. **Golden set** — G-03 e G-04 senza marca `known` e verdi; G-02 ancora `known`; metrica 7/7 contro 5/5 del ciclo 1.
+8. **Golden set** — G-02, G-03 e G-04 senza marca `known` e verdi; metrica 8/8 contro 5/5 del ciclo 1.
 9. **Fedeltà** — una frase con una negazione non produce `unsupported-experience`; le fixture del ciclo 1 danno ancora esattamente i problemi attesi (Kestrel segnalata, risposte fedeli pulite).
 10. **Casi reali e live** — PA-M2 e PA-M10 eseguiti a mano prima del merge, con i risultati nel report; oppure registrati come non eseguiti con il motivo.
 11. **Nessuna regressione** — `node --test` di `api/`, `npm test` e `scripts/run-tests.sh` verdi.
@@ -96,7 +96,7 @@ Il ciclo 2 del Brief è diviso in due (decisione dell'utente del 2026-12-16): qu
 
 ## Scope escluso
 
-- Attributi dei ruoli, filtro delle alternative per disciplina e seniority, G-02 (ciclo 2b).
+- Attributi dei ruoli e filtro delle alternative per disciplina e seniority (ciclo 2b).
 - La proposta di team congiunta (ciclo 3).
 - Cambiare pesi o soglie diversi da quelli del topic; ricostruire i profili; cambiare l'obiettivo di 32 h/settimana.
 - I minor B-566, B-567, B-568 del ciclo 1.
@@ -111,3 +111,4 @@ Il ciclo 2 del Brief è diviso in due (decisione dell'utente del 2026-12-16): qu
 6. **Avviso senza tag nel pannello e nella chat, non nell'Excel.** Alternativa scartata: anche nell'Excel, o solo nella chat. Perché: l'avviso serve a chi legge le tabelle e a chi parla con l'assistente; l'Excel resta invariato (decisione dell'utente).
 7. **B-569: una frase con negazione non è controllata per l'esperienza.** Alternativa scartata: correggere la finestra di 25 caratteri, o togliere la regola. Perché: la finestra ha richiesto tre round senza stabilizzarsi; le affermazioni perse le copre il giudice dello script live (decisione dell'utente).
 8. **PA-M2 e PA-M10 sono misure, non cancelli del merge.** Alternativa scartata: renderli obbligatori. Perché: richiedono credenziali, un dispositivo fidato e una chiave API che l'utente fornisce a mano.
+9. **G-02 perde la marca `known` già in questo ciclo.** Alternativa scartata: tenerla fino al 2b. Perché: togliendo il target il Director del mondo esce dalle Alternative, e una marca `known` che passa fa fallire il test; il 2b misura il filtro per disciplina con un caso nuovo (trovato scrivendo il Piano).
