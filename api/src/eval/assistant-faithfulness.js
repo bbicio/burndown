@@ -105,13 +105,15 @@ const rankRows = toolCalls => toolCalls.filter(c => c.name === 'rank_team' && c.
   .flatMap(c => ['best', 'alternative', 'available'].flatMap(t => (c.result[t] || []).flatMap(s => s.top || s.rows || [])));
 const explains = toolCalls => toolCalls.filter(c => c.name === 'explain_resource' && c.result && c.result.name);
 
-// The scores of P a reply may cite: row.score/row.rank, and for explain_resource score or scoreWithoutRole.
+// The scores of P a reply may cite: row.score/row.rank, and for explain_resource the score of the table P is in
+// (usedInTable not null) and its availableRank.
 function scoresOf(key, toolCalls) {
   const out = [];
   for (const r of rankRows(toolCalls)) if (normalizeName(r.name) === key) out.push(r.score, r.rank);
   for (const c of explains(toolCalls)) {
     if (normalizeName(c.result.name) !== key) continue;
-    out.push(c.result.sameRole ? c.result.score : c.result.scoreWithoutRole);
+    if (c.result.usedInTable) out.push(c.result.score);
+    out.push(c.result.availableRank);
   }
   return out.filter(n => typeof n === 'number');
 }
@@ -128,7 +130,8 @@ function evidenceStems(key, toolCalls, roles) {
     const x = c.result;
     if (normalizeName(x.name) !== key) continue;
     const ev = x.evidence || {};
-    parts.push(x.resourceRole || '', ...(ev.tags || []).map(t => `${t.list || ''} ${t.value || ''}`),
+    const rr = x.resourceRole && typeof x.resourceRole === 'object' ? `${x.resourceRole.code || ''} ${x.resourceRole.label || ''}` : (x.resourceRole || '');
+    parts.push(rr, ...(ev.tags || []).map(t => `${t.list || ''} ${t.value || ''}`),
       ...(ev.topics || []).map(t => t.name), ...(ev.tasks || []).map(t => t.name));
   }
   const text = parts.join(' ');

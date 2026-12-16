@@ -16,7 +16,7 @@ const rankCall = {
 const explainCall = {
   name: 'explain_resource', input: { name: 'Dario Director', role: 'MED - WRITER' },
   result: {
-    name: 'Dario Director', role: 'MED - WRITER', resourceRole: 'ACC - DIRECTOR', sameRole: false, score: 25.3, scoreWithoutRole: 44.3,
+    name: 'Dario Director', role: 'MED - WRITER', resourceRole: { code: 'ACC - DIRECTOR', label: 'Account Director' }, usedInTable: 'alternative', score: 44.3, availableRank: 44.3,
     evidence: { roleHours: 0, tags: [], projects: [{ name: 'Kestrel Medical Education', hours: 11.5 }],
       tasks: [{ name: 'Learning needs analysis', project: 'Kestrel Medical Education', hours: 11.5 }],
       topics: [{ id: 'T-LRN', name: 'Learning design', kind: 'direct', hours: 4 }] },
