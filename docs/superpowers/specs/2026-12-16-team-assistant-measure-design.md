@@ -42,7 +42,7 @@ Esporta una funzione che restituisce `{ asOf, resources, loads, projects }` nell
 - un progetto "Kestrel-like" di formazione medica **senza tag**, con i ruoli Medical Writer, Developer e Director e i topic per task come nel progetto DEMO;
 - un Medical Writer esperto, uno junior, un Copywriter con esperienza di scrittura, e un Director di Account Services con poche ore su un task del progetto target e un topic "direct";
 - una persona con un topic "direct" da 2 h e una con lo stesso topic da 200 h;
-- una persona prima su due ruoli dello stesso progetto, con ore libere per uno solo (servirà al ciclo 3);
+- (la persona "prima su due ruoli" arriva con il ciclo 3: vedi la decisione 6 del Piano);
 - un secondo progetto con tag (area terapeutica e brand) per i casi sul dominio.
 
 I nomi sono inventati: nessun nome reale entra nel repo. La data `asOf` è fissa.
@@ -85,7 +85,7 @@ I nomi sono inventati: nessun nome reale entra nel repo. La data `asOf` è fissa
 - un esperto saturo che scende in Available sotto uno libero;
 - `excludeResources` e `requireTags` rispettati;
 - il progetto con tag che premia chi ha ore su quell'area terapeutica;
-La persona prima su due ruoli è già nel mondo sintetico, ma il suo caso arriva con il ciclo 3: oggi non esiste la tabella su cui asserire la proposta congiunta.
+Il caso della persona prima su due ruoli arriva con il ciclo 3, insieme alla persona: oggi non esiste la tabella su cui asserire la proposta congiunta.
 
 ## 5. Casi reali (`team-golden-real.js`)
 
