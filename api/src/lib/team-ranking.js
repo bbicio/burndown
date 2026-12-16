@@ -6,6 +6,7 @@ const { availabilityForWindow, currentLoad } = require('./team-load');
 const { scoreResource, matchedTagHours, MIN_ALT_SCORE, LOW_SCORE } = require('./team-scoring');
 const { normalizeName } = require('./match-resource');
 const { slugify } = require('./slugify');
+const { alternativeAllowed } = require('./role-attributes');
 
 const lc = s => String(s || '').trim().toLowerCase();
 const round1 = n => Math.round(n * 10) / 10;
@@ -52,13 +53,18 @@ function poolReason(r, { mustHave, excludedIds }) {
   return null;
 }
 
-// roleLabels: Map code → label (roles.label); a code without one is its own label.
-// Codes are compared case-insensitively everywhere else, so the label is found by the code or its lower case.
-const labelFor = roleLabels => code => (roleLabels && (roleLabels.get(code) || roleLabels.get(lc(code)))) || code;
+// roleInfo: Map lower-case code → { label, department, discipline, family, seniority } (from roles).
+// Codes are compared case-insensitively everywhere else, so the entry is found by the code or its lower case;
+// a code without an entry, or without a label, is its own label.
+const NO_FAMILY_NOTE = 'This role has no family or seniority in Master Data: no alternatives are proposed.';
+const infoFor = roleInfo => code => (roleInfo && (roleInfo.get(lc(code)) || roleInfo.get(code))) || {};
+const labelFor = roleInfo => { const infoOf = infoFor(roleInfo); return code => infoOf(code).label || code; };
+const attributesOf = i => ({ department: i.department || null, discipline: i.discipline || null, family: i.family || null });
 
-function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, projectHours, roleLabels }) {
+function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, projectHours, roleInfo }) {
   const topN = params.topN || 3;
-  const labelOf = labelFor(roleLabels);
+  const infoOf = infoFor(roleInfo);
+  const labelOf = labelFor(roleInfo);
   const wantRoles = params.roles ? new Set(params.roles.map(lc)) : null;
   const roles = requirement.roles.filter(r => !wantRoles || wantRoles.has(lc(r.code)));
   const reqTags = scoringTags(requirement, params);
@@ -74,14 +80,18 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
     const makeRow = (r, sc, rankValue) => {
       const av = availabilityForWindow(loads.get(r.id), weeks);
       const flags = [];
+      const hoursOnProject = projectHours.get(r.id) || 0;
       if (sc.noProfile) flags.push('no actuals matched');
-      else if (lc(r.roleCode) === lc(role.code) && sc.score < LOW_SCORE) flags.push('no relevant experience');
+      else if (lc(r.roleCode) === lc(role.code) && sc.score < LOW_SCORE) {
+        flags.push(hoursOnProject > 0 ? 'experience only on this project' : 'no relevant experience');
+      }
       if (sc.evidence.topicProvenanceMissing) flags.push('topic provenance not available, recalculate profiles');
       const row = {
-        resourceId: r.id, name: nameOf(r), roleCode: r.roleCode, roleLabel: labelOf(r.roleCode), requiredRoleLabel: labelOf(role.code), score: sc.score, rank: rankValue == null ? sc.score : rankValue,
+        resourceId: r.id, name: nameOf(r), roleCode: r.roleCode, roleLabel: labelOf(r.roleCode), ...attributesOf(infoOf(r.roleCode)),
+        requiredRoleLabel: labelOf(role.code), score: sc.score, rank: rankValue == null ? sc.score : rankValue,
         roleHours: sc.evidence.roleHours, tags: sc.evidence.tags, projects: sc.evidence.projects, tasks: sc.evidence.tasks,
         topics: sc.evidence.topics, freeAvg: av ? av.freeAvg : null, freeMin: av ? av.freeMin : null,
-        currentLoad: currentLoad(loads.get(r.id), asOf), hoursOnProject: projectHours.get(r.id) || 0, flags,
+        currentLoad: currentLoad(loads.get(r.id), asOf), hoursOnProject, flags,
       };
       row.rationale = rationale(row);
       return { row, av };
@@ -96,14 +106,19 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
     out.best.push({ role: role.code, roleLabel: labelOf(role.code), rows: bestRows,
       note: same.length ? null : 'No active resource has this role.' });
 
-    // 2. alternative: other roles, role component excluded
-    const altScored = other.filter(r => r.profile)
+    // 2. alternative: other roles of the same family and a near seniority, role component excluded
+    const required = infoOf(role.code);
+    const requiredKnown = alternativeAllowed(required, required) === null;
+    const altScored = other.filter(r => r.profile && alternativeAllowed(infoOf(r.roleCode), required) === null)
       .map(r => ({ r, sc: scoreResource(r.profile, role, reqTags, { includeRole: false }) }))
       .filter(x => x.sc.score >= MIN_ALT_SCORE);
     const altRows = params.includeAlternatives === false ? []
       : altScored.map(x => makeRow(x.r, x.sc).row).sort((a, b) => b.score - a.score || byName(a, b)).slice(0, topN);
-    out.alternative.push({ role: role.code, roleLabel: labelOf(role.code), rows: altRows,
-      note: params.includeAlternatives === false ? 'Alternatives are switched off.' : (altRows.length ? null : 'No alternative with relevant experience.') });
+    let altNote = null;
+    if (params.includeAlternatives === false) altNote = 'Alternatives are switched off.';
+    else if (!requiredKnown) altNote = NO_FAMILY_NOTE;
+    else if (!altRows.length) altNote = 'No alternative with relevant experience.';
+    out.alternative.push({ role: role.code, roleLabel: labelOf(role.code), rows: altRows, note: altNote });
 
     // 3. available: same-role (with a profile) ∪ qualifying alternatives, ordered by score × availability factor
     const candidates = [...sameScored.filter(x => !x.sc.noProfile), ...(params.includeAlternatives === false ? [] : altScored)];
@@ -125,7 +140,7 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
 // Why is X (not) among the best for a role? Returns ONE score — the one of the table X is in for that role
 // (usedInTable 'best' | 'alternative', or null with the reason) — its breakdown, and availability.
 // The tables are recomputed for that role alone, so the answer always agrees with what rankTeam shows.
-function explainResource({ requirement, resources, loads, asOf, params, projectHours, name, roleCode, excludedIds = new Set(), roleLabels }) {
+function explainResource({ requirement, resources, loads, asOf, params, projectHours, name, roleCode, excludedIds = new Set(), roleInfo }) {
   params = params || {};
   const role = requirement.roles.find(r => lc(r.code) === lc(roleCode));
   if (!role) return { error: `Role "${roleCode}" is not required by this project` };
@@ -143,23 +158,26 @@ function explainResource({ requirement, resources, loads, asOf, params, projectH
   const av = availabilityForWindow(loads.get(r.id), weeks);
   const sameRole = lc(r.roleCode) === lc(role.code);
 
-  const labelOf = labelFor(roleLabels);
+  const infoOf = infoFor(roleInfo);
+  const labelOf = labelFor(roleInfo);
   const tables = rankTeam({ requirement: { ...requirement, roles: [role] }, resources, loads, asOf,
-    params: { ...params, roles: undefined, topN: Infinity }, excludedIds, projectHours, roleLabels });
+    params: { ...params, roles: undefined, topN: Infinity }, excludedIds, projectHours, roleInfo });
   const inTable = t => (tables[t][0] ? tables[t][0].rows.find(x => x.resourceId === r.id) : null);
   const usedInTable = inTable('best') ? 'best' : inTable('alternative') ? 'alternative' : null;
   let reason;
   if (!usedInTable) {
+    const notAllowed = sameRole ? null : alternativeAllowed(infoOf(r.roleCode), infoOf(role.code));
     if (notInPool) reason = notInPool;
     else if (!r.profile) reason = 'no actuals matched';
     else if (params.includeAlternatives === false) reason = 'alternatives are switched off';
+    else if (notAllowed) reason = notAllowed;
     else reason = 'below the alternative threshold';
   }
   const used = sameRole ? sc : alt;
   const availableRow = inTable('available');
   return {
     name: nameOf(r), role: role.code, roleLabel: labelOf(role.code), status: r.status,
-    resourceRole: { code: r.roleCode, label: labelOf(r.roleCode) },
+    resourceRole: { code: r.roleCode, label: labelOf(r.roleCode), ...attributesOf(infoOf(r.roleCode)) },
     usedInTable, ...(reason ? { reason } : {}),
     score: used.score, noProfile: sc.noProfile,
     availableRank: availableRow ? availableRow.rank : null,
