@@ -23,7 +23,7 @@ test('scoreResource: components use the saturation curve and the spec weights', 
   const r = S.scoreResource(profile, role, tags, { includeRole: true });
   const roleV = sat(200, 200), tagV = sat(100, 100);
   const taskV = sat(90, 100);            // 'Data Analysis' (equal) 60 + 'Dashboard build' (jaccard ≥ .5 with 'Build dashboard') 30; '(no task)' ignored
-  const topicV = (1.0 + 0.4) / 2;
+  const topicV = (sat(20, 50) + 0.2) / 2;   // direct 20 h, context 0.2
   const expected = 100 * (30 * roleV + 30 * tagV + 25 * taskV + 15 * topicV) / 100;
   assert.ok(Math.abs(r.score - Math.round(expected * 10) / 10) < 1e-9);
   assert.equal(r.evidence.roleHours, 200);
@@ -36,7 +36,7 @@ test('scoreResource: components use the saturation curve and the spec weights', 
 test('scoreResource: includeRole=false drops the role component and renormalises', () => {
   const r = S.scoreResource(profile, role, tags, { includeRole: false });
   assert.equal(r.components.role, undefined);
-  const expected = 100 * (30 * sat(100, 100) + 25 * sat(90, 100) + 15 * 0.7) / 70;
+  const expected = 100 * (30 * sat(100, 100) + 25 * sat(90, 100) + 15 * (sat(20, 50) + 0.2) / 2) / 70;
   assert.ok(Math.abs(r.score - Math.round(expected * 10) / 10) < 1e-9);
 });
 
@@ -61,7 +61,7 @@ test('scoreResource: v1 topics (no direct/context) count as context and raise th
   const r = S.scoreResource(v1, role, [], { includeRole: true });
   assert.equal(r.evidence.topicProvenanceMissing, true);
   assert.equal(r.evidence.topics[0].kind, 'context');
-  assert.ok(Math.abs(r.components.topic.value - 0.4 / 2) < 1e-9);
+  assert.ok(Math.abs(r.components.topic.value - 0.2 / 2) < 1e-9);
 });
 
 test('scoreResource: tag dimensions are weighted (therapeutic-area/brand 3, market/service-type 2, others 1)', () => {
@@ -92,4 +92,29 @@ test('matchedTagHours: by itemId, or by label when the tag is typed free-form (l
   assert.equal(S.matchedTagHours(profile, { list: 'market', label: 'ITALY' }), 100);
   assert.equal(S.matchedTagHours(profile, { list: 'Brand', label: 'Italy' }), 0);
   assert.equal(S.matchedTagHours(null, { list: 'Market', label: 'Italy' }), 0);
+});
+
+const oneTopic = hours => ({ ...profile, topics: [{ id: 't1', name: 'Medical writing', projectCodes: ['P1'],
+  direct: { hours, projectCodes: hours ? ['P1'] : [] }, context: { projectCodes: hours ? [] : [] } }] });
+const topicRole = { code: 'DEV', tasks: [], topics: [{ id: 't1', name: 'Medical writing' }] };
+
+test('topic grows with direct hours', () => {
+  const low = S.scoreResource(oneTopic(2), topicRole, [], { includeRole: false }).components.topic.value;
+  const high = S.scoreResource(oneTopic(200), topicRole, [], { includeRole: false }).components.topic.value;
+  assert.equal(Math.round(low * 100) / 100, 0.04);
+  assert.equal(Math.round(high * 100) / 100, 0.98);
+  assert.ok(high > low);
+  assert.equal(S.TOPIC_SATURATION, 50);
+  assert.equal(S.TOPIC_DIRECT, undefined);
+});
+
+test('a context topic is worth 0.2', () => {
+  const ctx = { ...profile, topics: [{ id: 't1', name: 'Medical writing', projectCodes: ['P2'], direct: { hours: 0, projectCodes: [] }, context: { projectCodes: ['P2'] } }] };
+  assert.ok(Math.abs(S.scoreResource(ctx, topicRole, [], { includeRole: false }).components.topic.value - 0.2) < 1e-9);
+  assert.equal(S.TOPIC_CONTEXT, 0.2);
+});
+
+test('a topic with direct hours 0 and no context is worth 0', () => {
+  const none = { ...profile, topics: [] };
+  assert.equal(S.scoreResource(none, topicRole, [], { includeRole: false }).components.topic.value, 0);
 });

@@ -62,9 +62,9 @@ Availability (`availabilityForWindow`): only weeks that are not past count; free
 | role | 30 | `1 - e^(-roleHours/200)`: hours the person logged with this job title (included only in the best team) |
 | tag | 30 | per tag dimension `1 - e^(-hours/100)` over the requirement tags (+ `preferTags`), averaged with dimension weights therapeutic-area 3, brand 3, market 2, service-type 2, others 1; only when there are tags |
 | task | 25 | `1 - e^(-hours/100)` over hours on tasks whose name matches one of the role's tasks (token Jaccard >= 0.5, the "(no task)" bucket ignored) |
-| topic | 15 | mean over the role's topics of 1.0 (direct) / 0.4 (context); only when the role has topics |
+| topic | 15 | mean over the role's topics of `1 - e^(-hours/50)` (direct, hours on tasks carrying the topic) / 0.2 (context, named only by a project description) / 0 (absent), at most 1; only when the role has topics |
 
-A component that does not apply is left out of the mean (the weights of the others are what counts). A resource without a stored profile scores 0 and is flagged. **All weights, saturations (200/100/100), the Jaccard threshold, `MIN_ALT_SCORE = 30` and `LOW_SCORE = 10` are INITIAL values, to be tuned with real data at `/finish-cycle` Gate 2**; retuning is a code change in `team-scoring.js`, nothing else.
+A component that does not apply is left out of the mean (the weights of the others are what counts). A resource without a stored profile scores 0 and is flagged. **All weights, saturations (role 200, tag 100, task 100, topic 50), the context value 0.2, the Jaccard threshold, `MIN_ALT_SCORE = 30` and `LOW_SCORE = 10` are INITIAL values, to be tuned with real data at `/finish-cycle` Gate 2**; retuning is a code change in `team-scoring.js`, nothing else.
 
 ## The three tables (`team-ranking.js`)
 
