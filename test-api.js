@@ -4705,6 +4705,25 @@ async function testPlanningAssistant() {
     ok(r7.status === 400 && /Unknown list/.test(r7.data?.fields?.preferTags || ''), 'PA-12 unknown tag list → 400 with fields.preferTags');
   } else pass('PA-12 no "market" attribute list seeded — skipped');
 
+  // PA-13: the no-tags note and the role labels
+  const r8 = await rank({});
+  ok(r8.status === 200 && JSON.stringify(r8.data?.notes) === JSON.stringify(['no-project-tags']), 'PA-13 a project without tags → notes ["no-project-tags"]');
+  const sections8 = ['best', 'alternative', 'available'].flatMap(k => r8.data?.tables?.[k] || []);
+  ok(sections8.length > 0 && sections8.every(s => typeof s.roleLabel === 'string' && s.roleLabel), 'PA-13 every section carries roleLabel');
+  ok((r8.data?.requirement?.roles || []).every(x => typeof x.label === 'string'), 'PA-13 every required role carries its label');
+  // Any item of any list will do: the seeded lists may be empty, other sections add items.
+  let marketItem = null;
+  for (const l of (await api('GET', '/api/attribute-lists', null, adminCookie)).data || []) {
+    marketItem = ((await api('GET', `/api/attribute-lists/${l.id}/items`, null, adminCookie)).data || [])[0];
+    if (marketItem) break;
+  }
+  if (marketItem && marketItem.id) {
+    const tagged = await api('PUT', `/api/projects/${target}/tags/${marketItem.id}`, null, adminCookie);
+    const r9 = await rank({});
+    ok(tagged.status < 300 && JSON.stringify(r9.data?.notes) === '[]', 'PA-13 a tagged project → notes []');
+    await api('DELETE', `/api/projects/${target}/tags/${marketItem.id}`, null, adminCookie);
+  } else pass('PA-13 no "market" item to tag the project — tagged case skipped');
+
   // ── /chat (LLM stub) ──
   const chatBody = (over = {}) => ({ projectId: target, asOf: '2099-01-10', params: {}, messages: [{ role: 'user', content: 'Who is the best team?' }], ...over });
   ok((await api('POST', '/api/planning-assistant/chat', chatBody())).status === 401, 'PA-08 chat without auth → 401');
@@ -4732,6 +4751,11 @@ async function testPlanningAssistant() {
     const c2 = await api('POST', '/api/planning-assistant/chat', chatBody(), adminCookie);
     ok(c2.status === 200 && c2.data?.tables === null, 'PA-10 invalid tool params: no tables, conversation continues');
     ok(JSON.stringify(state.bodies[1]?.messages || []).includes('Invalid parameters'), 'PA-10 the model is told which parameter was invalid');
+
+    state.mode = 'text'; state.bodies.length = 0;                   // the model answers without calling rank_team
+    const cNotes = await api('POST', '/api/planning-assistant/chat', chatBody(), adminCookie);
+    ok(cNotes.status === 200 && JSON.stringify(cNotes.data?.notes) === JSON.stringify(['no-project-tags']), 'PA-13 /chat without rank_team still returns the notes');
+    ok(JSON.stringify(state.bodies[0]?.system || '').includes('This project has no tags'), 'PA-13 the data block tells the model the project has no tags');
 
     state.mode = 'http500';
     const c3 = await api('POST', '/api/planning-assistant/chat', chatBody(), adminCookie);

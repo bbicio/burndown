@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildWorld, rankInput } = require('./golden-world');
-const { rankTeam } = require('../lib/team-ranking');
+const { rankTeam, explainResource } = require('../lib/team-ranking');
 
 test('the world has the two projects and the people the cases need', () => {
   const w = buildWorld();
@@ -21,10 +21,18 @@ test('rankTeam runs on every project of the world', () => {
   }
 });
 
-test('today the account Director is an alternative of the Writer (the Kestrel defect)', () => {
-  const out = rankTeam(rankInput(buildWorld(), 'kestrel', { topN: 5 }));
+test('the account Director owes his writer experience to the target only: once it is out he is no alternative', () => {
+  const w = buildWorld();
+  const out = rankTeam(rankInput(w, 'kestrel', { topN: 5 }));
   const alt = out.alternative.find(s => s.role === 'MED - WRITER');
-  assert.ok(alt.rows.some(r => r.name === 'Dario Director'));
+  assert.equal(alt.rows.some(r => r.name === 'Dario Director'), false);
+  const e = explainResource({ ...rankInput(w, 'kestrel'), name: 'Dario Director', roleCode: 'MED - WRITER' });
+  assert.equal(e.usedInTable, null);
+  assert.equal(e.reason, 'below the alternative threshold');
+  // Even with the target left in (the raw world) the topic weighted by hours keeps him out: 4 h per topic.
+  const raw = explainResource({ ...rankInput(w, 'kestrel'), resources: w.resources, name: 'Dario Director', roleCode: 'MED - WRITER' });
+  assert.equal(raw.usedInTable, null);
+  assert.ok(raw.score < 30);
 });
 
 test('rankInput resolves excludeNames to ids and refuses an unknown name', () => {

@@ -449,10 +449,11 @@
     <div v-if="taError" class="alert alert-warning alert-sm">{{ taError }}</div>
     <p v-if="taFull && !isPhone && !taTables" class="ta-empty">The best, alternative and available teams appear here. Pick a project, then press Calculate team or ask in the chat.</p>
     <template v-if="taTables">
+      <p v-for="n in notesText(taNotes)" :key="n" class="ta-note" role="note">{{ n }}</p>
       <section v-for="key in ['best', 'alternative', 'available']" :key="key" class="ta-section">
         <h3 class="ta-section-title">{{ tableTitle(key) }}</h3>
         <div v-for="section in taTables[key]" :key="key + section.role" class="ta-role">
-          <div class="ta-role-name">{{ section.role }}</div>
+          <div class="ta-role-name">{{ sectionTitle(section) }}</div>
           <div v-if="!section.rows.length" class="ta-note">{{ section.note || 'Nobody.' }}</div>
           <div v-else-if="isPhone" class="ta-pcards">
             <div v-for="row in section.rows" :key="row.resourceId" class="ta-pcard">
@@ -543,7 +544,7 @@
 <script type="module" src="js/lib/planning-calc.js?v=5"></script>
 <script type="module" src="js/lib/planning-model-ui.js?v=1"></script>
 <script type="module" src="js/lib/planning-rows.js?v=6"></script>
-<script type="module" src="js/lib/team-assistant-ui.js?v=4"></script>
+<script type="module" src="js/lib/team-assistant-ui.js?v=5"></script>
 <script defer src="js/clients.js?v=1"></script>
 <script defer src="js/programs.js"></script>
 <script defer src="js/portfolio.js?v=2"></script>
@@ -558,7 +559,7 @@
 
 <script type="module" src="js/pages/planning-overrides.js?v=1"></script>
 
-<script src="js/pages/planning.js?v=2"></script>
+<script src="js/pages/planning.js?v=3"></script>
 
 </body>
 </html>

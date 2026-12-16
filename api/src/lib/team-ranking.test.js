@@ -136,14 +136,15 @@ test('rationale: fixed order and format, fragments omitted when absent', () => {
     tags: [], projects: [], topics: [], freeAvg: 3 }), /topic provenance not available, recalculate profiles/);
 });
 
-test('explainResource: breakdown, both scores, position in the best list, availability', () => {
+test('explainResource: breakdown, the table score, position in the best list, availability', () => {
   const e = explainResource({ ...base, name: 'Bob T', roleCode: 'DEV' });
   assert.equal(e.name, 'Bob T');
-  assert.equal(e.sameRole, true);
+  assert.equal(e.usedInTable, 'best');
+  assert.equal(e.sameRole, undefined);
+  assert.equal(e.scoreWithoutRole, undefined);
   assert.equal(e.positionInBest, 2);
   assert.ok(e.components.find(c => c.component === 'role').weight === 30);
   assert.equal(e.freeAvg, 32);
-  assert.ok(e.scoreWithoutRole > 0);
   assert.match(explainResource({ ...base, name: 'Nobody', roleCode: 'DEV' }).error, /No resource named/);
   assert.match(explainResource({ ...base, name: 'Bob T', roleCode: 'XX' }).error, /not required/);
 });
@@ -192,4 +193,87 @@ test('explainResource reports the thresholds used to judge the score', () => {
   const e = explainResource({ ...base, name: 'Bob T', roleCode: 'DEV' });
   assert.equal(typeof e.minAlternativeScore, 'number');
   assert.equal(typeof e.lowScoreThreshold, 'number');
+});
+
+// ── cycle 2a: one score, labels, rationale ───────────────────────────────────
+const section = (tables, table) => tables[table][0];
+const rowOf = (tables, table, name) => section(tables, table).rows.find(r => r.name === name);
+
+test('explain: an alternative\'s score is the Alternative row\'s score', () => {
+  const t = rankTeam(base);
+  const e = explainResource({ ...base, name: 'Dan T', roleCode: 'DEV' });
+  assert.equal(e.usedInTable, 'alternative');
+  assert.equal(e.score, rowOf(t, 'alternative', 'Dan T').score);
+  assert.equal(e.components.some(c => c.component === 'role'), false);
+  assert.equal(e.reason, undefined);
+});
+
+test('explain: same job title → best, with the role component', () => {
+  const t = rankTeam(base);
+  const e = explainResource({ ...base, name: 'Bob T', roleCode: 'DEV' });
+  assert.equal(e.usedInTable, 'best');
+  assert.equal(e.score, rowOf(t, 'best', 'Bob T').score);
+  assert.ok(e.components.some(c => c.component === 'role'));
+});
+
+test('explain: below the threshold → usedInTable null with the reason', () => {
+  const e = explainResource({ ...base, name: 'Eve T', roleCode: 'DEV' });
+  assert.equal(e.usedInTable, null);
+  assert.equal(e.reason, 'below the alternative threshold');
+  assert.ok(e.score < 30);
+});
+
+test('explain: an excluded person → null, reason excluded', () => {
+  const e = explainResource({ ...base, excludedIds: new Set(['b']), name: 'Bob T', roleCode: 'DEV' });
+  assert.equal(e.usedInTable, null);
+  assert.equal(e.reason, 'excluded');
+  assert.equal(e.availableRank, null);
+});
+
+test('explain: availableRank is the Available row\'s rank, null when absent', () => {
+  const t = rankTeam({ ...base, params: { ...base.params, topN: 10 } });
+  const alice = explainResource({ ...base, name: 'Alice T', roleCode: 'DEV' });
+  assert.equal(alice.availableRank, rowOf(t, 'available', 'Alice T').rank);
+  assert.equal(explainResource({ ...base, name: 'Eve T', roleCode: 'DEV' }).availableRank, null);
+});
+
+test('sections and rows carry roleLabel; a code without label uses the code', () => {
+  const roleLabels = new Map([['DEV', 'Developer']]);
+  const t = rankTeam({ ...base, roleLabels });
+  assert.equal(section(t, 'best').roleLabel, 'Developer');
+  assert.equal(rowOf(t, 'best', 'Bob T').roleLabel, 'Developer');
+  assert.equal(rowOf(t, 'alternative', 'Dan T').roleLabel, 'PM');
+  assert.equal(section(rankTeam(base), 'best').roleLabel, 'DEV');
+  const e = explainResource({ ...base, roleLabels, name: 'Dan T', roleCode: 'DEV' });
+  assert.equal(e.roleLabel, 'Developer');
+  assert.deepEqual(e.resourceRole, { code: 'PM', label: 'PM' });
+});
+
+test('rationale says the hours already on the project', () => {
+  assert.match(rowOf(rankTeam(base), 'best', 'Bob T').rationale, /12 h already on this project/);
+  assert.doesNotMatch(rowOf(rankTeam(base), 'best', 'Alice T').rationale, /already on this project/);
+});
+
+test('a person whose only experience is the target scores 0 without the no-actuals flag', () => {
+  const empty = { version: 2, roles: [], dimensions: {}, projects: {}, topics: [] };
+  const rs = [...base.resources, person('z', 'Zed', 'DEV', empty)];
+  const zed = rowOf(rankTeam({ ...base, resources: rs, params: { ...base.params, topN: 10 } }), 'best', 'Zed T');
+  assert.equal(zed.score, 0);
+  assert.equal(zed.flags.includes('no actuals matched'), false);
+});
+
+// ── Gate 3 round 1 ───────────────────────────────────────────────────────────
+test('an alternative\'s rationale names the required role for its role hours', () => {
+  const labels = new Map([['DEV', 'Developer'], ['PM', 'Project Manager']]);
+  const pmWithDevHours = person('g', 'Gil', 'PM', { ...prof(0, 150), roles: [{ code: 'DEV', hours: 300 }] });
+  const t = rankTeam({ ...base, resources: [...base.resources, pmWithDevHours], roleLabels: labels });
+  const gil = t.alternative[0].rows.find(r => r.name === 'Gil T');
+  assert.match(gil.rationale, /300 h as Developer/);
+  assert.doesNotMatch(gil.rationale, /as Project Manager/);
+  assert.equal(gil.roleLabel, 'Project Manager');
+});
+
+test('role labels are found whatever the case of the code', () => {
+  const t = rankTeam({ ...base, roleLabels: new Map([['dev', 'Developer']]) });
+  assert.equal(t.best[0].roleLabel, 'Developer');
 });

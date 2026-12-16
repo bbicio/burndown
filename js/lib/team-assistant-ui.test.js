@@ -232,3 +232,29 @@ describe('teamExportFilename', () => {
     expect(teamExportFilename('///', '2026-12-15')).toBe('team_project_2026-12-15.xlsx');
   });
 });
+
+describe('cycle 2a: role labels and the no-tags note', async () => {
+  const { sectionTitle, notesText } = await import('./team-assistant-ui.js');
+  it('sectionTitle prefers the label', () => {
+    expect(sectionTitle({ role: 'MED - WRITER', roleLabel: 'Medical Writer' })).toBe('Medical Writer');
+    expect(sectionTitle({ role: 'MED - WRITER' })).toBe('MED - WRITER');
+  });
+  it('rowView shows the job title label', () => {
+    const base = { name: 'A', roleCode: 'ACC - DIRECTOR', score: 1, roleHours: 1, freeAvg: null, currentLoad: 0, hoursOnProject: 0 };
+    expect(rowView({ ...base, roleLabel: 'Account Director' }).role).toBe('Account Director');
+    expect(rowView(base).role).toBe('ACC - DIRECTOR');
+  });
+  it('notesText for no-project-tags; [] for none or unknown notes', () => {
+    expect(notesText(['no-project-tags'])).toEqual(['This project has no tags: therapeutic area and brand are not part of the scores.']);
+    expect(notesText([])).toEqual([]);
+    expect(notesText(undefined)).toEqual([]);
+    expect(notesText(['something-else'])).toEqual([]);
+  });
+  it('labels stay text in the sheet', () => {
+    const rows = teamSheetRows([{ role: 'X', roleLabel: '=SUM(1)', rows: [
+      { name: 'A', roleCode: 'Y', roleLabel: '<b>x</b>', score: 1, roleHours: 1, freeAvg: null, currentLoad: 0, hoursOnProject: 0 }] }]);
+    expect(rows[0].values[0]).toBe('=SUM(1)');
+    expect(rows[2].values[1]).toBe('<b>x</b>');
+    expect(rows.flatMap(r => r.values).every(v => v === null || typeof v === 'string' || typeof v === 'number')).toBe(true);
+  });
+});

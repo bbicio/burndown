@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // rows the search forces open but the user collapsed; all three emptied whenever any search changes
         suppressed: { byrole: new Set(), byproject: new Set(), byowner: new Set() },
         legendOpen: false, isTablet: false, isPhone: false, phonePeriodIdx: 0, phoneIdxReset: true, projectQuery: '', periodMenuOpen: false,
-        taOpen: false, taProjectId: '', taMessages: [], taInput: '', taBusy: false, taTables: null, taParams: {}, taError: null, taRoles: [],
+        taOpen: false, taProjectId: '', taMessages: [], taInput: '', taBusy: false, taTables: null, taParams: {}, taError: null, taRoles: [], taNotes: [],
         // taFull: the panel's full-screen choice, kept for the visit (closing the panel does not reset it), never stored
         taHelpOpen: false, taFull: false,
       };
@@ -407,7 +407,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       shouldSendOnEnter(e) { return window.shouldSendOnEnter(e); },
       rowView(r) { return window.rowView(r); },
       tableTitle(k) { return window.tableTitle(k); },
-      taNewChat() { this.taMessages = []; this.taInput = ''; this.taTables = null; this.taParams = {}; this.taError = null; this.taRoles = []; },
+      sectionTitle(s) { return window.sectionTitle(s); },
+      notesText(n) { return window.notesText(n); },
+      taNewChat() { this.taMessages = []; this.taInput = ''; this.taTables = null; this.taParams = {}; this.taError = null; this.taRoles = []; this.taNotes = []; },
       async taCall(path, payload) {
         const res = await fetch(`/api/planning-assistant/${path}`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
@@ -424,6 +426,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       taApply(data) {
         if (data.tables) this.taTables = data.tables;
         if (data.params) this.taParams = data.params;
+        if (Array.isArray(data.notes)) this.taNotes = data.notes;
         if (data.requirement) this.taRoles = data.requirement.roles.map(r => r.code);
       },
       async taRank() {

@@ -49,6 +49,10 @@ const SCENARIOS = [
     'Exclude Wendy Writer and keep only people with at least 16 free hours per week.',
   ] },
   { id: 'S-why', project: 'kestrel', messages: ['Why is Zoe Deep not among the best developers?'] },
+  { id: 'S-challenge', project: 'kestrel', messages: [
+    'Propose a team for this project.',
+    'Why is Carla Copy proposed for the Medical Writer? She is a Copywriter.',
+  ] },
 ];
 
 const JUDGE_PROMPT = [
@@ -85,11 +89,11 @@ async function judgeReply({ llm, reply, toolCalls, context }) {
 }
 
 // services/planning-assistant.js summarize(), on the world's requirement.
-function requirementSummary(req) {
+function requirementSummary(req, roleLabels) {
   return {
     projectId: req.projectId, name: req.name,
     tags: req.tags.map(t => ({ list: t.listName, value: t.label })),
-    roles: req.roles.map(r => ({ code: r.code, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
+    roles: req.roles.map(r => ({ code: r.code, label: roleLabels.get(r.code) || r.code, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
       window: r.window ? { from: dateKey(r.window.from), to: dateKey(r.window.to) } : null })),
   };
 }
@@ -100,8 +104,11 @@ async function runScenario({ llm, world, scenario }) {
   if (!project) throw new Error(`Scenario ${scenario.id}: unknown project "${scenario.project}"`);
   const resourceNames = world.resources.map(r => `${r.firstName} ${r.lastName}`);
   let params = parseParams({}).value;
-  const summary = requirementSummary(project.requirement);
-  const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, params)}`;
+  const roleLabels = new Map(world.roles.map(r => [r.code, r.label]));
+  const summary = requirementSummary(project.requirement, roleLabels);
+  // As services/planning-assistant.js notesOf(): a project without tags.
+  const notes = project.requirement.tags.length ? [] : ['no-project-tags'];
+  const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, params, notes)}`;
 
   let recorded;
   const record = (name, input, result) => { recorded.push({ name, input, result }); return { content: JSON.stringify(result) }; };
@@ -113,7 +120,7 @@ async function runScenario({ llm, world, scenario }) {
       try { args = rankInput(world, scenario.project, parsed.value, { excludeNames: parsed.value.excludeResources || [] }); }
       catch (err) { return record(name, input, { error: 'Invalid request', fields: { excludeResources: err.message } }); }
       params = parsed.value;
-      return record(name, input, compactRankResult({ params: args.params, tables: rankTeam(args) }));
+      return record(name, input, compactRankResult({ params: args.params, notes, tables: rankTeam(args) }));
     }
     if (name === 'explain_resource') {
       if (typeof input.name !== 'string' || typeof input.role !== 'string') return record(name, input, { error: 'name and role are required' });

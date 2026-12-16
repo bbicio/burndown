@@ -10,20 +10,17 @@ const CASES = [
   },
   {
     id: 'G-02', title: 'Medical Writer: the account Director is not an alternative', project: 'kestrel', params: {},
-    assertions: [{ type: 'forbid', table: 'alternative', role: 'MED - WRITER', name: 'Dario Director',
-      known: 'cycle 2', why: 'alternatives are not filtered by discipline or seniority yet' }],
+    assertions: [{ type: 'forbid', table: 'alternative', role: 'MED - WRITER', name: 'Dario Director' }],
   },
   {
     id: 'G-03', title: 'Developer: 200 h on a topic beat 2 h on it', project: 'kestrel',
     params: { excludeResources: ['Ben Busy', 'Fay Free'] },
-    assertions: [{ type: 'expect', table: 'best', role: 'DEV - DEVELOPER', name: 'Zoe Deep', within: 1,
-      known: 'cycle 2', why: 'the topic component ignores hours, so Abe Light wins the tie by name' }],
+    assertions: [{ type: 'expect', table: 'best', role: 'DEV - DEVELOPER', name: 'Zoe Deep', within: 1 }],
   },
   {
     id: 'G-04', title: 'Medical Writer: hours on the target project are not experience', project: 'kestrel',
     params: { topN: 1, excludeResources: ['Wendy Writer'] },
-    assertions: [{ type: 'forbid', table: 'best', role: 'MED - WRITER', name: 'Paolo Project',
-      known: 'cycle 2', why: 'hours already spent on the target project count as experience' }],
+    assertions: [{ type: 'forbid', table: 'best', role: 'MED - WRITER', name: 'Paolo Project' }],
   },
   {
     id: 'G-05', title: 'Developer: a free expert ranks first in Available, the fully booked one drops', project: 'kestrel', params: {},

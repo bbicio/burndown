@@ -8,8 +8,8 @@ const { slugify } = require('./slugify');
 const WEIGHTS = { role: 30, tag: 30, task: 25, topic: 15 };
 const SATURATION = { role: 200, tag: 100, task: 100 };              // k in 1 - e^(-x/k)
 const DIMENSION_WEIGHTS = { 'therapeutic-area': 3, brand: 3, market: 2, 'service-type': 2 }; // others 1
-const TOPIC_DIRECT = 1.0;
-const TOPIC_CONTEXT = 0.4;
+const TOPIC_SATURATION = 50;   // a direct topic is worth 1 - e^(-hours/50)
+const TOPIC_CONTEXT = 0.2;      // named only by a project description: a hint, never more than ~10 h of real work
 const TASK_JACCARD_MIN = 0.5;
 const MIN_ALT_SCORE = 30;
 const LOW_SCORE = 10;
@@ -104,7 +104,7 @@ function topicComponent(profile, roleTopics) {
     let kind;
     if (!t.direct) { kind = 'context'; provenanceMissing = true; }
     else kind = t.direct.projectCodes && t.direct.projectCodes.length ? 'direct' : 'context';
-    sum += kind === 'direct' ? TOPIC_DIRECT : TOPIC_CONTEXT;
+    sum += kind === 'direct' ? sat(t.direct.hours, TOPIC_SATURATION) : TOPIC_CONTEXT;
     topics.push({ id: rt.id, name: rt.name, kind, hours: kind === 'direct' ? t.direct.hours : 0 });
   }
   return { value: Math.min(1, sum / roleTopics.length), topics, provenanceMissing };
@@ -144,6 +144,6 @@ function scoreResource(profile, role, reqTags, { includeRole = true } = {}) {
 }
 
 module.exports = {
-  WEIGHTS, SATURATION, DIMENSION_WEIGHTS, TOPIC_DIRECT, TOPIC_CONTEXT, TASK_JACCARD_MIN, MIN_ALT_SCORE, LOW_SCORE,
+  WEIGHTS, SATURATION, DIMENSION_WEIGHTS, TOPIC_SATURATION, TOPIC_CONTEXT, TASK_JACCARD_MIN, MIN_ALT_SCORE, LOW_SCORE,
   scoreResource, matchedTagHours,
 };
