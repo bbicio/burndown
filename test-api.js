@@ -4786,6 +4786,21 @@ async function testPlanningAssistant() {
     await api('DELETE', `/api/projects/${target}/tags/${marketItem.id}`, null, adminCookie);
   } else pass('PA-13 no "market" item to tag the project — tagged case skipped');
 
+  // PA-14: departments and families narrow the tables; unknown values are refused with the valid ones
+  const dept = `__pa_dept_${ts}`, fam = `__pa_fam_${ts}`;
+  const setDept = await api('PATCH', `/api/roles/${role.id}`, await withVersion(`/api/roles/${role.id}`, { department: dept, family: fam, seniority: 4 }), adminCookie);
+  ok(setDept.status === 200, 'PA-14 setup: the role gets a department and a family');
+  const r10 = await rank({ params: { departments: ['__no_such_department__'] } });
+  ok(r10.status === 400 && /Unknown department "__no_such_department__"/.test(r10.data?.fields?.departments || '')
+    && (r10.data?.fields?.departments || '').includes(dept), 'PA-14 unknown department → 400 fields.departments with the valid values');
+  const r11 = await rank({ params: { families: ['__no_such_family__'] } });
+  ok(r11.status === 400 && /Valid values/.test(r11.data?.fields?.families || ''), 'PA-14 unknown family → 400 fields.families');
+  const r12 = await rank({ params: { departments: [dept.toUpperCase()], families: [fam] } });
+  const me12 = r12.data?.tables?.best?.find(s => s.role === role.code)?.rows?.find(x => x.resourceId === resId);
+  ok(r12.status === 200 && !!me12, 'PA-14 a valid department (any case) and family → 200 with the person');
+  ok(me12 && me12.department === dept && me12.family === fam, 'PA-14 the row carries its department and family');
+  ok(r12.data?.requirement?.roles?.[0]?.department === dept, 'PA-14 the required role carries its department');
+
   // ── /chat (LLM stub) ──
   const chatBody = (over = {}) => ({ projectId: target, asOf: '2099-01-10', params: {}, messages: [{ role: 'user', content: 'Who is the best team?' }], ...over });
   ok((await api('POST', '/api/planning-assistant/chat', chatBody())).status === 401, 'PA-08 chat without auth → 401');

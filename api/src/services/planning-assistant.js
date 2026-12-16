@@ -22,6 +22,23 @@ const lc = s => String(s || '').trim().toLowerCase();
 // every profile loses the target's projects before any ranking; hoursOnProject still comes from the actuals.
 const withoutTarget = (profile, projectId, finalTopicId) => profileWithoutProjects(profile, targetCodes(profile, projectId), finalTopicId);
 
+// The non-empty values of one attribute over the roles, once each without regard to case, sorted.
+function distinctValues(roles, field) {
+  const byKey = new Map();
+  for (const r of roles) {
+    const v = typeof r[field] === 'string' ? r[field].trim() : '';
+    if (v && !byKey.has(lc(v))) byKey.set(lc(v), v);
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+
+// A departments/families param checked against the values in use: unknown values are a field error that lists the valid ones.
+function unknownValues(list, valid, what) {
+  const known = new Set(valid.map(lc));
+  const unknown = (list || []).filter(v => !known.has(lc(v)));
+  return unknown.length ? `Unknown ${what} ${unknown.map(v => `"${v}"`).join(', ')}. Valid values: ${valid.join(', ') || 'none'}` : null;
+}
+
 async function prepare({ projectId }) {
   const data = await getPlanningData();
   const project = data.projects.get(projectId);
@@ -40,10 +57,13 @@ async function prepare({ projectId }) {
     query(`SELECT al.slug, al.name AS list_name, ali.label
            FROM attribute_lists al LEFT JOIN attribute_list_items ali ON ali.list_id = al.id
            ORDER BY al.name, ali.label`),
-    query('SELECT code, label FROM roles'),
+    query('SELECT code, label, department, discipline, family, seniority FROM roles'),
   ]);
   // Keyed by the lower-case code: role codes are compared case-insensitively everywhere.
-  const roleLabels = new Map(rolesRes.rows.filter(r => r.label).map(r => [lc(r.code), r.label]));
+  const roleInfo = new Map(rolesRes.rows.map(r => [lc(r.code), {
+    label: r.label || null, department: r.department, discipline: r.discipline, family: r.family, seniority: r.seniority,
+  }]));
+  const valuesInUse = { departments: distinctValues(rolesRes.rows, 'department'), families: distinctValues(rolesRes.rows, 'family') };
 
   const listMap = new Map();
   for (const r of listsRes.rows) {
@@ -73,7 +93,7 @@ async function prepare({ projectId }) {
   return {
     data, project, projectId,
     tags: tagsRes.rows.map(t => ({ slug: t.slug, listName: t.list_name, itemId: t.item_id, label: t.label })),
-    projectTopics, taskTopics, resources, attributeLists: [...listMap.values()], roleLabels,
+    projectTopics, taskTopics, resources, attributeLists: [...listMap.values()], roleInfo, valuesInUse,
     matchCtx: buildMatchContext(data.resources, data.aliases),
     actuals: data.actuals.get(projectId) || [],
   };
@@ -107,6 +127,11 @@ function compute(ctx, { params, asOfStr }) {
     const errs = params[k] ? checkTags(params[k], ctx.attributeLists) : [];
     if (errs.length) fields[k] = errs.join('; ');
   }
+  const values = ctx.valuesInUse || { departments: [], families: [] };
+  const badDept = unknownValues(params.departments, values.departments, 'department');
+  if (badDept) fields.departments = badDept;
+  const badFamily = unknownValues(params.families, values.families, 'family');
+  if (badFamily) fields.families = badFamily;
   if (Object.keys(fields).length) throw fail(400, 'Invalid request', fields);
 
   // One planning-model call for everybody: every project "as Planning sees it", minus the target.
@@ -138,13 +163,18 @@ function compute(ctx, { params, asOfStr }) {
 // The project has no tags: therapeutic area and brand cannot count in the scores.
 const notesOf = requirement => (requirement.tags.length ? [] : ['no-project-tags']);
 
-// roleLabels: Map code → label; a code without one is its own label.
-function summarize(requirement, roleLabels) {
+function roleFields(code, roleInfo) {
+  const i = (roleInfo && roleInfo.get(lc(code))) || {};
+  return { code, label: i.label || code, department: i.department || null, discipline: i.discipline || null, family: i.family || null };
+}
+
+// roleInfo: Map lower-case code → { label, department, discipline, family, seniority }; a code without a label is its own label.
+function summarize(requirement, roleInfo) {
   return {
     projectId: requirement.projectId, name: requirement.name,
     tags: requirement.tags.map(t => ({ list: t.listName, value: t.label })),
     roles: requirement.roles.map(r => ({
-      code: r.code, label: (roleLabels && roleLabels.get(lc(r.code))) || r.code, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
+      ...roleFields(r.code, roleInfo), tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
       window: r.window ? { from: dateKey(r.window.from), to: dateKey(r.window.to) } : null,
     })),
   };
@@ -154,16 +184,16 @@ function rank(ctx, { params, asOf }) {
   const c = compute(ctx, { params, asOfStr: asOf });
   const tables = rankTeam({
     requirement: c.requirement, resources: ctx.resources, loads: c.loads, asOf: c.asOf,
-    params, excludedIds: c.excludedIds, projectHours: c.projectHours, roleLabels: ctx.roleLabels,
+    params, excludedIds: c.excludedIds, projectHours: c.projectHours, roleInfo: ctx.roleInfo,
   });
-  return { requirement: summarize(c.requirement, ctx.roleLabels), tables, params, notes: notesOf(c.requirement) };
+  return { requirement: summarize(c.requirement, ctx.roleInfo), tables, params, notes: notesOf(c.requirement) };
 }
 
 function explain(ctx, { name, role, params, asOf }) {
   const c = compute(ctx, { params, asOfStr: asOf });
   return explainResource({
     requirement: c.requirement, resources: ctx.resources, loads: c.loads, asOf: c.asOf,
-    params, projectHours: c.projectHours, excludedIds: c.excludedIds, name, roleCode: role, roleLabels: ctx.roleLabels,
+    params, projectHours: c.projectHours, excludedIds: c.excludedIds, name, roleCode: role, roleInfo: ctx.roleInfo,
   });
 }
 

@@ -43,7 +43,7 @@ test('compactRankResult: per table and role, top rows with name/score/rank/free 
     best: [{ role: 'DEV', note: null, rows: [{ name: 'A', score: 80, rank: 80, freeAvg: 12.3, freeMin: 0, rationale: 'r', tags: [{}], resourceId: 'id' }] }],
     alternative: [{ role: 'DEV', note: 'none', rows: [] }], available: [] } };
   const c = C.compactRankResult(res);
-  assert.deepEqual(c.best[0].top[0], { name: 'A', score: 80, rank: 80, freeHoursPerWeek: 12, rationale: 'r' });
+  assert.deepEqual(c.best[0].top[0], { name: 'A', department: null, discipline: null, family: null, score: 80, rank: 80, freeHoursPerWeek: 12, rationale: 'r' });
   assert.equal(c.alternative[0].note, 'none');
   assert.equal(JSON.stringify(c).includes('resourceId'), false);
 });
@@ -168,4 +168,27 @@ test('compactRankResult carries roleLabel and notes', () => {
     best: [{ role: 'DEV', roleLabel: 'Developer', rows: [] }], alternative: [], available: [] } });
   assert.equal(c.best[0].roleLabel, 'Developer');
   assert.deepEqual(c.notes, ['no-project-tags']);
+});
+
+// ── cycle 2b: departments and families ───────────────────────────────────────
+test('SYSTEM_PROMPT: the same-team rule', () => {
+  assert.ok(C.SYSTEM_PROMPT.includes('\'Someone from the same team as X\' means people whose job title is in X\'s department: find X\'s department in the tool results and pass it in departments.'));
+});
+test('TOOLS: rank_team takes departments and families', () => {
+  const p = C.TOOLS[0].input_schema.properties;
+  assert.equal(p.departments.type, 'array');
+  assert.equal(p.families.type, 'array');
+});
+test('buildContextBlock lists the departments and families in use', () => {
+  const block = C.buildContextBlock({ projectId: 'p', name: 'X', tags: [], roles: [] }, { topN: 3 }, [],
+    { departments: ['Medical', 'Account Services'], families: ['Medical'] });
+  assert.match(block, /"departments_in_use": \[\n\s*"Medical",\n\s*"Account Services"/);
+  assert.match(block, /"families_in_use": \[\n\s*"Medical"/);
+  assert.equal(C.buildContextBlock({ projectId: 'p', name: 'X', tags: [], roles: [] }, { topN: 3 }).includes('_in_use'), false);
+});
+test('compactRankResult: rows carry department, discipline and family', () => {
+  const c = C.compactRankResult({ params: {}, tables: {
+    best: [{ role: 'DEV', rows: [{ name: 'A', score: 1, rank: 1, freeAvg: 1, rationale: 'r', department: 'Tech', discipline: 'Development', family: 'Tech' }] }],
+    alternative: [], available: [] } });
+  assert.deepEqual(c.best[0].top[0], { name: 'A', department: 'Tech', discipline: 'Development', family: 'Tech', score: 1, rank: 1, freeHoursPerWeek: 1, rationale: 'r' });
 });

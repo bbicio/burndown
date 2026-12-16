@@ -7,7 +7,7 @@ const { slugify } = require('./slugify');
 
 const MAX_LIST = 20, MAX_EXCLUDED = 50, MAX_STR = 200;
 const { MAX_WINDOW_WEEKS } = require('./team-load');
-const KEYS = ['roles', 'excludeResources', 'requireTags', 'preferTags', 'minFreeHoursPerWeek', 'topN', 'window', 'includeAlternatives'];
+const KEYS = ['roles', 'excludeResources', 'requireTags', 'preferTags', 'minFreeHoursPerWeek', 'topN', 'window', 'includeAlternatives', 'departments', 'families'];
 
 const okStr = s => typeof s === 'string' && s.trim() !== '' && s.length <= MAX_STR;
 function strList(v, max) {
@@ -39,6 +39,11 @@ function parseParams(input) {
   if (has('excludeResources')) {
     const v = strList(src.excludeResources, MAX_EXCLUDED);
     if (v) value.excludeResources = v; else errors.excludeResources = `must be an array of at most ${MAX_EXCLUDED} names`;
+  }
+  for (const k of ['departments', 'families']) {
+    if (!has(k)) continue;
+    const v = strList(src[k], MAX_LIST);
+    if (v) value[k] = v; else errors[k] = `must be an array of at most ${MAX_LIST} names`;
   }
   for (const k of ['requireTags', 'preferTags']) {
     if (!has(k)) continue;

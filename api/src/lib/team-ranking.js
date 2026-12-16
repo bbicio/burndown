@@ -41,14 +41,19 @@ function scoringTags(requirement, params) {
     return true;
   });
 }
-function poolPredicate(params, excludedIds) {
+// infoOf(code) → the role attributes of a job title; departments/families narrow the pool to those job titles.
+function poolPredicate(params, excludedIds, infoOf) {
   const mustHave = ((params && params.requireTags) || []).map(t => ({ list: t.list, label: t.value }));
-  return { mustHave, excludedIds: excludedIds || new Set() };
+  const setOf = list => (list && list.length ? new Set(list.map(lc)) : null);
+  return { mustHave, excludedIds: excludedIds || new Set(), infoOf: infoOf || (() => ({})),
+    departments: setOf(params && params.departments), families: setOf(params && params.families) };
 }
 // null when the resource is in the pool, otherwise the reason it is not.
-function poolReason(r, { mustHave, excludedIds }) {
+function poolReason(r, { mustHave, excludedIds, infoOf, departments, families }) {
   if (r.status !== 'active') return 'inactive';
   if (excludedIds.has(r.id)) return 'excluded';
+  if (departments && !departments.has(lc(infoOf(r.roleCode).department))) return 'not in the requested departments';
+  if (families && !families.has(lc(infoOf(r.roleCode).family))) return 'not in the requested families';
   if (!mustHave.every(t => r.profile && matchedTagHours(r.profile, t) > 0)) return 'does not match requireTags';
   return null;
 }
@@ -68,7 +73,7 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
   const wantRoles = params.roles ? new Set(params.roles.map(lc)) : null;
   const roles = requirement.roles.filter(r => !wantRoles || wantRoles.has(lc(r.code)));
   const reqTags = scoringTags(requirement, params);
-  const inPool = poolPredicate(params, excludedIds);
+  const inPool = poolPredicate(params, excludedIds, infoOf);
   const pool = resources.filter(r => !poolReason(r, inPool));
 
   const out = { best: [], alternative: [], available: [] };
@@ -150,7 +155,7 @@ function explainResource({ requirement, resources, loads, asOf, params, projectH
   if (found.length > 1) return { error: `"${name}" matches more than one resource` };
   const r = found[0];
   const reqTags = scoringTags(requirement, params);
-  const inPool = poolPredicate(params, excludedIds);
+  const inPool = poolPredicate(params, excludedIds, infoFor(roleInfo));
   const notInPool = poolReason(r, inPool);
   const sc =scoreResource(r.profile, role, reqTags, { includeRole: true });
   const alt = scoreResource(r.profile, role, reqTags, { includeRole: false });

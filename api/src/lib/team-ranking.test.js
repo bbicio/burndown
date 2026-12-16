@@ -348,3 +348,27 @@ test('the target-only flag', () => {
   assert.ok(yan.flags.includes('no relevant experience'));
   assert.ok(!yan.flags.includes('experience only on this project'));
 });
+
+test('departments restrict every table', () => {
+  const t = rankTeam({ ...base, params: { ...base.params, departments: [' delivery '] } });
+  assert.deepEqual(names(t.best), []);
+  assert.deepEqual(names(t.alternative), ['Dan T']);
+  assert.deepEqual(names(t.available), ['Dan T']);
+  const tech = rankTeam({ ...base, params: { ...base.params, departments: ['Tech'] } });
+  assert.ok(!names(tech.alternative).includes('Dan T'));
+  assert.ok(names(tech.best).includes('Bob T'));
+  const e = explainResource({ ...base, params: { ...base.params, departments: ['Tech'] }, name: 'Dan T', roleCode: 'DEV' });
+  assert.equal(e.usedInTable, null);
+  assert.equal(e.reason, 'not in the requested departments');
+});
+
+test('families restrict every table', () => {
+  const roleInfo = info({ ...baseInfo, PM: { ...baseInfo.PM, family: 'Delivery' } });
+  const t = rankTeam({ ...base, roleInfo, params: { ...base.params, families: ['TECH'] } });
+  assert.deepEqual(names(t.best), ['Alice T', 'Bob T', 'Cara T']);
+  const none = rankTeam({ ...base, roleInfo, params: { ...base.params, families: ['Delivery'] } });
+  assert.deepEqual(names(none.best), []);
+  assert.deepEqual(names(none.available), []);
+  assert.equal(explainResource({ ...base, roleInfo, params: { ...base.params, families: ['Delivery'] }, name: 'Bob T', roleCode: 'DEV' }).reason,
+    'not in the requested families');
+});
