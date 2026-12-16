@@ -16,7 +16,28 @@ const { dateKey } = require('../lib/planning-calendar');
 const { buildWorld, rankInput } = require('../eval/golden-world');
 const { checkReply } = require('../eval/assistant-faithfulness');
 
-const REPO_ROOT = path.resolve(__dirname, '../../..');
+// The checkouts a --save folder must stay out of: the one holding this script (found by its `.git`)
+// and, when that is a linked worktree, the main checkout too. None inside a container without `.git`.
+function repoRoots(start = __dirname) {
+  for (let dir = path.resolve(start); ; dir = path.dirname(dir)) {
+    const dotGit = path.join(dir, '.git');
+    let stat = null;
+    try { stat = fs.statSync(dotGit); } catch { /* not here */ }
+    if (stat && stat.isDirectory()) return [dir];
+    if (stat && stat.isFile()) {
+      const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
+      if (!m) return [dir];
+      // <main>/.git/worktrees/<name> → <main>
+      const main = path.dirname(path.dirname(path.dirname(path.resolve(dir, m[1].trim()))));
+      return main === dir ? [dir] : [dir, main];
+    }
+    if (path.dirname(dir) === dir) return [];
+  }
+}
+const isInside = (root, p) => {
+  const rel = path.relative(root, p);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+};
 
 const SCENARIOS = [
   { id: 'S-medical', project: 'kestrel', messages: [
@@ -116,7 +137,7 @@ async function runScenario({ llm, world, scenario }) {
 }
 
 // argv: process.argv.slice(2) → { ok, scenario, save } or { ok: false, message }.
-function parseArgs(argv) {
+function parseArgs(argv, { roots = repoRoots() } = {}) {
   let scenario = null, save = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--scenario' || argv[i] === '--save') {
@@ -128,10 +149,7 @@ function parseArgs(argv) {
   if (scenario && !SCENARIOS.some(s => s.id === scenario)) {
     return { ok: false, message: `Unknown scenario "${scenario}". Scenarios: ${SCENARIOS.map(s => s.id).join(', ')}` };
   }
-  if (save) {
-    const rel = path.relative(REPO_ROOT, save);
-    if (!rel || (!rel.startsWith('..') && !path.isAbsolute(rel))) return { ok: false, message: '--save must be a folder outside the repository' };
-  }
+  if (save && roots.some(root => isInside(root, save))) return { ok: false, message: '--save must be a folder outside the repository' };
   return { ok: true, scenario, save };
 }
 
@@ -166,4 +184,4 @@ if (require.main === module) {
   main().then(code => process.exit(code), err => { console.error(err.message); process.exit(2); });
 }
 
-module.exports = { SCENARIOS, JUDGE_PROMPT, parseJudge, judgeReply, runScenario, parseArgs };
+module.exports = { SCENARIOS, JUDGE_PROMPT, parseJudge, judgeReply, runScenario, parseArgs, repoRoots };

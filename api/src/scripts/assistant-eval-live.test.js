@@ -1,7 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { SCENARIOS, runScenario, parseJudge, parseArgs } = require('./assistant-eval-live');
+const { SCENARIOS, runScenario, parseJudge, parseArgs, repoRoots } = require('./assistant-eval-live');
 const { buildWorld } = require('../eval/golden-world');
 
 test('parseJudge: clean JSON, a ```json block, text before the JSON', () => {
@@ -72,12 +74,34 @@ test('SCENARIOS: the Kestrel question and challenge, constraints, a why question
 });
 
 test('parseArgs: --scenario, --save outside the repo; a folder inside the repo is refused', () => {
-  const repo = path.resolve(__dirname, '../../..');
+  const repo = path.resolve(os.tmpdir(), 'fake-repo');
+  const main = path.resolve(os.tmpdir(), 'fake-main');
+  const roots = [repo, main];
   const outside = path.resolve(repo, '..', 'eval-runs');
-  assert.deepEqual(parseArgs(['--scenario', 'S-why', '--save', outside]), { ok: true, scenario: 'S-why', save: outside });
-  assert.deepEqual(parseArgs([]), { ok: true, scenario: null, save: null });
-  assert.equal(parseArgs(['--save', path.join(repo, 'tmp-runs')]).ok, false);
-  assert.equal(parseArgs(['--save', repo]).ok, false);
-  assert.equal(parseArgs(['--scenario', 'S-nope']).ok, false);
-  assert.equal(parseArgs(['--save']).ok, false);
+  assert.deepEqual(parseArgs(['--scenario', 'S-why', '--save', outside], { roots }), { ok: true, scenario: 'S-why', save: outside });
+  assert.deepEqual(parseArgs([], { roots }), { ok: true, scenario: null, save: null });
+  assert.equal(parseArgs(['--save', path.join(repo, 'tmp-runs')], { roots }).ok, false);
+  assert.equal(parseArgs(['--save', path.join(repo, '..foo')], { roots }).ok, false, 'a folder named ..foo is inside');
+  assert.equal(parseArgs(['--save', repo], { roots }).ok, false);
+  assert.equal(parseArgs(['--save', path.join(main, 'tmp')], { roots }).ok, false, 'the main checkout of a worktree');
+  assert.equal(parseArgs(['--save', path.join(repo, 'x')], { roots: [] }).ok, true, 'no checkout (a container): any folder');
+  assert.equal(parseArgs(['--scenario', 'S-nope'], { roots }).ok, false);
+  assert.equal(parseArgs(['--save'], { roots }).ok, false);
+});
+
+test('repoRoots: a plain checkout, a linked worktree (with its main checkout), no checkout', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-'));
+  try {
+    const main = path.join(base, 'main');
+    fs.mkdirSync(path.join(main, '.git', 'worktrees', 'wt'), { recursive: true });
+    fs.mkdirSync(path.join(main, 'api', 'src'), { recursive: true });
+    const wt = path.join(main, '.claude', 'worktrees', 'wt');
+    fs.mkdirSync(path.join(wt, 'api', 'src'), { recursive: true });
+    fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'wt')}\n`);
+    assert.deepEqual(repoRoots(path.join(main, 'api', 'src')), [main]);
+    assert.deepEqual(repoRoots(path.join(wt, 'api', 'src')), [wt, main]);
+    const bare = path.join(base, 'bare', 'src');
+    fs.mkdirSync(bare, { recursive: true });
+    assert.ok(!repoRoots(bare).some(r => r.startsWith(base)), 'nothing under the temp folder');
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
