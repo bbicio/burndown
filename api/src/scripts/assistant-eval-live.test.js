@@ -134,3 +134,25 @@ test('the context block of a project without tags has the no-tags sentence and t
   await runScenario({ llm: llm2, world: buildWorld(), scenario: { id: 'S-o', project: 'orion', messages: ['hi'] } });
   assert.doesNotMatch(llm2.calls[0].system, /This project has no tags/);
 });
+
+test('SCENARIOS includes S-team (a proposal, then someone from a person\'s team)', () => {
+  const s = SCENARIOS.find(x => x.id === 'S-team');
+  assert.ok(s);
+  assert.equal(s.project, 'kestrel');
+  assert.deepEqual(s.messages, ['Propose a team for this project.', 'Is anyone from Wendy Writer\'s team available?']);
+});
+
+test('runScenario: the data block lists the departments and families in use, and rank_team filters by them', async () => {
+  const llm = fakeLlm([
+    { text: '', toolCalls: [{ id: 't1', name: 'rank_team', input: { departments: ['Medical'] } }] },
+    { text: 'Stella Strategist is available.', toolCalls: [] },
+    { text: '{"unsupported": []}', toolCalls: [] },
+  ]);
+  const out = await runScenario({ llm, world: buildWorld(), scenario: { id: 'S-d', project: 'kestrel', messages: ['Anyone from the medical team?'] } });
+  assert.match(llm.calls[0].system, /"departments_in_use"/);
+  assert.match(llm.calls[0].system, /"Account Services"/);
+  const result = out.turns[0].toolCalls[0].result;
+  const people = ['best', 'alternative', 'available'].flatMap(k => result[k]).flatMap(s => s.top.map(r => r.name));
+  assert.ok(people.includes('Stella Strategist'));
+  assert.ok(!people.includes('Dario Director') && !people.includes('Ben Busy'));
+});

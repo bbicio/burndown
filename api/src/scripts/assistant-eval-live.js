@@ -13,7 +13,7 @@ const { SYSTEM_PROMPT, TOOLS, buildContextBlock, compactRankResult, runChat } = 
 const { parseParams } = require('../lib/team-params');
 const { rankTeam, explainResource } = require('../lib/team-ranking');
 const { dateKey } = require('../lib/planning-calendar');
-const { buildWorld, rankInput } = require('../eval/golden-world');
+const { buildWorld, rankInput, roleInfoOf, valuesInUse } = require('../eval/golden-world');
 const { checkReply } = require('../eval/assistant-faithfulness');
 
 // The checkouts a --save folder must stay out of: the one holding this script (found by its `.git`)
@@ -53,6 +53,10 @@ const SCENARIOS = [
     'Propose a team for this project.',
     'Why is Carla Copy proposed for the Medical Writer? She is a Copywriter.',
   ] },
+  { id: 'S-team', project: 'kestrel', messages: [
+    'Propose a team for this project.',
+    'Is anyone from Wendy Writer\'s team available?',
+  ] },
 ];
 
 const JUDGE_PROMPT = [
@@ -89,11 +93,13 @@ async function judgeReply({ llm, reply, toolCalls, context }) {
 }
 
 // services/planning-assistant.js summarize(), on the world's requirement.
-function requirementSummary(req, roleLabels) {
+function requirementSummary(req, roleInfo) {
+  const info = code => roleInfo.get(code.toLowerCase()) || {};
   return {
     projectId: req.projectId, name: req.name,
     tags: req.tags.map(t => ({ list: t.listName, value: t.label })),
-    roles: req.roles.map(r => ({ code: r.code, label: roleLabels.get(r.code) || r.code, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
+    roles: req.roles.map(r => ({ code: r.code, label: info(r.code).label || r.code,
+      department: info(r.code).department || null, discipline: info(r.code).discipline || null, family: info(r.code).family || null, tasks: r.tasks, soldHours: r.soldHours, neededHours: r.neededHours,
       window: r.window ? { from: dateKey(r.window.from), to: dateKey(r.window.to) } : null })),
   };
 }
@@ -104,11 +110,10 @@ async function runScenario({ llm, world, scenario }) {
   if (!project) throw new Error(`Scenario ${scenario.id}: unknown project "${scenario.project}"`);
   const resourceNames = world.resources.map(r => `${r.firstName} ${r.lastName}`);
   let params = parseParams({}).value;
-  const roleLabels = new Map(world.roles.map(r => [r.code, r.label]));
-  const summary = requirementSummary(project.requirement, roleLabels);
+  const summary = requirementSummary(project.requirement, roleInfoOf(world));
   // As services/planning-assistant.js notesOf(): a project without tags.
   const notes = project.requirement.tags.length ? [] : ['no-project-tags'];
-  const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, params, notes)}`;
+  const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, params, notes, valuesInUse(world))}`;
 
   let recorded;
   const record = (name, input, result) => { recorded.push({ name, input, result }); return { content: JSON.stringify(result) }; };
