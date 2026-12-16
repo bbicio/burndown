@@ -1,0 +1,197 @@
+'use strict';
+// The synthetic world of the team assistant measures (spec 2026-12-16-team-assistant-measure §3):
+// roles, people with invented names, profiles, loads and two project requirements, in the shape
+// rankTeam/explainResource take. Every value here exists for a golden case or a recorded
+// conversation; changing one can move a case.
+const { isoDate, getCalendarWeeks } = require('../lib/planning-calendar');
+const { normalizeName } = require('../lib/match-resource');
+const { rankTeam, explainResource } = require('../lib/team-ranking');
+const { compactRankResult } = require('../lib/assistant-chat');
+
+const AS_OF = '2099-03-02';
+const WINDOW = { from: '2099-03-02', to: '2099-05-31' };
+
+const TOPICS = {
+  sci: { id: 'T-SCI', name: 'Scientific writing' },
+  lrn: { id: 'T-LRN', name: 'Learning design' },
+  rev: { id: 'T-REV', name: 'Content review' },
+  sco: { id: 'T-SCO', name: 'SCORM packaging' },
+  msg: { id: 'T-MSG', name: 'Campaign messaging' },
+};
+const ONCOLOGY = { slug: 'therapeutic-area', listName: 'Therapeutic Area', itemId: 'I-ONC', label: 'Oncology' };
+const BRAND = { slug: 'brand', listName: 'Brand', itemId: 'I-LUM', label: 'Lumora' };
+
+// work: [[projectCode, projectName, taskName, hours]]; topics: [[topicKey, directHours, projectCodes]]
+// (directHours null = context only); tags: [[tag, hours]].
+function profile({ roles, work = [], topics = [], tags = [] }) {
+  const projects = {};
+  for (const [code, name, task, hours] of work) {
+    const p = projects[code] || (projects[code] = { name, hours: 0, tasks: [] });
+    p.hours += hours;
+    p.tasks.push({ name: task, hours });
+  }
+  const dimensions = {};
+  for (const [tag, hours] of tags) {
+    const d = dimensions[tag.slug] || (dimensions[tag.slug] = { name: tag.listName, values: [] });
+    d.values.push({ itemId: tag.itemId, value: tag.label, hours });
+  }
+  return {
+    version: 2,
+    roles: Object.entries(roles).map(([code, hours]) => ({ code, hours })),
+    dimensions,
+    projects,
+    topics: topics.map(([key, hours, projectCodes]) => ({
+      ...TOPICS[key], ...(hours == null ? { context: true } : { direct: { hours, projectCodes } }),
+    })),
+  };
+}
+
+const KES = ['KES-01', 'Kestrel Medical Education'];
+const person = (id, firstName, lastName, roleCode, prof) => ({ id, firstName, lastName, roleCode, status: 'active', profile: prof });
+
+function resources() {
+  return [
+    person('r-wendy', 'Wendy', 'Writer', 'MED - WRITER', profile({
+      roles: { 'MED - WRITER': 900 },
+      work: [['NEU-07', 'Neuro Learning Academy', 'Learning needs analysis', 80],
+             ['NEU-07', 'Neuro Learning Academy', 'Module writing', 200],
+             ['NEU-07', 'Neuro Learning Academy', 'Medical review cycles', 60]],
+      topics: [['sci', 180, ['NEU-07']], ['lrn', 80, ['NEU-07']], ['rev', 60, ['NEU-07']]],
+    })),
+    // Paolo's writer-task hours are all on the target project; Olivia's are elsewhere.
+    person('r-paolo', 'Paolo', 'Project', 'MED - WRITER', profile({
+      roles: { 'MED - WRITER': 300 },
+      work: [[...KES, 'Module writing', 100], [...KES, 'Learning needs analysis', 50]],
+      topics: [['sci', 100, ['KES-01']]],
+    })),
+    person('r-olivia', 'Olivia', 'Other', 'MED - WRITER', profile({
+      roles: { 'MED - WRITER': 300 },
+      work: [['ATL-03', 'Atlas Learning Series', 'Module writing', 40], ['ATL-03', 'Atlas Learning Series', 'Learning needs analysis', 20]],
+      topics: [['sci', 40, ['ATL-03']]],
+    })),
+    // The Kestrel defect: 11.5 h on the target project and every writer topic "direct" put him among
+    // the writer's alternatives (score 25.3 with the role component, 44.3 without).
+    person('r-dario', 'Dario', 'Director', 'ACC - DIRECTOR', profile({
+      roles: { 'ACC - DIRECTOR': 600 },
+      work: [[...KES, 'Learning needs analysis', 11.5], ['VEG-02', 'Vega Account', 'Account planning', 300]],
+      topics: [['sci', 4, ['KES-01']], ['lrn', 4, ['KES-01']], ['rev', 3.5, ['KES-01']]],
+    })),
+    person('r-carla', 'Carla', 'Copy', 'CRE - COPYWRITER', profile({
+      roles: { 'CRE - COPYWRITER': 400 },
+      work: [['LYR-05', 'Lyra Brand Campaign', 'Campaign copy', 100], ['LYR-05', 'Lyra Brand Campaign', 'Module writing', 80]],
+      topics: [['sci', 50, ['LYR-05']], ['lrn', 20, ['LYR-05']], ['msg', 100, ['LYR-05']]],
+    })),
+    person('r-olga', 'Olga', 'Onco', 'CRE - COPYWRITER', profile({
+      roles: { 'CRE - COPYWRITER': 300 },
+      work: [['ORB-01', 'Orbit Awareness', 'Campaign copy', 100]],
+      topics: [['msg', 100, ['ORB-01']]],
+      tags: [[ONCOLOGY, 200]],
+    })),
+    person('r-nina', 'Nina', 'Notag', 'CRE - COPYWRITER', profile({
+      roles: { 'CRE - COPYWRITER': 300 },
+      work: [['PAV-02', 'Pavo Retail Copy', 'Campaign copy', 40], ['PAV-02', 'Pavo Retail Copy', 'Module writing', 50]],
+      topics: [['sci', 30, ['PAV-02']], ['msg', 40, ['PAV-02']]],
+    })),
+    person('r-ben', 'Ben', 'Busy', 'DEV - DEVELOPER', profile({
+      roles: { 'DEV - DEVELOPER': 800 },
+      work: [['HEL-04', 'Helix Portal', 'E-learning build', 400]],
+      topics: [['sco', 300, ['HEL-04']]],
+    })),
+    person('r-fay', 'Fay', 'Free', 'DEV - DEVELOPER', profile({
+      roles: { 'DEV - DEVELOPER': 400 },
+      work: [['HEL-04', 'Helix Portal', 'E-learning build', 150]],
+      topics: [['sco', 100, ['HEL-04']]],
+    })),
+    // Identical but for the hours of their one direct topic.
+    person('r-abe', 'Abe', 'Light', 'DEV - DEVELOPER', profile({
+      roles: { 'DEV - DEVELOPER': 200 },
+      work: [['MIR-06', 'Mira Courses', 'E-learning build', 60]],
+      topics: [['sco', 2, ['MIR-06']]],
+    })),
+    person('r-zoe', 'Zoe', 'Deep', 'DEV - DEVELOPER', profile({
+      roles: { 'DEV - DEVELOPER': 200 },
+      work: [['MIR-06', 'Mira Courses', 'E-learning build', 60]],
+      topics: [['sco', 200, ['MIR-06']]],
+    })),
+  ];
+}
+
+function role(code, tasks, topics, soldHours, consumedHours) {
+  return {
+    code, tasks, topics: topics.map(k => ({ ...TOPICS[k] })), soldHours, consumedHours,
+    neededHours: soldHours - consumedHours,
+    window: { from: isoDate(WINDOW.from), to: isoDate(WINDOW.to) },
+  };
+}
+
+function buildWorld() {
+  const asOf = isoDate(AS_OF);
+  // Ben is the most experienced developer and fully booked in every week of the window.
+  const busy = { weeks: {} };
+  for (const w of getCalendarWeeks(isoDate(WINDOW.from), isoDate(WINDOW.to), asOf)) busy.weeks[w.key] = { hours: 32, isPast: w.isPast };
+
+  return {
+    asOf,
+    roles: [
+      { code: 'MED - WRITER', label: 'Medical Writer' }, { code: 'DEV - DEVELOPER', label: 'Developer' },
+      { code: 'ACC - DIRECTOR', label: 'Account Director' }, { code: 'CRE - COPYWRITER', label: 'Copywriter' },
+    ],
+    resources: resources(),
+    loads: new Map([['r-ben', busy]]),
+    projects: {
+      kestrel: {
+        requirement: {
+          projectId: 'p-kestrel', name: KES[1], tags: [],
+          roles: [
+            role('MED - WRITER', ['Learning needs analysis', 'Module writing', 'Medical review cycles'], ['lrn', 'sci', 'rev'], 400, 150),
+            role('DEV - DEVELOPER', ['E-learning build'], ['sco'], 120, 0),
+            role('ACC - DIRECTOR', ['Learning needs analysis'], ['lrn'], 40, 11.5),
+          ],
+        },
+        projectHours: new Map([['r-paolo', 150], ['r-dario', 11.5]]),
+      },
+      orion: {
+        requirement: {
+          projectId: 'p-orion', name: 'Orion Launch', tags: [ONCOLOGY, BRAND],
+          roles: [role('CRE - COPYWRITER', ['Campaign copy'], ['msg'], 80, 0)],
+        },
+        projectHours: new Map(),
+      },
+    },
+  };
+}
+
+// The object rankTeam takes for one project of the world. excludeNames are full names, resolved
+// like the route does (exact, case/accent-insensitive); an unknown name throws.
+function rankInput(world, projectKey, params = {}, { excludeNames = [] } = {}) {
+  const project = world.projects[projectKey];
+  if (!project) throw new Error(`Unknown project "${projectKey}"`);
+  const excludedIds = new Set();
+  for (const name of excludeNames) {
+    const found = world.resources.filter(r => normalizeName(`${r.firstName} ${r.lastName}`) === normalizeName(name));
+    if (found.length !== 1) throw new Error(`No single resource named "${name}"`);
+    excludedIds.add(found[0].id);
+  }
+  return {
+    requirement: project.requirement, resources: world.resources, loads: world.loads, asOf: world.asOf,
+    params: { topN: 3, includeAlternatives: true, ...params }, excludedIds, projectHours: project.projectHours,
+  };
+}
+
+// Runs the assistant's tools on the world: calls [{ name, input }] → [{ name, input, result }], with
+// `result` what the model receives (rank_team: compactRankResult of the route's { params, tables };
+// explain_resource: explainResource with the default params).
+function toolCallsFor(world, projectKey, calls) {
+  return calls.map(({ name, input }) => {
+    if (name === 'rank_team') {
+      const args = rankInput(world, projectKey, input, { excludeNames: input.excludeResources || [] });
+      return { name, input, result: compactRankResult({ params: args.params, tables: rankTeam(args) }) };
+    }
+    if (name === 'explain_resource') {
+      return { name, input, result: explainResource({ ...rankInput(world, projectKey), name: input.name, roleCode: input.role }) };
+    }
+    throw new Error(`Unknown tool "${name}"`);
+  });
+}
+
+module.exports = { buildWorld, rankInput, toolCallsFor };

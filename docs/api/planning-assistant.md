@@ -92,4 +92,12 @@ The pool is every resource that is `active`, not excluded and (with `requireTags
 
 ## Verification
 
-Unit (`node:test`): `planning-compute`, `team-params`, `team-load`, `team-requirement`, `team-scoring`, `team-ranking`, `assistant-chat`, `services/llm` (fake `fetch`); vitest for `js/lib/team-assistant-ui.js` and `team-ui.js` (`topicGroups`). Integration `PA-01..PA-12` in `test-api.js` (chat cases need the LLM stub of `scripts/run-tests.sh`, `LLM_STUB_ENABLED=1`); manual `PA-M1..PA-M6`: `TEST_CASES.md` section "Team assistant".
+Unit (`node:test`): `planning-compute`, `team-params`, `team-load`, `team-requirement`, `team-scoring`, `team-ranking`, `assistant-chat`, `services/llm` (fake `fetch`); vitest for `js/lib/team-assistant-ui.js` and `team-ui.js` (`topicGroups`). Integration `PA-01..PA-12` in `test-api.js` (chat cases need the LLM stub of `scripts/run-tests.sh`, `LLM_STUB_ENABLED=1`); manual `PA-M1..PA-M10`: `TEST_CASES.md` section "Team assistant".
+
+Golden set: `api/src/eval/team-golden.test.js` runs the synthetic cases on `rankTeam` and prints the metric per case and overall (`node --test src/eval/team-golden.test.js` from `api/`); format and `known` marks: [docs/api/lib.md](lib.md) "api/src/eval/".
+
+Faithfulness: `api/src/eval/assistant-faithfulness.test.js` runs `checkReply` on recorded replies (`assistant-faithfulness.fixtures.js`: the Kestrel conversation rebuilt on the synthetic world, and two faithful replies) and requires exactly the expected issues of each (`node --test src/eval/assistant-faithfulness.test.js` from `api/`).
+
+Real cases: `api/src/scripts/team-golden-real.js` runs a JSON file of golden cases kept outside the repo against a stack, read-only (login, `GET /api/projects`, `POST /rank`), so it may point at the main stack: `SEED_URL`, `SEED_EMAIL`, `SEED_PASSWORD`, optional `PDASH_DEVICE`, argument `<cases.json>`, option `--as-of YYYY-MM-DD` (default today); it prints the metric per case and overall and exits with 1 when an unmarked assertion fails, 2 on a usage, file or request error. Manual case PA-M2.
+
+Live faithfulness: `api/src/scripts/assistant-eval-live.js` runs the chat in-process with the real LLM (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_BASE_URL` as `services/llm.js`) on the synthetic world, through scenarios defined in the script, and measures every reply with `checkReply` and an LLM judge that answers in JSON, both given the project data the model received as well as the tool results; `--scenario <id>` runs one scenario, `--save <dir>` (outside the repo) writes one JSON per scenario to promote to a fixture by hand. It exits with 2 without a key, otherwise with 0 even when it finds issues. Manual case PA-M10.
