@@ -120,6 +120,14 @@ Pure, DB-free modules behind `/api/planning-assistant` (route `api/src/routes/pl
 - `team-ranking.js`: `rankTeam(...)` builds the best / alternative / available tables per role (pool = active, not excluded, `requireTags` satisfied) with a one-line `rationale` per row; `explainResource(...)` returns one person's score breakdown, position and availability. `scoringTags`/`poolPredicate` are shared by both so they always agree.
 - `assistant-chat.js`: the conversation layer: `SYSTEM_PROMPT`, the two tool schemas (`rank_team`, `explain_resource`), `buildContextBlock` (project data inside `<project_data>`, `<` escaped), `compactRankResult` (what the model sees of a result) and `runChat` (at most 3 tool rounds, last 20 messages, first message always from the user).
 
+## role-attributes.js (2026-12-17, team assistant cycle 2b)
+
+The attributes of a role (`department`, `discipline`, `family`, `seniority`, `description`, migration `039`) and the rule of the alternatives. `node:test`-covered.
+
+- `normalizeRoleAttributes(input)` → `{ value, error }`: only the attribute keys present in `input`; texts trimmed, an empty one `null`; `department`/`discipline`/`family` at most 100 characters, `description` at most 2000; `seniority` a whole number 1-9 or `null`. The roles routes answer an `error` with `400 { error, code: 'ROLE_RULE' }`.
+- `rolesToMove(roleId, discipline, family, roles)` → `[{ id, code }]`: the other roles of the discipline whose family differs, compared without case and outer spaces. A discipline has one family: saving a role with discipline D and family F moves the whole of D to F.
+- `alternativeAllowed(candidate, required)` → `null` or the reason: `'no family or seniority in Master Data'` (either side), `'other family'`, `'seniority out of range'` (allowed from `required.seniority - SENIORITY_BELOW` to `+ SENIORITY_ABOVE`, `3` and `2`).
+
 ## dates.js (2026-10-24, dates C1)
 
 The server twin of `js/lib/dates.js` (CommonJS). Rules to keep: `CLAUDE.md`'s "Dates".

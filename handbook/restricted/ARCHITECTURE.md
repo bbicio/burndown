@@ -413,7 +413,12 @@ roles (
   hourly_rate    DECIMAL(10,2),
   rate_overrides JSONB NOT NULL DEFAULT '{}',  -- migration 013: per-currency agency defaults e.g. {"USD": 140}
   created_at     TIMESTAMPTZ DEFAULT NOW(),
-  version        INTEGER NOT NULL DEFAULT 0    -- 037: save-contract version, checked by every write
+  version        INTEGER NOT NULL DEFAULT 0,   -- 037: save-contract version, checked by every write
+  department     VARCHAR(100),                 -- 039: role attributes, all optional
+  discipline     VARCHAR(100),                 -- 039: one family per discipline (api/src/lib/role-attributes.js)
+  family         VARCHAR(100),                 -- 039: alternatives come from the same family
+  seniority      SMALLINT,                     -- 039: CHECK 1-9
+  description    TEXT                          -- 039
 )
 
 ratecards (
