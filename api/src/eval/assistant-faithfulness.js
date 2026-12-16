@@ -28,11 +28,12 @@ const STOPWORDS = new Set([
   'più', 'piu', 'nessuna', 'senza',
 ]);
 // A negation shortly before an experience claim, in the same clause, turns it into "no experience".
-// Punctuation and a connective ("is not busy and has medical experience") end the clause.
-const CONNECTIVE = '(?:and|but|yet|while|whereas|although|though|however|e|ed|ma|però|mentre|invece)';
+// Punctuation and a connective followed by another word ("is not busy and has medical experience") end
+// the clause; a connective right before the claim ("no medical and regulatory experience") does not.
+const CONNECTIVE = '(?:and|or|but|yet|while|whereas|although|though|however|e|ed|o|ma|però|mentre|invece)';
 const NEGATION_BEFORE = new RegExp(
   `(?<![\\p{L}])(?:no|not|never|without|lacks?|lacking|non|nessuna|senza|manca)(?![\\p{L}])`
-  + `(?:(?!(?<![\\p{L}])${CONNECTIVE}(?![\\p{L}]))[^.;:!?,]){0,25}$`, 'iu');
+  + `(?:(?!(?<![\\p{L}])${CONNECTIVE}\\s+\\p{L})[^.;:!?,]){0,25}$`, 'iu');
 const SCORE_WORD = /\b(score[sd]?|scoring|punteggio|punteggi)\b/i;
 const WEIGHT_WORD = /\b(weight|weights|weighted|weighting|peso|pesi|pesato|pesata)\b/i;
 const UNIT_AFTER = /^\s*(%|h\b|h\/|hours?\b|ore\b|weeks?\b|settiman)/i;

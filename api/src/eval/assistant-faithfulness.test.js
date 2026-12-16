@@ -87,6 +87,8 @@ test('a negated experience claim is not a claim', () => {
   const medical = [{ kind: 'unsupported-experience', text: 'medical' }];
   const onco = [{ kind: 'unsupported-experience', text: 'oncologia' }];
   assert.deepEqual(issues('Dario Director is not busy and has medical experience.'), medical, 'a connective ends the negation');
+  assert.deepEqual(issues('Dario Director has no medical and regulatory experience.'), [], 'a connective right before the claim keeps it negated');
+  assert.deepEqual(issues('Dario Director has no medical or regulatory experience.'), []);
   assert.deepEqual(issues('Dario Director is not the top pick but has medical experience.'), medical);
   assert.deepEqual(issues('Dario Director has no conflicts and brings medical experience.'), medical);
   assert.deepEqual(issues('Dario Director non è occupato e ha esperienza in oncologia.'), onco);
