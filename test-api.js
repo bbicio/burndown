@@ -4788,7 +4788,7 @@ function startAssistantStub(port, state) {
         const sawResult = JSON.stringify(parsed.messages || []).includes('tool_result');
         if (state.mode === 'toolThen500' && sawResult) { res.statusCode = 500; res.end('secret'); return; }
         if ((state.mode === 'tool' || state.mode === 'toolThen500') && !sawResult) {
-          res.end(JSON.stringify({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tu1', name: 'rank_team', input: state.input || { topN: 2 } }] }));
+          res.end(JSON.stringify({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tu1', name: state.toolName || 'rank_team', input: state.input || { topN: 2 } }] }));
         } else {
           res.end(JSON.stringify({ content: [{ type: 'text', text: 'Summary: the suggested team is ready.' }] }));
         }
@@ -4927,6 +4927,17 @@ async function testPlanningAssistant() {
   const longAsst = await api('POST', '/api/planning-assistant/chat', chatBody({ messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: longText }, { role: 'user', content: 'again' }] }), adminCookie);
   ok(longAsst.status !== 400, 'PA-08 an over-long assistant message is truncated, not rejected');
 
+  // PA-16/PA-17: the project is optional on /chat only, and /chat stays admin-only without it
+  const general = (over = {}) => ({ asOf: '2099-01-10', messages: [{ role: 'user', content: 'Who is free in the next 4 weeks?' }], ...over });
+  const empty = await api('POST', '/api/planning-assistant/chat', general({ projectId: '' }), adminCookie);
+  ok(empty.status === 400 && !!empty.data?.fields?.projectId, `PA-16 /chat with projectId "" → 400 fields.projectId (got ${empty.status})`);
+  const notString = await api('POST', '/api/planning-assistant/chat', general({ projectId: 42 }), adminCookie);
+  ok(notString.status === 400 && !!notString.data?.fields?.projectId, `PA-16 /chat with a non-string projectId → 400 fields.projectId (got ${notString.status})`);
+  const rankNone = await api('POST', '/api/planning-assistant/rank', { asOf: '2099-01-10', params: {} }, adminCookie);
+  ok(rankNone.status === 400 && !!rankNone.data?.fields?.projectId, `PA-16 /rank without projectId → 400 (got ${rankNone.status})`);
+  if (plain) ok((await api('POST', '/api/planning-assistant/chat', general(), plain)).status === 403, 'PA-17 a plain user gets 403 from /chat without a project');
+  else pass('PA-17 no plain user cookie — skipped');
+
   await testAlternativesWindowLive({ ts, role, rank, mkProject, task, person });
 
   if (process.env.LLM_STUB_ENABLED !== '1') { pass('PA-09 LLM stub not enabled (run via scripts/run-tests.sh) — chat cases skipped'); return; }
@@ -4959,6 +4970,32 @@ async function testPlanningAssistant() {
     state.mode = 'toolThen500'; state.input = { topN: 2 };          // ranking computed, then the model fails
     const c4 = await api('POST', '/api/planning-assistant/chat', chatBody(), adminCookie);
     ok(c4.status === 200 && Array.isArray(c4.data?.tables?.best) && /could not finish/.test(c4.data?.reply || ''), 'PA-11 LLM failure after a ranking → 200 with the tables and a fallback reply');
+
+    // PA-18: without a project, each planning tool runs and its result (with basis) goes back to the model
+    const logTotal = async () => (await sql('SELECT count(*)::int AS n FROM change_log'))?.[0]?.n;
+    const logBefore = await logTotal();
+    const toolInputs = { person_load: { person }, load_overview: {}, project_plan: { project: targetCode }, role_demand: {} };
+    for (const [toolName, input] of Object.entries(toolInputs)) {
+      state.mode = 'tool'; state.toolName = toolName; state.input = input; state.bodies.length = 0;
+      const g = await api('POST', '/api/planning-assistant/chat', general(), adminCookie);
+      ok(g.status === 200 && g.data?.tables === null && g.data?.requirement === null && JSON.stringify(g.data?.params) === '{}'
+        && JSON.stringify(g.data?.notes) === '[]', `PA-18 ${toolName}: /chat without a project → 200, no tables, no requirement (got ${g.status})`);
+      const results = (state.bodies[1]?.messages || []).flatMap(m => (Array.isArray(m.content) ? m.content : [])).filter(b => b.type === 'tool_result');
+      ok(results.length === 1 && String(results[0].content).includes('"basis"') && !String(results[0].content).includes('Unknown tool'),
+        `PA-18 ${toolName}: the tool_result carries basis (got ${String(results[0]?.content).slice(0, 120)})`);
+      const sys = JSON.stringify(state.bodies[0]?.system || '');
+      ok(sys.includes('<planning_data>') && !sys.includes('rank_team'), `PA-18 ${toolName}: the system prompt has the planning block and no team rules`);
+    }
+    state.toolName = undefined;
+
+    // PA-19: with a project the prompt has both the team rules and the planning rules
+    state.mode = 'text'; state.bodies.length = 0;
+    const withP = await api('POST', '/api/planning-assistant/chat', chatBody(), adminCookie);
+    const sysP = JSON.stringify(state.bodies[0]?.system || '');
+    ok(withP.status === 200 && sysP.includes('rank_team') && sysP.includes('person_load') && sysP.includes('as_of'), 'PA-19 /chat with a project: team rules, planning rules and as_of in the prompt');
+
+    // PA-20: the planning questions write nothing
+    ok((await logTotal()) === logBefore, 'PA-20 change_log unchanged after the /chat calls without a project');
   } finally { server.close(); }
 }
 

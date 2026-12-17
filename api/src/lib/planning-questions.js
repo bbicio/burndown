@@ -397,5 +397,5 @@ function roleDemand(ctx, input, { asOf }) {
 }
 
 module.exports = {
-  resolvePeriod, resolvePerson, resolveProject, personLoad, loadOverview, projectPlan, roleDemand,
+  resolvePeriod, resolvePerson, resolveProject, personLoad, loadOverview, projectPlan, roleDemand, valuesOf,
 };
