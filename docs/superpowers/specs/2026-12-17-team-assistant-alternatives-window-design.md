@@ -52,7 +52,7 @@ In `saved-entities.js` si aggiunge l'entità `team_assistant_settings`:
 
 - `DEFAULT_SENIORITY_WINDOW = Object.freeze({ below: 2, above: 1 })` sostituisce `SENIORITY_BELOW`/`SENIORITY_ABOVE`, che non vengono più esportate.
 - `alternativeAllowed(candidate, required, window = DEFAULT_SENIORITY_WINDOW)`:
-  - con una seniority fuori finestra restituisce `` `seniority out of range: ${c} is not within ${from}–${to} (${below} below, ${above} above the required ${r})` ``, dove `from = r − below` e `to = r + above`;
+  - con una seniority fuori finestra restituisce `` `seniority out of range: ${c} is not within ${from}–${to} (${below} below, ${above} above the required ${r})` ``, dove `from = max(1, r − below)` e `to = min(9, r + above)`: il range mostrato resta dentro 1..9, il controllo di ammissione no (decisione 3 del Piano);
   - gli altri motivi (`'no family or seniority in Master Data'`, `'other family'`) restano invariati.
 - `normalizeSeniorityWindow(input)` → `{ value: { below, above }, error }`. Entrambi i campi, `seniorityBelow` e `seniorityAbove`, sono obbligatori e devono essere interi da 0 a 8. In caso contrario l'errore è `'seniorityBelow must be a whole number from 0 to 8'`, e analogo per `seniorityAbove`.
 - `seniorityDistance(candidateInfo, requiredInfo, sameRole)` → 0 se `sameRole`. Altrimenti `|c − r|` quando entrambe le seniority sono intere, `Infinity` negli altri casi.
