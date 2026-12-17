@@ -67,7 +67,7 @@ describe('master-roles panel', () => {
     expect(between('openRoleForm(role) {', 'closePanel({')).toContain('origCode, origTeam: team, origRole: roleCode,');
     expect(html).toContain('onScrimClick(e) { if (e.detail > 1) return; this.closePanel(); }');
     expect((html.match(/:readonly="rf\.loading"/g) || []).length).toBe(7);
-    expect(html).toContain('<select class="mdr-input" v-model="rf.seniority" :disabled="rf.loading">');
+    expect(html).toContain('<select class="mdr-input" aria-labelledby="rfLbl-seniority" v-model="rf.seniority" :disabled="rf.loading">');
   });
   it('does not close or open the delete dialog while a save runs', () => {
     expect(between('closePanel({', 'focusBack(el, roleId)')).toContain('if (this.rf.loading) return;');
@@ -84,7 +84,7 @@ describe('master-roles panel', () => {
     expect(html).toContain(':data-role-id="r.id"');
   });
   it('opens a role and toggles a team from the keyboard', () => {
-    expect(html).toContain('class="mdr-grp-btn" :aria-expanded="isGroupOpen(g.team)"');
+    expect(html).toContain('class="mdr-grp-btn" :aria-expanded="isGroupOpen(g)"');
     expect(html).toContain('class="mdr-role-btn" :data-role-id="r.id" @click.stop="openRoleForm(r)"');
   });
   it('disables the primary while saving or without label and role code', () => {
@@ -118,10 +118,8 @@ describe('master-roles role attributes (team assistant cycle 2b)', () => {
     expect(between('fillFamily() {', 'async reloadRole()')).toContain('window.familyToFill(');
     expect(between('confirmMove(count, family) {', 'async deleteRole(role)')).toContain('window.moveMessage(count, family)');
   });
-  it('adds the Family and Seniority columns', () => {
-    expect(html).toContain('<th class="mdr-attr">Family</th>');
-    expect(html).toContain('<th class="mdr-attr is-num">Seniority</th>');
-    expect(html).toContain(':colspan="columns.length + 5"');
+  it('adds the attribute columns, the group row spanning them', () => {
+    expect(html).toContain(':colspan="columns.length + visibleAttrCols.length + 3"');
   });
 });
 
@@ -203,8 +201,102 @@ describe('team assistant alternatives', () => {
     // the defaults shown after a failed read are not the window in use: offer the retry
     expect(load).toContain('if (ta.error) { this.ta.error = ta.error; this.ta.reloadable = true; }');
   });
-  it('the panel hint reads the window in use', () => {
-    expect(html).toContain('{{ taHint }}');
+  it('the Seniority popover reads the window in use', () => {
+    expect(html).not.toContain('taHint');
+    expect(html).toContain('{ below: this.ta.origBelow, above: this.ta.origAbove }');
     expect(html).not.toContain('only roles of the same family with a near seniority');
+  });
+});
+
+describe('master-roles layout', () => {
+  it('has a Group by segmented control in the tools row and in the phone bar', () => {
+    expect(html).toContain('class="mdr-tools"');
+    expect(html).toContain('aria-label="Group by"');
+    expect(html).toContain('v-for="f in groupByFields"');
+    expect(html).toContain(':aria-pressed="groupBy === f"');
+    expect(html).toContain('@click="setGroupBy(f)"');
+    expect(html.split('aria-label="Group by"').length - 1).toBe(2);
+  });
+  it('shows the attribute columns except the grouping field', () => {
+    const head = between('<thead>', '</thead>');
+    expect(head).toContain('v-for="f in visibleAttrCols"');
+    expect(html).toContain("visibleAttrCols() {");
+    expect(html).toContain("['discipline', 'family', 'seniority'].filter(f => f !== this.groupBy)");
+    expect(html).toContain('visibleAttrCols.length + 3');
+  });
+  it('lists the discipline on the phone card', () => {
+    expect(html).toContain("[r.discipline, r.family, r.seniority ? 'seniority ' + r.seniority : '']");
+  });
+  it('remembers the choice, tolerating a storage that throws', () => {
+    const set = between('setGroupBy(field) {', 'isGroupOpen(g)');
+    expect(set).toContain("try { localStorage.setItem('PDash_rolesGroupBy'");
+    expect(html).toMatch(/try \{ this\.groupBy = window\.readGroupBy\(localStorage\.getItem\('PDash_rolesGroupBy'\)\); \} catch/);
+  });
+  it('keys the open and closed groups by the grouping field', () => {
+    expect(html).toContain("this.groupBy + ':' + g.key");
+    expect(html).not.toContain('closedTeams');
+  });
+  it('keeps the storage key in core.js', () => {
+    const core = fs.readFileSync(path.resolve(__dirname, '..', 'core.js'), 'utf8');
+    expect(core).toMatch(/const keep = new Set\([^)]*'PDash_rolesGroupBy'/);
+  });
+});
+
+describe('master-roles info popovers', () => {
+  it('has an info button on each attribute header and each panel label', () => {
+    const head = between('<thead>', '</thead>');
+    expect(head).toContain('class="mdr-info-btn"');
+    expect(head).toContain(":aria-label=\"'About ' + attrLabels[f]\"");
+    expect(head).toContain('toggleInfo(f, $event)');
+    expect(html).toContain('toggleInfo(a.key, $event)');
+    expect(html).toContain("toggleInfo('seniority', $event)");
+    expect(html).toContain(':aria-expanded="info.field === a.key"');
+    expect(html.split('@click.stop="toggleInfo(').length - 1).toBe(3);
+  });
+  it('has one popover, fixed, outside the scroll container and interpolated as text', () => {
+    const pop = html.indexOf('id="mdrInfoPop"');
+    expect(pop).toBeGreaterThan(html.indexOf('</aside>'));
+    expect(pop).toBeGreaterThan(html.indexOf('</table>'));
+    expect(html.split('id="mdrInfoPop"').length - 1).toBe(1);
+    expect(between('id="mdrInfoPop"', '</div>')).toContain('{{ infoText }}');
+    expect(html).not.toContain('v-html');
+  });
+  it('keeps the four texts in js/lib/master-roles.js only', () => {
+    const raw = fs.readFileSync(path.resolve(__dirname, '..', '..', 'master-roles.html'), 'utf8') + fs.readFileSync(path.resolve(__dirname, '..', 'pages', 'master-roles.js'), 'utf8');
+    for (const t of ['The part of the agency', 'The craft of the role', 'Roles that can stand in for one another', 'From 1 (most junior)']) expect(raw).not.toContain(t);
+  });
+  it('closes when the context changes', () => {
+    expect(between('setGroupBy(field) {', 'groupKey(g)')).toContain('this.closeInfo(');
+    expect(between('closePanel({', 'onScrimClick')).toContain('this.closeInfo(');
+    expect(html).toContain("this._onInfoKey = e => { if (this.info.field && e.key === 'Escape') { e.stopImmediatePropagation(); this.closeInfo(true); } };");
+    expect(html).toContain("document.addEventListener('scroll', this._onInfoClose, true)");
+    expect(html).toContain("addEventListener('resize'");
+  });
+  it('reads the window in use for the Seniority text', () => {
+    expect(between('infoText() {', '},')).toContain('attributeInfo(this.info.field');
+  });
+});
+
+describe('master-roles info popovers: review round 1', () => {
+  it('puts no info button inside a <label> (it would take the label from its control)', () => {
+    const labels = [...html.matchAll(/<label[\s>][\s\S]*?<\/label>/g)];
+    expect(labels.length).toBeGreaterThan(0);
+    for (const m of labels) expect(m[0]).not.toContain('mdr-info-btn');
+    expect(html).toContain('<span class="mdr-field-label" id="rfLbl-seniority">Seniority</span>');
+    expect(html).toContain('<select class="mdr-input" aria-labelledby="rfLbl-seniority"');
+  });
+  it('sizes the tablet table from the column widths the CSS sets', () => {
+    const text = Number(html.match(/\.mdr-attr \{ width: (\d+)px/)[1]);
+    const num = Number(html.match(/\.mdr-table \.is-num \{ width: (\d+)px; \}/)[1]);
+    const comp = between('attrsWidth() {', '},');
+    expect(comp).toContain('* ' + text);
+    expect(comp).toContain('? ' + num);
+  });
+  it('is a tooltip that always exists, described by the open button', () => {
+    const pop = between('id="mdrInfoPop"', '>');
+    expect(pop).toContain('role="tooltip"');
+    expect(pop).toContain('v-show="info.field"');
+    expect(html).not.toMatch(/v-if="info\.field" id="mdrInfoPop"/);
+    expect(html.split(":aria-describedby=\"info.field === ").length - 1).toBe(3);
   });
 });

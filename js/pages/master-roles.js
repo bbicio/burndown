@@ -15,7 +15,12 @@ window.__cfgApp = Vue.createApp({
       // List state (memory only)
       query:         '',
       missingOnly:   false,
-      closedTeams:   new Set(),
+      groupBy:       'department',   // remembered in localStorage (PDash_rolesGroupBy)
+      groupByFields: window.GROUP_BY_FIELDS,
+      groupByLabels: window.GROUP_BY_LABELS,
+      attrLabels:    window.ATTRIBUTE_LABELS,
+      closedGroups:  new Set(),
+      info:          { field: null, top: 0, left: 0, placed: false },   // the one open info popover
       phoneCurrency: 'EUR',
       lastTeam:      '',   // team of the last role opened or saved: a new role starts in it
 
@@ -52,14 +57,16 @@ window.__cfgApp = Vue.createApp({
   computed: {
     columns() { return window.rateColumns(this.currencies); },
     taDirty() { return this.ta.below !== this.ta.origBelow || this.ta.above !== this.ta.origAbove; },
-    taHint() {
-      return `The Team assistant proposes as alternatives only roles of the same family with a seniority from ${this.ta.origBelow} below to ${this.ta.origAbove} above the required one.`;
-    },
+    infoText() { return window.attributeInfo(this.info.field, { below: this.ta.origBelow, above: this.ta.origAbove }); },
     missingCount() { return this.roles.filter(r => window.isMissingRate(r.rate)).length; },
     // Groups of the roles that pass the search and the Missing rates filter.
     groupedRoles() {
-      return window.groupRoles(window.filterRoles(this.roles, { query: this.query, missingOnly: this.missingOnly }));
+      return window.groupRoles(window.filterRoles(this.roles, { query: this.query, missingOnly: this.missingOnly }), this.groupBy);
     },
+    // The attribute columns of the table: the grouping field is the group's name, not a column.
+    visibleAttrCols() { return ['discipline', 'family', 'seniority'].filter(f => f !== this.groupBy); },
+    // The tablet table's min-width share of these columns: the widths master-roles.html's CSS gives them there.
+    attrsWidth() { return (this.visibleAttrCols.filter(f => f !== 'seniority').length * 120 + (this.visibleAttrCols.includes('seniority') ? 80 : 0)) + 'px'; },
     filtering() { return !!this.query.trim() || this.missingOnly; },
     // Preview only: with a team and no role code yet it reads "TEAM - ROLE", as on the board.
     fullCode() {
@@ -75,6 +82,7 @@ window.__cfgApp = Vue.createApp({
       { label: 'Roles & rates' },
     ]});
     if (!user) return;
+    try { this.groupBy = window.readGroupBy(localStorage.getItem('PDash_rolesGroupBy')); } catch (e) { /* storage blocked: default */ }
     if (!['admin', 'sysadmin'].includes(user.role)) { this.accessDenied = true; return; }
     await this.loadAll();
     this.ready = true;
@@ -82,7 +90,16 @@ window.__cfgApp = Vue.createApp({
 
   mounted() {
     this._onKeydown = e => this.onPanelKeydown(e);
+    // Esc closes the info popover first and goes no further (it would close the panel under it)
+    this._onInfoKey = e => { if (this.info.field && e.key === 'Escape') { e.stopImmediatePropagation(); this.closeInfo(true); } };
+    document.addEventListener('keydown', this._onInfoKey);
     document.addEventListener('keydown', this._onKeydown);
+    // the info popover closes on a click elsewhere, on scroll (the button moves away) and on resize
+    this._onInfoPointer = e => { if (this.info.field && !e.target.closest?.('#mdrInfoPop, .mdr-info-btn')) this.closeInfo(); };
+    this._onInfoClose = () => { if (this.info.field) this.closeInfo(); };
+    document.addEventListener('pointerdown', this._onInfoPointer);
+    document.addEventListener('scroll', this._onInfoClose, true);
+    window.addEventListener('resize', this._onInfoClose);
     // a dialog opened from code gets no focus return from Bootstrap: give it back to what opened it
     this._onDelHidden = () => { this._delShown = false; this.focusBack(this._delOpener, this.del.role?.id); this._delOpener = null; };
     // Esc, the backdrop and Cancel do not dismiss the dialog while its delete runs
@@ -97,7 +114,11 @@ window.__cfgApp = Vue.createApp({
     delModal?.addEventListener('shown.bs.modal', this._onDelShown);
   },
   beforeUnmount() {
+    document.removeEventListener('keydown', this._onInfoKey);
     document.removeEventListener('keydown', this._onKeydown);
+    document.removeEventListener('pointerdown', this._onInfoPointer);
+    document.removeEventListener('scroll', this._onInfoClose, true);
+    window.removeEventListener('resize', this._onInfoClose);
     document.getElementById('roleDeleteModal')?.removeEventListener('hidden.bs.modal', this._onDelHidden);
     document.getElementById('roleDeleteModal')?.removeEventListener('hide.bs.modal', this._onDelHide);
     document.getElementById('roleDeleteModal')?.removeEventListener('shown.bs.modal', this._onDelShown);
@@ -156,12 +177,46 @@ window.__cfgApp = Vue.createApp({
     },
 
     // ── List ──
-    isGroupOpen(team) { return this.filtering || !this.closedTeams.has(team); },
-    toggleGroup(team) {
+    setGroupBy(field) {
+      this.groupBy = window.readGroupBy(field);
+      this.closeInfo();
+      try { localStorage.setItem('PDash_rolesGroupBy', this.groupBy); } catch (e) { /* storage blocked: not remembered */ }
+    },
+    // Opens the group a saved role lands in, whatever the grouping field.
+    revealGroup(row) {
+      const v = this.groupBy === 'team' ? window.extractTeam(row.code) : row[this.groupBy];
+      const k = this.groupBy + ':' + (v === '—' ? '' : String(v ?? '').trim().toLowerCase());
+      if (this.closedGroups.has(k)) { const next = new Set(this.closedGroups); next.delete(k); this.closedGroups = next; }
+    },
+    // ── Info popover: one for the page, opened by a button, placed by infoPopPosition ──
+    toggleInfo(field, event) {
+      if (this.info.field === field) { this.closeInfo(); return; }
+      const btn = event.currentTarget;
+      this._infoBtn = btn;
+      this.info = { field, top: 0, left: 0, placed: false };
+      this.$nextTick(() => {
+        const pop = document.getElementById('mdrInfoPop');
+        if (!pop || this.info.field !== field) return;
+        const a = btn.getBoundingClientRect();
+        const p = window.infoPopPosition({ top: a.top, bottom: a.bottom, left: a.left },
+          { width: pop.offsetWidth, height: pop.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+        this.info = { field, top: p.top, left: p.left, placed: true };
+      });
+    },
+    closeInfo(returnFocus = false) {
+      if (!this.info.field) return;
+      this.info = { field: null, top: 0, left: 0, placed: false };
+      if (returnFocus) this._infoBtn?.focus();
+      this._infoBtn = null;
+    },
+    groupKey(g) { return this.groupBy + ':' + g.key; },
+    isGroupOpen(g) { return this.filtering || !this.closedGroups.has(this.groupKey(g)); },
+    toggleGroup(g) {
       if (this.filtering) return;
-      const next = new Set(this.closedTeams);
-      if (next.has(team)) next.delete(team); else next.add(team);
-      this.closedTeams = next;
+      const next = new Set(this.closedGroups);
+      const k = this.groupKey(g);
+      if (next.has(k)) next.delete(k); else next.add(k);
+      this.closedGroups = next;
     },
     // Tablet and phone open the panel from the row (the Edit link is hidden there).
     onRowClick(role) {
@@ -240,6 +295,7 @@ window.__cfgApp = Vue.createApp({
     // Not while a save runs: the save resolves against the form it started from.
     closePanel({ restoreFocus = true } = {}) {
       if (this.rf.loading) return;
+      this.closeInfo();
       this.rf.show = false;
       const opener = this._opener, roleId = this.rf.id; this._opener = null;
       if (restoreFocus) this.$nextTick(() => this.focusBack(opener, roleId));
@@ -411,7 +467,7 @@ window.__cfgApp = Vue.createApp({
         // open the role's group, keep search and filter
         const team = window.extractTeam(row.code);
         if (form.team.trim()) this.lastTeam = team;
-        if (this.closedTeams.has(team)) { const next = new Set(this.closedTeams); next.delete(team); this.closedTeams = next; }
+        this.revealGroup(row);
         form.loading = false;
         if (this.rf === form) this.closePanel();
       } finally {

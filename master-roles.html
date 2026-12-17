@@ -56,7 +56,7 @@
     .mdr-grp-btn:focus-visible, .mdr-role-btn:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; border-radius: var(--radius-xs); }
     .mdr-grp-btn:focus-visible { outline-offset: -2px; }
     .mdr-grp-btn[aria-disabled="true"] { cursor: default; }
-    .mdr-role-btn { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 420px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+    .mdr-role-btn { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 230px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
     .mdr-grp-in { position: sticky; left: var(--space-4); display: inline-flex; align-items: center; gap: var(--space-2); }
     .mdr-grp .pd-icon, .mdr-grp svg { color: var(--text-primary); transition: transform var(--duration-fast); }
     .mdr-grp.is-closed svg { transform: rotate(-90deg); }
@@ -142,9 +142,24 @@
     .mdr-attrs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px var(--space-3); }
     .mdr-textarea { height: auto; min-height: 84px; padding: 8px 10px; resize: vertical; line-height: 1.45; }
     .mdr-hint.is-error { color: var(--color-danger-text); }
-    .mdr-attr { width: 150px; font-size: 12px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mdr-attr { width: 120px; padding-left: var(--space-2) !important; padding-right: var(--space-2) !important; font-size: 12px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mdr-attr.is-num { width: 84px; }
     .mdr-attr-empty { color: var(--text-muted); }
+    .mdr-tools { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+    .mdr-lbl-row { display: inline-flex; align-items: center; gap: 4px; }
+    .mdr-info-btn {
+      display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0;
+      border: 0; border-radius: var(--radius-full); background: transparent; color: var(--text-muted); cursor: pointer;
+      text-transform: none; letter-spacing: 0; vertical-align: middle;
+    }
+    .mdr-info-btn:hover, .mdr-info-btn[aria-expanded="true"] { color: var(--brand-navy); }
+    .mdr-info-btn:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
+    .mdr-info-pop {
+      position: fixed; z-index: calc(var(--z-notification) + 1); width: min(320px, calc(100vw - 16px)); padding: var(--space-3) var(--space-4);
+      background: var(--surface-white); border: 1px solid var(--border-light); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+      color: var(--text-body); font-size: var(--text-sm); line-height: var(--leading-relaxed);
+    }
+    .mdr-tools-lbl { font-size: 12px; color: var(--text-muted); }
     .mdr-card-attr { display: block; font-size: 11px; color: var(--text-muted); }
     .mdr-dr-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border-light); background: var(--surface-white); }
     .mdr-dr-foot .mdr-spacer { flex: 1 1 auto; }
@@ -164,7 +179,7 @@
       .mdr-head-desc { display: none; }
       .mdr-head-text { flex: 1 1 auto; min-width: 0; }
       /* fixed columns; past ~220px for the role the table scrolls instead of squeezing it */
-      .mdr-table { table-layout: fixed; min-width: calc(220px + 150px + 84px + var(--mdr-cols, 1) * 80px + 36px); }
+      .mdr-table { table-layout: fixed; min-width: calc(220px + var(--mdr-attrs-w, 384px) + var(--mdr-cols, 1) * 80px + 36px); }
       .mdr-role { max-width: none; }
       .mdr-role-btn { max-width: 100%; }
       .mdr-table .is-num { width: 80px; }
@@ -180,7 +195,8 @@
     /* ── Smartphone ── */
     @media (max-width: 767.98px) {
       .mdr-head .mdr-search, .mdr-head .mdr-toggle, .mdr-head .btn-primary { display: none; }
-      .mdr-scroll { display: none; }
+      .mdr-scroll, .mdr-tools { display: none; }
+      .mdr-info-btn { width: 44px; height: 44px; }
       .mdr-phone-bar { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-3); }
       .mdr-phone-row { display: flex; gap: var(--space-2); }
       .mdr-phone-row .mdr-search { display: flex; order: 0; flex: 1 1 auto; height: 44px; width: auto; }
@@ -282,6 +298,10 @@
         </label>
         <button type="button" class="btn btn-primary mdr-add" @click="openRoleForm()">+ Add</button>
       </div>
+      <div class="md-seg" role="group" aria-label="Group by">
+        <button v-for="f in groupByFields" :key="f" type="button" class="md-seg-btn"
+                :class="{ active: groupBy === f }" :aria-pressed="groupBy === f" @click="setGroupBy(f)">{{ groupByLabels[f] }}</button>
+      </div>
       <div class="md-seg" role="group" aria-label="Currency">
         <button v-for="cu in columns" :key="cu.code" type="button" class="md-seg-btn"
                 :class="{ active: phoneCurrency === cu.code }" @click="phoneCurrency = cu.code">{{ cu.code }}</button>
@@ -292,33 +312,40 @@
     <template v-if="roles.length">
       <div v-if="!groupedRoles.length" class="mdr-empty">No roles match the current search.</div>
       <template v-else>
+        <div class="mdr-tools">
+          <span class="mdr-tools-lbl">Group by</span>
+          <div class="md-seg" role="group" aria-label="Group by">
+        <button v-for="f in groupByFields" :key="f" type="button" class="md-seg-btn"
+                :class="{ active: groupBy === f }" :aria-pressed="groupBy === f" @click="setGroupBy(f)">{{ groupByLabels[f] }}</button>
+      </div>
+        </div>
         <div class="mdr-scroll">
-          <table class="mdr-table" :style="{ '--mdr-cols': columns.length }">
+          <table class="mdr-table" :style="{ '--mdr-cols': columns.length, '--mdr-attrs-w': attrsWidth }">
             <thead>
               <tr>
                 <th>Role · code</th>
-                <th class="mdr-attr">Family</th>
-                <th class="mdr-attr is-num">Seniority</th>
+                <th v-for="f in visibleAttrCols" :key="f" class="mdr-attr" :class="{ 'is-num': f === 'seniority' }">{{ attrLabels[f] }}
+                  <button type="button" class="mdr-info-btn" :aria-label="'About ' + attrLabels[f]" :aria-expanded="info.field === f" aria-controls="mdrInfoPop" :aria-describedby="info.field === f ? 'mdrInfoPop' : null" @click.stop="toggleInfo(f, $event)"><ph-icon name="info" :size="12"></ph-icon></button></th>
                 <th v-for="cu in columns" :key="cu.code" class="is-num">{{ currencyInfo(cu.code, currencies).symbol }}/h</th>
                 <th class="mdr-act-head"></th>
                 <th class="mdr-chev-col"></th>
               </tr>
             </thead>
             <tbody>
-              <template v-for="g in groupedRoles" :key="g.team">
-                <tr class="mdr-grp" :class="{ 'is-closed': !isGroupOpen(g.team) }">
-                  <td :colspan="columns.length + 5">
-                    <button type="button" class="mdr-grp-btn" :aria-expanded="isGroupOpen(g.team)" :aria-disabled="filtering" @click="toggleGroup(g.team)">
+              <template v-for="g in groupedRoles" :key="g.key">
+                <tr class="mdr-grp" :class="{ 'is-closed': !isGroupOpen(g) }">
+                  <td :colspan="columns.length + visibleAttrCols.length + 3">
+                    <button type="button" class="mdr-grp-btn" :aria-expanded="isGroupOpen(g)" :aria-disabled="filtering" @click="toggleGroup(g)">
                     <span class="mdr-grp-in">
                       <ph-icon name="chevron-down" :size="12"></ph-icon>
-                      <span class="mdr-grp-name">{{ g.team }}</span>
+                      <span class="mdr-grp-name">{{ g.name }}</span>
                       <span class="mdr-grp-count">{{ g.roles.length === 1 ? '1 role' : g.roles.length + ' roles' }}</span>
                       <span v-if="g.missing > 0" class="mdr-pill">{{ g.missing }} without € rate</span>
                     </span>
                     </button>
                   </td>
                 </tr>
-                <template v-if="isGroupOpen(g.team)">
+                <template v-if="isGroupOpen(g)">
                   <tr v-for="r in g.roles" :key="r.id" class="mdr-row" :class="{ 'is-missing': isMissingRate(r.rate) }" @click="onRowClick(r)">
                     <td class="mdr-role-cell">
                       <button type="button" class="mdr-role-btn" :data-role-id="r.id" @click.stop="openRoleForm(r)">
@@ -326,8 +353,7 @@
                         <span class="mdr-code" :title="r.code">{{ r.code }}</span>
                       </button>
                     </td>
-                    <td class="mdr-attr" :title="r.family || ''"><span v-if="r.family">{{ r.family }}</span><span v-else class="mdr-attr-empty">—</span></td>
-                    <td class="mdr-attr is-num"><span v-if="r.seniority">{{ r.seniority }}</span><span v-else class="mdr-attr-empty">—</span></td>
+                    <td v-for="f in visibleAttrCols" :key="f" class="mdr-attr" :class="{ 'is-num': f === 'seniority' }" :title="f === 'seniority' ? '' : (r[f] || '')"><span v-if="r[f]">{{ r[f] }}</span><span v-else class="mdr-attr-empty">—</span></td>
                     <td class="is-num">
                       <span v-if="isMissingRate(r.rate)" class="mdr-norate" title="No € rate: this role can't be priced">No rate</span>
                       <span v-else class="mdr-rate" :title="formatMoney(r.rate, 'EUR', currencies)">{{ rateText(r.rate, 'EUR') }}</span>
@@ -350,13 +376,13 @@
 
         <!-- Phone cards -->
         <div class="mdr-cards">
-          <template v-for="g in groupedRoles" :key="g.team">
-            <div class="mdr-card-team">{{ g.team }}</div>
+          <template v-for="g in groupedRoles" :key="g.key">
+            <div class="mdr-card-team">{{ g.name }}</div>
             <button v-for="r in g.roles" :key="r.id" type="button" class="mdr-card" :data-role-id="r.id" :class="{ 'is-missing': isMissingRate(r.rate) }" @click="openRoleForm(r)">
               <span class="mdr-role">
                 <span class="mdr-label">{{ r.label }}</span>
                 <span class="mdr-code">{{ r.code }}</span>
-                <span v-if="r.family || r.seniority" class="mdr-card-attr">{{ [r.family, r.seniority ? 'seniority ' + r.seniority : ''].filter(Boolean).join(' · ') }}</span>
+                <span v-if="r.discipline || r.family || r.seniority" class="mdr-card-attr">{{ [r.discipline, r.family, r.seniority ? 'seniority ' + r.seniority : ''].filter(Boolean).join(' · ') }}</span>
               </span>
               <span class="mdr-card-val" :class="{ 'is-missing': phoneValue(r).missing, 'is-approx': phoneValue(r).approx }">{{ phoneValue(r).text }}</span>
             </button>
@@ -460,7 +486,8 @@
         <span class="mdr-field-label">Profile</span>
         <div class="mdr-attrs">
           <div v-for="a in attrFields" :key="a.key" class="mdr-field">
-            <span class="mdr-field-label" :id="'rfLbl-' + a.key">{{ a.label }}</span>
+            <span class="mdr-lbl-row"><span class="mdr-field-label" :id="'rfLbl-' + a.key">{{ a.label }}</span>
+              <button type="button" class="mdr-info-btn" :aria-label="'About ' + a.label" :aria-expanded="info.field === a.key" aria-controls="mdrInfoPop" :aria-describedby="info.field === a.key ? 'mdrInfoPop' : null" @click.stop="toggleInfo(a.key, $event)"><ph-icon name="info" :size="12"></ph-icon></button></span>
             <div class="mdr-combo">
               <input type="text" class="mdr-input" v-model="rf[a.key]" autocomplete="off" role="combobox" :readonly="rf.loading" maxlength="100"
                      :aria-labelledby="'rfLbl-' + a.key" :aria-expanded="comboShown(a.key)"
@@ -476,14 +503,15 @@
             </div>
             <span class="mdr-hint">{{ a.hint }}</span>
           </div>
-          <label class="mdr-field">
-            <span class="mdr-field-label">Seniority</span>
-            <select class="mdr-input" v-model="rf.seniority" :disabled="rf.loading">
+          <div class="mdr-field">
+            <span class="mdr-lbl-row"><span class="mdr-field-label" id="rfLbl-seniority">Seniority</span>
+              <button type="button" class="mdr-info-btn" :aria-label="'About Seniority'" :aria-expanded="info.field === 'seniority'" aria-controls="mdrInfoPop" :aria-describedby="info.field === 'seniority' ? 'mdrInfoPop' : null" @click.stop="toggleInfo('seniority', $event)"><ph-icon name="info" :size="12"></ph-icon></button></span>
+            <select class="mdr-input" aria-labelledby="rfLbl-seniority" v-model="rf.seniority" :disabled="rf.loading">
               <option value="">—</option>
               <option v-for="n in 9" :key="n" :value="String(n)">{{ n }}</option>
             </select>
             <span class="mdr-hint">1 = most junior, 9 = most senior</span>
-          </label>
+          </div>
         </div>
       </div>
       <label class="mdr-field">
@@ -492,7 +520,6 @@
                   placeholder="What this role does"></textarea>
       </label>
       <div v-if="rf.attrError" class="mdr-hint is-error" role="alert">{{ rf.attrError }}</div>
-      <div class="mdr-hint">{{ taHint }}</div>
 
       <div class="mdr-field">
         <span class="mdr-field-label">Default hourly rates</span>
@@ -534,6 +561,9 @@
     </div>
   </aside>
 </div>
+
+<!-- One info popover for the whole page: fixed, outside the scroll containers -->
+<div id="mdrInfoPop" v-show="info.field" class="mdr-info-pop" role="tooltip" :style="{ top: info.top + 'px', left: info.left + 'px', visibility: info.placed ? 'visible' : 'hidden' }">{{ infoText }}</div>
 
 <!-- ── Delete confirmation: stays open and shows the server's refusal ── -->
 <div class="modal fade" id="roleDeleteModal" tabindex="-1" aria-labelledby="roleDeleteTitle">
@@ -585,17 +615,17 @@
 <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script defer src="https://unpkg.com/vue@3.5.45/dist/vue.global.prod.js" integrity="sha384-K2FjvpG1y48yCE+7CBPhnKc16ShPmT3dlNwvoA3dhjV18+L5ugI0P8PWPvdjm/Fa" crossorigin="anonymous"></script>
 <script defer src="js/api.js?v=23"></script>
-<script defer src="js/core.js?v=17"></script>
+<script defer src="js/core.js?v=18"></script>
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
 <script type="module" src="js/lib/money.js?v=6"></script>
 <script defer src="js/notifications.js?v=7"></script>
 <script type="module" src="js/lib/icons.js?v=7"></script>
 <script type="module" src="js/lib/md-subnav.js?v=7"></script>
-<script type="module" src="js/lib/master-roles.js?v=2"></script>
+<script type="module" src="js/lib/master-roles.js?v=3"></script>
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=25"></script>
 
-<script type="module" src="js/pages/master-roles.js?v=4"></script>
+<script type="module" src="js/pages/master-roles.js?v=5"></script>
 </body>
 </html>

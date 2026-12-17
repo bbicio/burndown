@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   extractTeam, isMissingRate, rateColumns, filterRoles, groupRoles,
   fallbackRate, splitCode, joinCode, teamOptions,
+  readGroupBy, attributeInfo, infoPopPosition,
 } from './master-roles.js';
 
 describe('extractTeam', () => {
@@ -57,10 +58,98 @@ describe('groupRoles', () => {
       { id: 2, label: 'Beta', code: 'A - B', rate: 0 },
       { id: 3, label: 'Alpha', code: 'A - A', rate: null },
     ]);
-    expect(groups.map(g => g.team)).toEqual(['A', 'B']);
+    expect(groups.map(g => g.name)).toEqual(['A', 'B']);
     expect(groups[0].roles.map(r => r.label)).toEqual(['Alpha', 'Beta']);
     expect(groups[0].missing).toBe(2);
     expect(groups[1].missing).toBe(0);
+  });
+});
+
+describe('groupRoles by field', () => {
+  const names = gs => gs.map(g => g.name);
+  it('groups by department, case and outer spaces aside, keeping the first spelling', () => {
+    const gs = groupRoles([{ department: 'Account' }, { department: 'account ' }, { department: 'Media' }], 'department');
+    expect(names(gs)).toEqual(['Account', 'Media']);
+    expect(gs[0].roles).toHaveLength(2);
+    expect(gs[0].key).toBe('account');
+  });
+  it('puts Not set last for each field', () => {
+    for (const f of ['department', 'family']) {
+      const gs = groupRoles([{ [f]: '' }, { [f]: 'Zed' }, { [f]: null }], f);
+      expect(gs[gs.length - 1]).toMatchObject({ name: 'Not set', notSet: true, key: '' });
+      expect(gs[gs.length - 1].roles).toHaveLength(2);
+    }
+    const gs = groupRoles([{ code: '' }, { code: 'A - X' }], 'team');
+    expect(gs[gs.length - 1]).toMatchObject({ name: 'Not set', notSet: true, key: '' });
+  });
+  it('orders roles by seniority descending, then label', () => {
+    const gs = groupRoles([
+      { label: 'B', seniority: 3 }, { label: 'Z', seniority: 7 }, { label: 'A', seniority: 7 }, { label: 'C', seniority: null },
+    ], 'department');
+    expect(gs[0].roles.map(r => r.label)).toEqual(['A', 'Z', 'B', 'C']);
+  });
+  it('roles without seniority go last whatever the empty form', () => {
+    for (const empty of [null, undefined, '']) {
+      const gs = groupRoles([{ label: 'A', seniority: empty }, { label: 'B', seniority: 1 }], 'department');
+      expect(gs[0].roles.map(r => r.label)).toEqual(['B', 'A']);
+    }
+  });
+  it('counts missing rates per group', () => {
+    const gs = groupRoles([{ department: 'X', rate: 0 }, { department: 'X', rate: null }, { department: 'X', rate: 5 }], 'department');
+    expect(gs[0].missing).toBe(2);
+  });
+  it('defaults to team', () => {
+    const roles = [{ code: 'A - X', label: 'x' }, { code: 'B - Y', label: 'y' }];
+    expect(groupRoles(roles)).toEqual(groupRoles(roles, 'team'));
+  });
+});
+
+describe('readGroupBy', () => {
+  it('falls back to department', () => {
+    expect(readGroupBy('family')).toBe('family');
+    expect(readGroupBy('team')).toBe('team');
+    for (const v of ['discipline', '', null, undefined, 'FAMILY']) expect(readGroupBy(v)).toBe('department');
+  });
+});
+
+describe('attributeInfo', () => {
+  it('gives the four texts', () => {
+    expect(attributeInfo('department', { below: 2, above: 1 })).toBe('The part of the agency the role belongs to. The Team assistant can look for people of a department.');
+    expect(attributeInfo('discipline', { below: 2, above: 1 })).toBe('The craft of the role. A discipline belongs to one family: picking one already in use fills in its family, and giving it another family moves its other roles too.');
+    expect(attributeInfo('family', { below: 2, above: 1 })).toBe('Roles that can stand in for one another. The Team assistant proposes alternatives only from the same family; a role without a family gets none.');
+    expect(attributeInfo('seniority', { below: 2, above: 1 })).toBe('From 1 (most junior) to 9 (most senior). The Team assistant proposes as alternatives roles of the same family from 2 levels below to 1 above the required one; a role without a seniority gets none. Set the window in Team assistant alternatives below.');
+  });
+  it('puts the window in the seniority text', () => {
+    expect(attributeInfo('seniority', { below: 3, above: 0 })).toContain('from 3 levels below to 0 above');
+  });
+  it('is empty for an unknown field', () => {
+    expect(attributeInfo('other', { below: 1, above: 1 })).toBe('');
+  });
+});
+
+describe('infoPopPosition', () => {
+  const vp = { width: 1400, height: 900 };
+  it('opens below, left-aligned', () => {
+    expect(infoPopPosition({ top: 100, bottom: 120, left: 50 }, { width: 320, height: 100 }, vp)).toEqual({ top: 128, left: 50, above: false });
+  });
+  it('clamps inside the right edge', () => {
+    expect(infoPopPosition({ top: 100, bottom: 120, left: 1300 }, { width: 320, height: 100 }, vp).left).toBe(1400 - 320 - 8);
+  });
+  it('clamps at the left margin on a narrow phone', () => {
+    const phone = { width: 390, height: 800 };
+    expect(infoPopPosition({ top: 10, bottom: 30, left: 300 }, { width: 351, height: 100 }, phone).left).toBe(31);
+    expect(infoPopPosition({ top: 10, bottom: 30, left: 0 }, { width: 351, height: 100 }, phone).left).toBe(8);
+  });
+  it('stays inside the viewport when it fits on neither side, on the side with more room', () => {
+    // room below 150 > room above 130: below, pushed up to fit
+    expect(infoPopPosition({ top: 130, bottom: 150, left: 50 }, { width: 320, height: 170 }, { width: 640, height: 300 })).toEqual({ top: 300 - 170 - 8, left: 50, above: false });
+    // room above wins: above, never past the top margin
+    expect(infoPopPosition({ top: 200, bottom: 220, left: 50 }, { width: 320, height: 250 }, { width: 640, height: 300 })).toEqual({ top: 8, left: 50, above: true });
+    // taller than the viewport: from the top margin
+    expect(infoPopPosition({ top: 100, bottom: 120, left: 50 }, { width: 320, height: 400 }, { width: 640, height: 300 }).top).toBe(8);
+  });
+  it('opens above when there is no room below', () => {
+    expect(infoPopPosition({ top: 850, bottom: 870, left: 50 }, { width: 320, height: 100 }, { width: 1400, height: 900 })).toEqual({ top: 850 - 8 - 100, left: 50, above: true });
   });
 });
 
