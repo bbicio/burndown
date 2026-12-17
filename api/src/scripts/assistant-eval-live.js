@@ -104,6 +104,17 @@ function requirementSummary(req, roleInfo) {
   };
 }
 
+// params.departments / params.families against the values in use → the fields error of the API, or null.
+function unknownFilterValues(params, values) {
+  const fields = {};
+  for (const [key, what] of [['departments', 'department'], ['families', 'family']]) {
+    const known = new Set((values[key] || []).map(v => v.toLowerCase()));
+    const bad = (params[key] || []).filter(v => !known.has(v.trim().toLowerCase()));
+    if (bad.length) fields[key] = `Unknown ${what} ${bad.map(v => `"${v}"`).join(', ')}. Valid values: ${(values[key] || []).join(', ') || 'none'}`;
+  }
+  return Object.keys(fields).length ? fields : null;
+}
+
 // One scenario: every user message is a turn; the replies go back into the history, as the page does.
 async function runScenario({ llm, world, scenario }) {
   const project = world.projects[scenario.project];
@@ -113,7 +124,8 @@ async function runScenario({ llm, world, scenario }) {
   const summary = requirementSummary(project.requirement, roleInfoOf(world));
   // As services/planning-assistant.js notesOf(): a project without tags.
   const notes = project.requirement.tags.length ? [] : ['no-project-tags'];
-  const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, params, notes, valuesInUse(world))}`;
+  const values = valuesInUse(world);
+  const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, params, notes, values)}`;
 
   let recorded;
   const record = (name, input, result) => { recorded.push({ name, input, result }); return { content: JSON.stringify(result) }; };
@@ -121,6 +133,9 @@ async function runScenario({ llm, world, scenario }) {
     if (name === 'rank_team') {
       const parsed = parseParams(input);
       if (!parsed.ok) return record(name, input, { error: 'Invalid parameters', fields: parsed.errors });
+      // As services/planning-assistant.js compute(): a department or family no role uses is refused with the valid ones.
+      const unknown = unknownFilterValues(parsed.value, values);
+      if (unknown) return record(name, input, { error: 'Invalid request', fields: unknown });
       let args;
       try { args = rankInput(world, scenario.project, parsed.value, { excludeNames: parsed.value.excludeResources || [] }); }
       catch (err) { return record(name, input, { error: 'Invalid request', fields: { excludeResources: err.message } }); }

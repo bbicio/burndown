@@ -156,3 +156,26 @@ describe('roleAttributesError', () => {
     expect(typeof description).toBe('string');
   });
 });
+
+// ── Gate 3 round 1 ───────────────────────────────────────────────────────────
+import { familyToFill, moveMessage } from './master-roles.js';
+
+describe('familyToFill', () => {
+  it('fills only when the discipline changed since the last fill', () => {
+    // unchanged discipline (any case): a family typed on purpose is kept
+    expect(familyToFill(attrRoles, '3', 'Medical writing ', 'medical writing')).toBeNull();
+    // a new discipline in use brings its family
+    expect(familyToFill(attrRoles, '3', 'medical writing', 'copy')).toBe('Medical');
+    // a discipline nobody else uses brings nothing
+    expect(familyToFill(attrRoles, '3', 'Alchemy', 'copy')).toBeNull();
+    // the role itself does not count
+    expect(familyToFill([{ id: '9', discipline: 'Data', family: 'Data' }], '9', 'Data', '')).toBeNull();
+  });
+});
+
+describe('moveMessage', () => {
+  it('names the count and the family, singular for one role', () => {
+    expect(moveMessage(6, 'Client services')).toBe('6 other roles with this discipline will move to the Client services family');
+    expect(moveMessage(1, 'Medical')).toBe('1 other role with this discipline will move to the Medical family');
+  });
+});

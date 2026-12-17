@@ -4,14 +4,14 @@
 // CSV into a running stack through the roles API (spec 2026-12-16-team-assistant-role-attributes §2), so
 // every write goes through the save contract and leaves a change_log row. Without --apply it only prints
 // what would change.
-//   SEED_URL=http://localhost SEED_EMAIL=... SEED_PASSWORD=... [PDASH_DEVICE=...] node src/scripts/role-attributes-load.js <file.csv> [--apply]
+//   SEED_URL=http://localhost SEED_EMAIL=... SEED_PASSWORD=... PDASH_DEVICE=... node src/scripts/role-attributes-load.js <file.csv> [--apply]
 // The CSV stays outside the repo: columns code, department, discipline, seniority, description (others ignored).
 // The account must be an admin or sysadmin. Exit codes: 2 usage, file or request error, 1 a write refused, 0 otherwise.
 const fs = require('fs');
 const { normalizeRoleAttributes } = require('../lib/role-attributes');
 
 const USAGE = [
-  'Usage: SEED_URL=<stack url> SEED_EMAIL=<admin email> SEED_PASSWORD=<password> [PDASH_DEVICE=<trusted device>] \\',
+  'Usage: SEED_URL=<stack url> SEED_EMAIL=<admin email> SEED_PASSWORD=<password> PDASH_DEVICE=<trusted device> \\',
   '         node src/scripts/role-attributes-load.js <file.csv> [--apply]',
 ].join('\n');
 const FIELDS = ['department', 'discipline', 'family', 'seniority', 'description'];
@@ -50,9 +50,10 @@ function parseArgs(argv, env) {
     else return fail(`Unexpected argument "${a}".`);
   }
   if (!file) return fail('Missing the CSV file.');
-  const missing = ['SEED_URL', 'SEED_EMAIL', 'SEED_PASSWORD'].filter(k => !env[k]);
+  // PDASH_DEVICE is required: a login without a trusted device emails a code to the account, even on a dry run.
+  const missing = ['SEED_URL', 'SEED_EMAIL', 'SEED_PASSWORD', 'PDASH_DEVICE'].filter(k => !env[k]);
   if (missing.length) return fail(`Missing environment variables: ${missing.join(', ')}.`);
-  return { ok: true, file, apply, url: env.SEED_URL, email: env.SEED_EMAIL, password: env.SEED_PASSWORD, device: env.PDASH_DEVICE || '' };
+  return { ok: true, file, apply, url: env.SEED_URL, email: env.SEED_EMAIL, password: env.SEED_PASSWORD, device: env.PDASH_DEVICE };
 }
 
 // RFC 4180 text → one object per data row, keyed by the header. A leading BOM is dropped.

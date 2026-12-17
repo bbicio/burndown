@@ -186,6 +186,7 @@ window.__cfgApp = Vue.createApp({
         comboField: null, comboIdx: -1,
         department:   role?.department || '',
         discipline:   role?.discipline || '',
+        filledFor:    role?.discipline || '',   // the discipline the family was last filled for (fillFamily)
         family:       role?.family || '',
         seniority:    role?.seniority == null ? '' : String(role.seniority),
         description:  role?.description || '',   // shown in a textarea: always text, never markup
@@ -220,7 +221,10 @@ window.__cfgApp = Vue.createApp({
     // it: the panel closes before that dialog opens.
     onPanelKeydown(e) {
       if (!this.rf.show) return;
-      if (document.querySelector('.modal.show')) return;   // the move confirmation sits above the panel: its keys are its own
+      // A key pressed inside a modal (the move confirmation above the panel) is the modal's: Bootstrap has already
+      // removed .show on Esc when the event reaches here, so the target decides, not the class.
+      if (e.target && e.target.closest && e.target.closest('.modal')) return;
+      if (document.querySelector('.modal.show')) return;
       if (e.key === 'Escape') { this.closePanel(); return; }
       if (e.key !== 'Tab') return;
       const drawer = document.querySelector('.mdr-drawer');
@@ -254,9 +258,11 @@ window.__cfgApp = Vue.createApp({
       this.rf[field] = value; this.rf.comboField = null; this.rf.comboIdx = -1;
       if (field === 'discipline') this.fillFamily();
     },
-    // A discipline already used by another role brings that role's family.
+    // A new discipline already used by another role brings that role's family; leaving the field with the
+    // discipline unchanged keeps a family typed on purpose.
     fillFamily() {
-      const family = window.familyForDiscipline(this.roles.filter(r => r.id !== this.rf.id), this.rf.discipline);
+      const family = window.familyToFill(this.roles, this.rf.id, this.rf.discipline, this.rf.filledFor);
+      this.rf.filledFor = this.rf.discipline;
       if (family) this.rf.family = family;
     },
     // The € rate typed so far, when it can be converted (a positive amount and a currency with a rate).
@@ -377,7 +383,7 @@ window.__cfgApp = Vue.createApp({
 
     confirmMove(count, family) {
       return new Promise(resolve => window.showConfirm(
-        `${count} other roles with this discipline will move to the ${family} family`,
+        window.moveMessage(count, family),
         () => resolve(true), () => resolve(false), 'Move the discipline'));
     },
 

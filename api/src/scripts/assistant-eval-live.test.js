@@ -156,3 +156,16 @@ test('runScenario: the data block lists the departments and families in use, and
   assert.ok(people.includes('Stella Strategist'));
   assert.ok(!people.includes('Dario Director') && !people.includes('Ben Busy'));
 });
+
+test('runScenario: an unknown department or family goes back to the model with the valid values, as the API does', async () => {
+  const llm = fakeLlm([
+    { text: '', toolCalls: [{ id: 't1', name: 'rank_team', input: { departments: ['Medical Writing team'], families: ['Nope'] } }] },
+    { text: 'Which department?', toolCalls: [] },
+    { text: '{"unsupported": []}', toolCalls: [] },
+  ]);
+  const out = await runScenario({ llm, world: buildWorld(), scenario: { id: 'S-u', project: 'kestrel', messages: ['Anyone from the writing team?'] } });
+  const result = out.turns[0].toolCalls[0].result;
+  assert.equal(result.error, 'Invalid request');
+  assert.match(result.fields.departments, /Unknown department "Medical Writing team"\. Valid values: .*Medical/);
+  assert.match(result.fields.families, /Unknown family "Nope"/);
+});

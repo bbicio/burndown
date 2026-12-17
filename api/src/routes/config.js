@@ -286,9 +286,9 @@ router.get('/roles', requireAuth, async (req, res, next) => {
 // with another family get the role's family, each a logged server-started update. → their codes.
 async function moveDiscipline(client, roleId, userId) {
   const { rows } = await client.query('SELECT id, code, discipline, family FROM roles');
-  const self = rows.find(r => r.id === roleId);
+  const self = rows.find(r => r.id === String(roleId).toLowerCase());   // pg answers uuids in lower case
   if (!self) return [];
-  const toMove = rolesToMove(roleId, self.discipline, self.family, rows);
+  const toMove = rolesToMove(self.id, self.discipline, self.family, rows);
   for (const r of toMove) {
     await versionedWrite(client, {
       type: 'role', id: r.id, unchecked: true, action: 'update', userId,
@@ -296,6 +296,21 @@ async function moveDiscipline(client, roleId, userId) {
     });
   }
   return toMove.map(r => r.code);
+}
+
+// Every write that sets a discipline or a family takes this one transaction lock before any role row lock,
+// so two of them run one after the other: no deadlock between their moves, and a discipline keeps one family.
+async function lockRoleFamilies(client) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('pdash:role-families'))");
+}
+
+// versionedWrite on the pool, inside the families lock when the write touches a discipline or a family.
+function roleWrite(touchesFamily, opts) {
+  if (!touchesFamily) return versionedWrite(pool, opts);
+  return withTransaction(pool, async client => {
+    await lockRoleFamilies(client);
+    return versionedWrite(client, opts);
+  });
 }
 
 router.post('/roles', requireAdmin, async (req, res, next) => {
@@ -309,7 +324,7 @@ router.post('/roles', requireAdmin, async (req, res, next) => {
     if (attrs.error) return res.status(400).json({ error: attrs.error, code: ROLE_RULE_CODE });
     const a = attrs.value;
     let moved = [];
-    const { entity } = await versionedWrite(pool, {
+    const { entity } = await roleWrite('discipline' in a || 'family' in a, {
       type: 'role', userId: req.user.id, action: 'create',
       write: async client => {
         const id = (await client.query(
@@ -351,7 +366,7 @@ router.patch('/roles/:id', requireAdmin, async (req, res, next) => {
     const touchesFamily = 'discipline' in attrs.value || 'family' in attrs.value;
 
     let moved = [];
-    const { entity } = await versionedWrite(pool, {
+    const { entity } = await roleWrite(touchesFamily, {
       type: 'role', id: req.params.id, expectedVersion: req.body?.version, userId: req.user.id, action: 'update',
       write: async client => {
         if (!fields.length) throw badRequest('Nothing to update');

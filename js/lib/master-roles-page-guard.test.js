@@ -105,9 +105,18 @@ describe('master-roles role attributes (team assistant cycle 2b)', () => {
   it('asks before a save moves the other roles of a discipline, and shows ROLE_RULE by the fields', () => {
     const save = between('async saveRole()', 'async deleteRole');
     expect(save).toContain('window.disciplineMoveCount(this.roles, this.rf.id, attrs.discipline, attrs.family)');
-    expect(save).toContain('${count} other roles with this discipline will move to the ${family} family');
     expect(save).toContain("if (res.kind === 'rule' && res.code === 'ROLE_RULE') form.attrError = res.message;");
     expect(html).toContain('id="confirmModal"');
+  });
+  it('leaves a key pressed inside a modal to the modal (Esc on the move confirmation keeps the panel)', () => {
+    // Bootstrap hides the modal (no more .show) before the keydown reaches document: the target decides
+    const keys = between('onPanelKeydown(e) {', 'comboOptions(field)');
+    expect(keys).toContain("e.target && e.target.closest && e.target.closest('.modal')");
+    expect(keys.indexOf(".closest('.modal')")).toBeLessThan(keys.indexOf("e.key === 'Escape'"));
+  });
+  it('fills the family only when the discipline changed, and says the move in the singular for one role', () => {
+    expect(between('fillFamily() {', 'async reloadRole()')).toContain('window.familyToFill(');
+    expect(between('confirmMove(count, family) {', 'async deleteRole(role)')).toContain('window.moveMessage(count, family)');
   });
   it('adds the Family and Seniority columns', () => {
     expect(html).toContain('<th class="mdr-attr">Family</th>');

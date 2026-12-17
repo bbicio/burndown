@@ -2,12 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseArgs, parseCsv, planChanges, FAMILIES, run } = require('./role-attributes-load');
 
-const ENV = { SEED_URL: 'http://stack', SEED_EMAIL: 'a@b.c', SEED_PASSWORD: 's3cret-pass' };
+const ENV = { SEED_URL: 'http://stack', SEED_EMAIL: 'a@b.c', SEED_PASSWORD: 's3cret-pass', PDASH_DEVICE: 'dev' };
 
 test('parseArgs: file and --apply; without file or credentials → usage, code 2, no password', () => {
-  assert.deepEqual(parseArgs(['roles.csv'], ENV), { ok: true, file: 'roles.csv', apply: false, url: 'http://stack', email: 'a@b.c', password: 's3cret-pass', device: '' });
-  assert.equal(parseArgs(['--apply', 'roles.csv'], { ...ENV, PDASH_DEVICE: 'dev' }).apply, true);
-  assert.equal(parseArgs(['--apply', 'roles.csv'], { ...ENV, PDASH_DEVICE: 'dev' }).device, 'dev');
+  assert.deepEqual(parseArgs(['roles.csv'], ENV), { ok: true, file: 'roles.csv', apply: false, url: 'http://stack', email: 'a@b.c', password: 's3cret-pass', device: 'dev' });
+  assert.equal(parseArgs(['--apply', 'roles.csv'], ENV).apply, true);
+  assert.equal(parseArgs(['--apply', 'roles.csv'], ENV).device, 'dev');
   for (const [argv, env] of [[[], ENV], [['roles.csv'], { SEED_URL: 'x' }], [['a.csv', 'b.csv'], ENV], [['--bogus', 'a.csv'], ENV]]) {
     const r = parseArgs(argv, env);
     assert.equal(r.ok, false);
@@ -118,4 +118,13 @@ test('with --apply every role is written with its current version, even after a 
   assert.equal(code, 0);
   assert.deepEqual(stack.state.map(r => [r.code, r.family, r.seniority]), [['A', 'Data', 2], ['B', 'Data', 3]]);
   assert.equal(stack.calls.filter(c => c.startsWith('PATCH')).length, 2);
+});
+
+test('parseArgs: without PDASH_DEVICE → usage before any request (a login without a trusted device emails a code)', () => {
+  const { PDASH_DEVICE, ...noDevice } = ENV;
+  void PDASH_DEVICE;
+  const r = parseArgs(['roles.csv'], noDevice);
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 2);
+  assert.match(r.usage, /PDASH_DEVICE/);
 });

@@ -1264,6 +1264,25 @@ async function testRoleAttributes() {
   const markup = '<script>alert(1)</script> & <b>bold</b>';
   const r6 = await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, { description: markup }), adminCookie);
   ok(r6.status === 200 && (await roleRow(a.id))?.description === markup, 'RA-06 a description with <script> is saved and returned unchanged');
+
+  // RA-07: two saves of the same discipline at once never deadlock and leave the discipline one family
+  const disc7 = `__ra_disc7_${tag}`;
+  await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, { discipline: disc7, family: '__ra_f7' }), adminCookie);
+  await api('PATCH', `/api/roles/${b.id}`, await withVersion(`/api/roles/${b.id}`, { discipline: disc7, family: '__ra_f7' }), adminCookie);
+  for (let i = 0; i < 5; i++) {
+    const [va, vb] = [await versionOf(`/api/roles/${a.id}`), await versionOf(`/api/roles/${b.id}`)];
+    const [pa, pb] = await Promise.all([
+      api('PATCH', `/api/roles/${a.id}`, { version: va, family: `__ra_f7a${i}` }, adminCookie),
+      api('PATCH', `/api/roles/${b.id}`, { version: vb, family: `__ra_f7b${i}` }, adminCookie),
+    ]);
+    const fams = new Set([(await roleRow(a.id))?.family, (await roleRow(b.id))?.family]);
+    if (!ok(![pa.status, pb.status].includes(500) && fams.size === 1, `RA-07 round ${i + 1}: no 500 (got ${pa.status}/${pb.status}) and one family (${[...fams].join(', ')})`)) break;
+  }
+
+  // RA-08: the move works whatever the letter case of the id in the URL
+  const r8 = await api('PATCH', `/api/roles/${a.id.toUpperCase()}`, await withVersion(`/api/roles/${a.id}`, { family: '__ra_f8' }), adminCookie);
+  ok(r8.status === 200 && (r8.data?.moved || []).includes(b.code) && (await roleRow(b.id))?.family === '__ra_f8',
+    'RA-08 a PATCH with the id in upper case still moves the other roles of the discipline');
 }
 
 // ── Save contract (roles and rate cards) ──────────────────────────────────────

@@ -98,6 +98,19 @@ export function disciplineMoveCount(roles, roleId, discipline, family) {
   return (roles || []).filter(r => r && r.id !== roleId && key(r.discipline) === d && key(r.family) !== f).length;
 }
 
+// The family to fill in when the Discipline field settles on `discipline`: only when it differs from the
+// discipline of the last fill (`filledFor`, compared without case), so a family typed on purpose is not overwritten
+// by leaving an unchanged discipline. The role itself does not count. → the family, or null to leave it.
+export function familyToFill(roles, roleId, discipline, filledFor) {
+  if (key(discipline) === key(filledFor)) return null;
+  return familyForDiscipline((roles || []).filter(r => r && r.id !== roleId), discipline);
+}
+
+// The move confirmation.
+export function moveMessage(count, family) {
+  return `${count} other ${count === 1 ? 'role' : 'roles'} with this discipline will move to the ${family} family`;
+}
+
 // The server's limits (normalizeRoleAttributes), in the panel's words. seniority: '' / null or 1-9.
 export function roleAttributesError(form) {
   const f = form || {};
@@ -115,6 +128,6 @@ export function roleAttributesError(form) {
 if (typeof window !== 'undefined') {
   Object.assign(window, {
     extractTeam, isMissingRate, rateColumns, filterRoles, groupRoles, fallbackRate, splitCode, joinCode, teamOptions,
-    valueOptions, familyForDiscipline, disciplineMoveCount, roleAttributesError,
+    valueOptions, familyForDiscipline, disciplineMoveCount, roleAttributesError, familyToFill, moveMessage,
   });
 }
