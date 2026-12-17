@@ -72,9 +72,13 @@ test('a ReDoS payload is read under STALL_LIMIT_MS', () => {
 test('a concurrent request is answered during the read', async () => {
   const server = http.createServer((_req, res) => res.end('ok'));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const started = Date.now();
+  const url = `http://127.0.0.1:${server.address().port}/`;
   try {
-    const pending = fetch(`http://127.0.0.1:${server.address().port}/`);
+    // The first fetch of the process loads its HTTP client; under a loaded CPU that alone took most of the limit.
+    // Warm it up so the clock measures only the read stalling the event loop.
+    await (await fetch(url)).text();
+    const started = Date.now();
+    const pending = fetch(url);
     try { read(buildRedosXlsx()); } catch { /* refused */ }
     const res = await pending;
     assert.strictEqual(res.status, 200);
