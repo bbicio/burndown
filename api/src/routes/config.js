@@ -304,12 +304,13 @@ async function lockRoleFamilies(client) {
   await client.query("SELECT pg_advisory_xact_lock(hashtext('pdash:role-families'))");
 }
 
-// versionedWrite on the pool, inside the families lock when the write touches a discipline or a family.
-function roleWrite(touchesFamily, opts) {
-  if (!touchesFamily) return versionedWrite(pool, opts);
+// run(db) — a versionedWrite on db — on the pool, or inside the families lock when the write touches a
+// discipline or a family.
+function roleWrite(touchesFamily, run) {
+  if (!touchesFamily) return run(pool);
   return withTransaction(pool, async client => {
     await lockRoleFamilies(client);
-    return versionedWrite(client, opts);
+    return run(client);
   });
 }
 
@@ -324,7 +325,7 @@ router.post('/roles', requireAdmin, async (req, res, next) => {
     if (attrs.error) return res.status(400).json({ error: attrs.error, code: ROLE_RULE_CODE });
     const a = attrs.value;
     let moved = [];
-    const { entity } = await roleWrite('discipline' in a || 'family' in a, {
+    const { entity } = await roleWrite('discipline' in a || 'family' in a, db => versionedWrite(db, {
       type: 'role', userId: req.user.id, action: 'create',
       write: async client => {
         const id = (await client.query(
@@ -336,7 +337,7 @@ router.post('/roles', requireAdmin, async (req, res, next) => {
         moved = await moveDiscipline(client, id, req.user.id);
         return id;
       },
-    });
+    }));
     res.status(201).json({ ...entity, moved });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'Role code already exists' });
@@ -366,7 +367,7 @@ router.patch('/roles/:id', requireAdmin, async (req, res, next) => {
     const touchesFamily = 'discipline' in attrs.value || 'family' in attrs.value;
 
     let moved = [];
-    const { entity } = await roleWrite(touchesFamily, {
+    const { entity } = await roleWrite(touchesFamily, db => versionedWrite(db, {
       type: 'role', id: req.params.id, expectedVersion: req.body?.version, userId: req.user.id, action: 'update',
       write: async client => {
         if (!fields.length) throw badRequest('Nothing to update');
@@ -374,7 +375,7 @@ router.patch('/roles/:id', requireAdmin, async (req, res, next) => {
         await client.query(`UPDATE roles SET ${fields.join(', ')} WHERE id = $${params.length}`, params);
         if (touchesFamily) moved = await moveDiscipline(client, req.params.id, req.user.id);
       },
-    });
+    }));
     res.json({ ...entity, moved });
   } catch (err) {
     if (answerRefusal(res, err)) return;
