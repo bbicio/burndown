@@ -281,6 +281,15 @@ Above the three tables, **Proposed team** gives one person for each role the pro
 
 Alternatives come only from job titles of the same family as the role, with a seniority within a window of it: by default two levels below and one above, which an admin can change in Master Data → Roles and rates, in the "Team assistant alternatives" section. Among alternatives with the same score, the nearer seniority comes first. A role without a family or a seniority gets no alternatives, and the table says so. You can also ask for people of a department or a family, for example "Is anyone from Francesca's team available?".
 
+Without a project (**No project — general questions**, the first choice of the list) the chat answers questions about Planning:
+
+- **One person's workload** — for example "How busy is Anna in the next 4 weeks?": the hours per week, the weeks above 32 h and the projects behind them.
+- **Who is free or overloaded** — for example "Who is free in the next 4 weeks?" or "Who is overloaded this month?": every active person, also those with no hours, optionally of a department or a family.
+- **How a project is planned** — for example "How is project … planned?": sold, actual and remaining hours per task and role, who is working on it and the hours nobody owns yet.
+- **Demand per role and unplanned work** — for example "Which roles have unplanned hours in the next 4 weeks?".
+
+Free and overloaded are measured against 32 h per week. Without a period in the question the answer covers the 4 weeks from this Monday. Every answer says which Planning view its numbers come from (By Owner, By Project or By Role), the period and the reference date, so you can compare it with the page. When a name matches more than one person or project, the assistant asks which one you mean. The same questions work with a project selected. Picking a project after general questions keeps the conversation, so you can go on and ask for its team; any other change of project, or **New chat**, starts a new conversation. **Calculate team** needs a project.
+
 The **ⓘ** button next to the panel's title explains how the assistant works and what the three tables mean. A click outside it, the button again or Esc closes the explanation; a second Esc closes the panel.
 
 On a screen 768px wide or more, the full-screen button in the panel's header spreads the panel over the whole window: the conversation on the left, the three tables on the right, each scrolling on its own. Press it again to go back to the side panel. PDash keeps your choice while you stay on the page.

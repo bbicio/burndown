@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderChatText, rowView, projectOptions, starterPrompts, tableTitle, isStaleResponse, chatPayload, selectionStillValid, shouldSendOnEnter,
-  TEAM_ASSISTANT_HELP, TEAM_SHEET_COLUMNS, describeParams, teamSheetRows, proposalView, proposalSheetRows, teamExportFilename } from './team-assistant-ui.js';
+  TEAM_ASSISTANT_HELP, TEAM_SHEET_COLUMNS, describeParams, teamSheetRows, proposalView, proposalSheetRows, teamExportFilename, keepsChat } from './team-assistant-ui.js';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,9 +138,9 @@ describe('TEAM_ASSISTANT_HELP', () => {
   const backendNumber = (file, name) => Number(readFileSync(join(ROOT, file), 'utf8').match(new RegExp(name + ' = (\\d+)'))[1]);
   const text = term => TEAM_ASSISTANT_HELP.items.find(i => i.term === term).text;
 
-  it('has the title and the four terms in order', () => {
+  it('has the title and the five terms in order', () => {
     expect(TEAM_ASSISTANT_HELP.title).toBe('How the Team assistant works');
-    expect(TEAM_ASSISTANT_HELP.items.map(i => i.term)).toEqual(['How it works', 'Best team', 'Alternative team', 'Available team']);
+    expect(TEAM_ASSISTANT_HELP.items.map(i => i.term)).toEqual(['How it works', 'General questions', 'Best team', 'Alternative team', 'Available team']);
   });
   it('quotes the backend thresholds', () => {
     const minAlt = backendNumber('api/src/lib/team-scoring.js', 'MIN_ALT_SCORE');
@@ -283,5 +283,41 @@ describe('proposalView / proposalSheetRows', () => {
   });
   it('How it works mentions the proposed team', () => {
     expect(TEAM_ASSISTANT_HELP.items.find(i => i.term === 'How it works').text).toContain('Proposed team picks one person per role');
+  });
+});
+
+describe('questions without a project (2026-12-18)', () => {
+  it('keepsChat only from no project to a project', () => {
+    expect(keepsChat('', 'p1')).toBe(true);
+    expect(keepsChat(null, 'p1')).toBe(true);
+    expect(keepsChat('p1', 'p2')).toBe(false);
+    expect(keepsChat('p1', '')).toBe(false);
+    expect(keepsChat('', '')).toBe(false);
+  });
+  it('starterPrompts without a project are the four general examples; with one, today\'s', () => {
+    expect(starterPrompts([], { withProject: false })).toEqual([
+      'Who is free in the next 4 weeks?',
+      'Who is overloaded this month?',
+      'How is project … planned?',
+      'Which roles have unplanned hours in the next 4 weeks?',
+    ]);
+    expect(starterPrompts(['DEV'], { withProject: true })).toEqual(starterPrompts(['DEV']));
+    expect(starterPrompts(['DEV'], { withProject: true })[0]).toMatch(/best team/i);
+  });
+  it('isStaleResponse keeps a reply started without a project only when asked to', () => {
+    expect(isStaleResponse('', 'p1', { keepsFromNone: true })).toBe(false);
+    expect(isStaleResponse(null, 'p1', { keepsFromNone: true })).toBe(false);
+    expect(isStaleResponse('', 'p1')).toBe(true);
+    expect(isStaleResponse('p1', 'p2', { keepsFromNone: true })).toBe(true);
+    expect(isStaleResponse('p1', '', { keepsFromNone: true })).toBe(true);
+    expect(isStaleResponse('', '', { keepsFromNone: true })).toBe(false);
+    expect(isStaleResponse(null, '')).toBe(false);
+  });
+  it('the help has an entry on general questions quoting the 32 h week', () => {
+    const week = Number(readFileSync(join(ROOT, 'api/src/lib/team-load.js'), 'utf8').match(/WEEKLY_TARGET_HOURS = (\d+)/)[1]);
+    const item = TEAM_ASSISTANT_HELP.items.find(i => i.term === 'General questions');
+    expect(item).toBeTruthy();
+    expect(item.text).toContain(`${week} h`);
+    expect(item.text).toMatch(/without a project/i);
   });
 });
