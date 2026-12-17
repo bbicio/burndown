@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderChatText, rowView, projectOptions, starterPrompts, tableTitle, isStaleResponse, chatPayload, selectionStillValid, shouldSendOnEnter,
-  TEAM_ASSISTANT_HELP, TEAM_SHEET_COLUMNS, describeParams, teamSheetRows, teamExportFilename } from './team-assistant-ui.js';
+  TEAM_ASSISTANT_HELP, TEAM_SHEET_COLUMNS, describeParams, teamSheetRows, proposalView, proposalSheetRows, teamExportFilename } from './team-assistant-ui.js';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -260,5 +260,28 @@ describe('cycle 2a: role labels and the no-tags note', async () => {
     expect(rows[0].values[0]).toBe('=SUM(1)');
     expect(rows[2].values[1]).toBe('<b>x</b>');
     expect(rows.flatMap(r => r.values).every(v => v === null || typeof v === 'string' || typeof v === 'number')).toBe(true);
+  });
+});
+
+describe('proposalView / proposalSheetRows', () => {
+  const person = { name: 'Wendy Writer', roleLabel: 'Medical Writer', score: 82.24, table: 'best', freeBefore: 96, freeAfter: 6, rationale: 'r' };
+  it('proposalView: assigned best, assigned alternative, not covered, no hours left', () => {
+    expect(proposalView({ role: 'W', roleLabel: 'Writer', status: 'assigned', neededHours: 90, person }))
+      .toEqual({ role: 'Writer', person: 'Wendy Writer', jobTitle: 'Medical Writer', isAlternative: false, score: '82.2', needed: '90 h', free: '96 → 6 h', note: '' });
+    expect(proposalView({ role: 'W', status: 'assigned', neededHours: 10, person: { ...person, table: 'alternative' } }).isAlternative).toBe(true);
+    const nc = proposalView({ role: 'W', roleLabel: 'Writer', status: 'not-covered', neededHours: 120, reasonText: 'Nobody in the pool qualifies for this role.' });
+    expect(nc).toMatchObject({ person: 'Not covered', jobTitle: '', score: '', free: '—', note: 'Nobody in the pool qualifies for this role.' });
+    expect(proposalView({ role: 'W', roleLabel: 'Writer', status: 'no-hours-left', neededHours: 0 })).toMatchObject({ person: 'No hours left', needed: '0 h', note: '' });
+  });
+  it('proposalSheetRows keeps a formula-like name as text', () => {
+    const rows = proposalSheetRows([{ role: 'W', roleLabel: 'Writer', status: 'assigned', neededHours: 90, person: { ...person, name: '=SUM(A1)' } },
+      { role: 'Q', status: 'not-covered', neededHours: 5, reasonText: 'Nobody in the pool qualifies for this role.' }]);
+    expect(rows[0]).toEqual({ kind: 'header', values: ['Role', 'Person', 'Job title', 'Source', 'Score', 'Needed h', 'Free h before', 'Free h after', 'Note'] });
+    expect(rows[1].values).toEqual(['Writer', '=SUM(A1)', 'Medical Writer', 'Best', 82.2, 90, 96, 6, '']);
+    expect(rows[2].values).toEqual(['Q', 'Not covered', null, null, null, 5, null, null, 'Nobody in the pool qualifies for this role.']);
+    for (const r of rows) for (const v of r.values) expect(v === null || typeof v === 'string' || typeof v === 'number').toBe(true);
+  });
+  it('How it works mentions the proposed team', () => {
+    expect(TEAM_ASSISTANT_HELP.items.find(i => i.term === 'How it works').text).toContain('Proposed team picks one person per role');
   });
 });

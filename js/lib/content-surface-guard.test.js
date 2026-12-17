@@ -294,7 +294,7 @@ describe('planning grid (2026-11-02, planning redesign)', () => {
 
   it('loads controls.css, cg-controls.js and planning.css after style.css', () => {
     expect(at('css/controls.css?v=')).toBeGreaterThan(at('css/style.css?v='));
-    expect(at('css/planning.css?v=3')).toBeGreaterThan(at('css/controls.css?v='));
+    expect(at('css/planning.css?v=4')).toBeGreaterThan(at('css/controls.css?v='));
     expect(html).toContain('js/cg-controls.js?v=');
   });
   it('planning.css uses tokens only', () => {

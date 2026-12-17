@@ -255,6 +255,8 @@ describe('Team assistant panel — download XLSX', () => {
     best: [{ role: 'DEV', rows: [row('=HYPERLINK("x")')] }],
     alternative: [{ role: 'QA', rows: [], note: 'No alternative.' }],
     available: [{ role: 'DEV', rows: [row('Sara Conti', { currentLoad: undefined })] }],
+    proposed: [{ role: 'DEV', roleLabel: 'Developer', status: 'assigned', neededHours: 40,
+      person: { name: '=SUM(A1)', roleLabel: 'Developer', score: 70, table: 'best', freeBefore: 64, freeAfter: 24, rationale: 'r' } }],
   };
 
   async function runExport(self) {
@@ -280,13 +282,13 @@ describe('Team assistant panel — download XLSX', () => {
     return { sheets, saved: () => saved };
   }
 
-  it('writes Summary, Best, Alternative and Available from the helpers', async () => {
+  it('writes Summary, Proposed team, Best, Alternative and Available from the helpers', async () => {
     const params = { roles: ['DEV'], includeAlternatives: false };
     const { sheets, saved } = await runExport({
       taTables: tables, taParams: params, taProjectId: 'p1',
       taProjectOptions: [{ id: 'p1', label: 'DEMO Valmora – HCP Portal Phase 2' }],
     });
-    expect(sheets.map(s => s.name)).toEqual(['Summary', 'Best', 'Alternative', 'Available']);
+    expect(sheets.map(s => s.name)).toEqual(['Summary', 'Proposed team', 'Best', 'Alternative', 'Available']);
     const summary = sheets[0].rows;
     expect(summary[0]).toEqual(['Project', 'DEMO Valmora – HCP Portal Phase 2']);
     expect(summary[1][0]).toBe('Generated');
@@ -294,12 +296,14 @@ describe('Team assistant panel — download XLSX', () => {
     expect(summary.slice(2).map(r => r[1])).toEqual(window.describeParams(params));
     expect(summary[2][0]).toBe('Constraints');
     ['best', 'alternative', 'available'].forEach((key, i) => {
-      expect(sheets[i + 1].rows).toEqual(window.teamSheetRows(tables[key]).map(r => r.values));
+      expect(sheets[i + 2].rows).toEqual(window.teamSheetRows(tables[key]).map(r => r.values));
     });
+    expect(sheets[1].rows).toEqual(window.proposalSheetRows(tables.proposed).map(r => r.values));
+    expect(sheets[1].rows[1][1]).toBe('=SUM(A1)');
     for (const s of sheets) for (const r of s.rows) for (const v of r) {
       expect(v === null || typeof v === 'string' || typeof v === 'number').toBe(true);
     }
-    expect(sheets[1].rows[2][0]).toBe('=HYPERLINK("x")');
+    expect(sheets[2].rows[2][0]).toBe('=HYPERLINK("x")');
     expect(saved()).toBe(window.teamExportFilename('DEMO Valmora – HCP Portal Phase 2', globalThis.localYmd(new Date())));
   });
 

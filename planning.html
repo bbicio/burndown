@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
   <link rel="stylesheet" href="css/controls.css?v=1">
-  <link rel="stylesheet" href="css/planning.css?v=3">
+  <link rel="stylesheet" href="css/planning.css?v=4">
 </head>
 <body class="pp-fullwidth">
 
@@ -450,6 +450,36 @@
     <p v-if="taFull && !isPhone && !taTables" class="ta-empty">The best, alternative and available teams appear here. Pick a project, then press Calculate team or ask in the chat.</p>
     <template v-if="taTables">
       <p v-for="n in notesText(taNotes)" :key="n" class="ta-note" role="note">{{ n }}</p>
+      <section v-if="(taTables.proposed || []).length" class="ta-section ta-proposed">
+        <h3 class="ta-section-title">Proposed team</h3>
+        <div v-if="isPhone" class="ta-pcards">
+          <div v-for="e in taTables.proposed" :key="'p' + e.role" class="ta-pcard">
+            <div class="ta-pcard-top">
+              <span class="ta-pcard-name" :class="{ 'ta-notcovered': e.status === 'not-covered' }">{{ proposalView(e).person }}</span>
+              <span v-if="proposalView(e).score" class="ta-pcard-score">Score {{ proposalView(e).score }}</span>
+            </div>
+            <div class="ta-pcard-role">{{ proposalView(e).role }}<template v-if="proposalView(e).jobTitle"> · {{ proposalView(e).jobTitle }}</template> <span v-if="proposalView(e).isAlternative" class="pl-pill pl-pill--muted ta-tag">alternative</span></div>
+            <div class="ta-pcard-kpis"><span>Needed {{ proposalView(e).needed }}</span><span>Free {{ proposalView(e).free }}</span></div>
+            <div v-if="proposalView(e).note" class="ta-flags">{{ proposalView(e).note }}</div>
+          </div>
+        </div>
+        <div v-else class="ta-table-wrap">
+          <table class="ta-table">
+            <thead><tr><th>Role</th><th>Person</th><th>Score</th><th>Needed</th><th>Free in window</th></tr></thead>
+            <tbody>
+              <template v-for="e in taTables.proposed" :key="'p' + e.role">
+                <tr>
+                  <td>{{ proposalView(e).role }}</td>
+                  <td><span :class="{ 'ta-notcovered': e.status === 'not-covered' }">{{ proposalView(e).person }}</span>
+                    <div v-if="proposalView(e).jobTitle" class="ta-prop-job">{{ proposalView(e).jobTitle }} <span v-if="proposalView(e).isAlternative" class="pl-pill pl-pill--muted ta-tag">alternative</span></div></td>
+                  <td>{{ proposalView(e).score || '—' }}</td><td>{{ proposalView(e).needed }}</td><td>{{ proposalView(e).free }}</td>
+                </tr>
+                <tr v-if="proposalView(e).note" class="ta-prop-note"><td colspan="5">{{ proposalView(e).note }}</td></tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
       <section v-for="key in ['best', 'alternative', 'available']" :key="key" class="ta-section">
         <h3 class="ta-section-title">{{ tableTitle(key) }}</h3>
         <div v-for="section in taTables[key]" :key="key + section.role" class="ta-role">
@@ -544,7 +574,7 @@
 <script type="module" src="js/lib/planning-calc.js?v=5"></script>
 <script type="module" src="js/lib/planning-model-ui.js?v=1"></script>
 <script type="module" src="js/lib/planning-rows.js?v=6"></script>
-<script type="module" src="js/lib/team-assistant-ui.js?v=6"></script>
+<script type="module" src="js/lib/team-assistant-ui.js?v=7"></script>
 <script defer src="js/clients.js?v=1"></script>
 <script defer src="js/programs.js"></script>
 <script defer src="js/portfolio.js?v=2"></script>
@@ -559,7 +589,7 @@
 
 <script type="module" src="js/pages/planning-overrides.js?v=1"></script>
 
-<script src="js/pages/planning.js?v=3"></script>
+<script src="js/pages/planning.js?v=4"></script>
 
 </body>
 </html>
