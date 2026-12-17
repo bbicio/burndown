@@ -27,30 +27,35 @@ test('parseCsv: BOM, quoted fields with commas and quotes, CRLF', () => {
 });
 
 test('FAMILIES: every discipline of the spec table has its family', () => {
-  assert.equal(FAMILIES['medical writing'], 'Medical');
-  assert.equal(FAMILIES['medical science'], 'Medical');
-  assert.equal(FAMILIES['ux'], 'Creative');
+  assert.equal(FAMILIES['medical writing'], 'Medical writing');
+  assert.equal(FAMILIES['medical science'], 'Medical science');
+  assert.equal(FAMILIES['copy'], 'Copywriting');
+  assert.equal(FAMILIES['content'], 'Content');
+  assert.equal(FAMILIES['design'], 'Visual design');
+  assert.equal(FAMILIES['ux'], 'UX');
   assert.equal(FAMILIES['executive'], 'Account');
-  assert.equal(FAMILIES['qa'], 'Development');
-  assert.equal(Object.keys(FAMILIES).length, 16);
+  assert.equal(FAMILIES['qa'], 'QA');
+  assert.equal(Object.keys(FAMILIES).length, 17);
 });
 
 const row = (code, department, discipline, seniority, description = '') => ({ code, department, discipline, seniority, description });
 const db = (id, code, extra = {}) => ({ id, code, version: 3, department: null, discipline: null, family: null, seniority: null, description: null, ...extra });
 
-test('planChanges: family from the discipline, the two corrections, GREENLIGHT untouched, aligned roles left out, missing codes listed', () => {
+test('planChanges: family from the discipline, the corrections, GREENLIGHT untouched, aligned roles left out, missing codes listed', () => {
   const csv = [
     row('HWGACCSVS - DIRECTOR', 'Account Services', 'Account', '6', 'Leads the account.'),
     row('HWGDEV', 'Development', 'Development', ''),
     row('HWGINTERN - MEDICAL', 'Medical', 'Medical writing', '1'),
+    row('HWGCREAT - CONTENT SPECIALIST', 'Creative', 'Copy', '4'),
+    row('HWGMEDICAL - SR STRATEGIST', 'Medical', 'Medical science', '5'),
     row('GREENLIGHT SHARED RESOURCE', '', '', ''),
     row('hwgcopy - writer ', 'Creative', ' copy ', '4'),
     row('NOT IN DB', 'X', 'Data', '2'),
   ];
   const roles = [
     db('1', 'HWGACCSVS - DIRECTOR'), db('2', 'HWGDEV'), db('3', 'HWGINTERN - MEDICAL'), db('4', 'GREENLIGHT SHARED RESOURCE'),
-    db('5', 'HWGCOPY - WRITER', { department: 'Creative', discipline: 'Copy', family: 'Creative', seniority: 4 }),
-    db('6', 'ONLY IN DB'),
+    db('5', 'HWGCOPY - WRITER', { department: 'Creative', discipline: 'Copy', family: 'Copywriting', seniority: 4 }),
+    db('6', 'ONLY IN DB'), db('7', 'HWGCREAT - CONTENT SPECIALIST'), db('8', 'HWGMEDICAL - SR STRATEGIST'),
   ];
   const p = planChanges(csv, roles);
   const byCode = Object.fromEntries(p.changes.map(c => [c.code, c]));
@@ -58,7 +63,9 @@ test('planChanges: family from the discipline, the two corrections, GREENLIGHT u
     set: { department: 'Account Services', discipline: 'Account', family: 'Account', seniority: 6, description: 'Leads the account.' } });
   assert.equal(byCode.HWGDEV.set.seniority, 1);
   assert.equal(byCode.HWGDEV.set.family, 'Development');
-  assert.deepEqual([byCode['HWGINTERN - MEDICAL'].set.discipline, byCode['HWGINTERN - MEDICAL'].set.family], ['Medical science', 'Medical']);
+  assert.deepEqual([byCode['HWGINTERN - MEDICAL'].set.discipline, byCode['HWGINTERN - MEDICAL'].set.family], ['Medical science', 'Medical science']);
+  assert.deepEqual([byCode['HWGCREAT - CONTENT SPECIALIST'].set.discipline, byCode['HWGCREAT - CONTENT SPECIALIST'].set.family], ['Content', 'Content']);
+  assert.deepEqual([byCode['HWGMEDICAL - SR STRATEGIST'].set.discipline, byCode['HWGMEDICAL - SR STRATEGIST'].set.family], ['Medical writing', 'Medical writing']);
   assert.equal(byCode['GREENLIGHT SHARED RESOURCE'], undefined);
   assert.equal(byCode['HWGCOPY - WRITER'], undefined);
   assert.deepEqual(p.missingInDb, ['NOT IN DB']);

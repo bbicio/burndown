@@ -18,13 +18,21 @@ const FIELDS = ['department', 'discipline', 'family', 'seniority', 'description'
 const CASELESS = ['department', 'discipline', 'family'];
 const lc = s => String(s || '').trim().toLowerCase();
 
-// The family of each discipline of the rate card (spec §3), by lower-case discipline. Used only here:
-// after the load, disciplines and families are managed from the Roles page.
+// The family of each discipline (spec §3, narrowed by the user's decision 2026-12-17: a family holds only
+// the disciplines that can stand in for each other), by lower-case discipline. Used only here: after the
+// load, disciplines and families are managed from the Roles page.
 const FAMILY_TABLE = {
-  Medical: ['Medical writing', 'Medical science'],
-  Creative: ['Copy', 'Design', 'Creative direction', 'Video', 'UX'],
+  'Medical writing': ['Medical writing'],
+  'Medical science': ['Medical science'],
+  Copywriting: ['Copy'],
+  Content: ['Content'],
+  'Visual design': ['Design'],
+  UX: ['UX'],
+  Video: ['Video'],
+  'Creative direction': ['Creative direction'],
   Account: ['Account', 'Executive'],
-  Development: ['Development', 'QA'],
+  Development: ['Development'],
+  QA: ['QA'],
   Data: ['Data'],
   'Health innovation': ['Health innovation'],
   'Project management': ['Project management'],
@@ -33,10 +41,12 @@ const FAMILY_TABLE = {
 };
 const FAMILIES = Object.fromEntries(Object.entries(FAMILY_TABLE).flatMap(([family, ds]) => ds.map(d => [lc(d), family])));
 
-// Fixed corrections of the rate card (user decisions 2026-12-16), by lower-case code.
+// Fixed corrections of the rate card (user decisions 2026-12-16 and 2026-12-17), by lower-case code.
 const CORRECTIONS = {
   hwgdev: { seniority: '1' },
   'hwgintern - medical': { discipline: 'Medical science' },
+  'hwgcreat - content specialist': { discipline: 'Content' },
+  'hwgmedical - sr strategist': { discipline: 'Medical writing' },
 };
 
 // argv: process.argv.slice(2). Never echoes a credential back.
