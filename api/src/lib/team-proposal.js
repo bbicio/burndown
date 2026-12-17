@@ -91,10 +91,15 @@ function proposeTeam({ roles, loads }) {
       e.reasonText = 'Nobody in the pool qualifies for this role.';
     } else {
       const had = new Set(r.candidates.filter(c => initialFree.get(`${i}|${c.resourceId}`) >= r.neededHours - EPS).map(c => c.resourceId));
-      // Name only the assignments that took hours from this role's weeks: those are the ones that used up the capacity.
-      const took = assignments
-        .filter(a => had.has(a.resourceId) && r.weeks.some(k => a.used.has(k)))
-        .map(a => `${a.name} → ${roles[a.roleIdx].label}`);
+      // One entry per candidate, naming only the assignments that took hours from this role's weeks:
+      // those are the ones that used up the capacity.
+      const byPerson = new Map(); // resourceId → { name, labels }, in assignment order
+      for (const a of assignments) {
+        if (!had.has(a.resourceId) || !r.weeks.some(k => a.used.has(k))) continue;
+        if (!byPerson.has(a.resourceId)) byPerson.set(a.resourceId, { name: a.name, labels: [] });
+        byPerson.get(a.resourceId).labels.push(roles[a.roleIdx].label);
+      }
+      const took = [...byPerson.values()].map(p => `${p.name} → ${p.labels.join(', ')}`);
       if (took.length) {
         e.reason = REASONS['capacity-taken'];
         e.reasonText = `The candidates with enough free hours were assigned to other roles: ${took.join(', ')}.`;

@@ -105,6 +105,17 @@ test('capacity-taken names the assignment that used the hours of this role\'s we
   assert.equal(out.R2.reasonText, 'The candidates with enough free hours were assigned to other roles: A → Role 3.');
 });
 
+test('capacity-taken lists each candidate once, with every role that used this role\'s weeks', () => {
+  const roles = [
+    role('R1', 64, [cand('a', 'A', 90)], { weeks: ['w1', 'w2'] }),
+    role('R2', 10, [cand('a', 'A', 70)], { weeks: ['w2', 'w3'] }),
+    role('R3', 64, [cand('a', 'A', 80)], { weeks: ['w3', 'w4'] }),
+  ];
+  const out = byRole(proposeTeam({ roles, loads: new Map() }));
+  assert.equal(out.R2.reason, 'capacity-taken');
+  assert.equal(out.R2.reasonText, 'The candidates with enough free hours were assigned to other roles: A → Role 1, Role 3.');
+});
+
 test('no hours left wins over a missing window', () => {
   const out = proposeTeam({ roles: [role('R1', 0, [cand('a', 'A', 50)], { weeks: [], window: null })], loads: new Map() });
   assert.equal(out[0].status, 'no-hours-left');
