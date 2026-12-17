@@ -127,7 +127,11 @@ The attributes of a role (`department`, `discipline`, `family`, `seniority`, `de
 
 - `normalizeRoleAttributes(input)` → `{ value, error }`: only the attribute keys present in `input`; texts trimmed, an empty one `null`; `department`/`discipline`/`family` at most 100 characters, `description` at most 2000; `seniority` a whole number 1-9 or `null`. The roles routes answer an `error` with `400 { error, code: 'ROLE_RULE' }`.
 - `rolesToMove(roleId, discipline, family, roles)` → `[{ id, code }]`: the other roles of the discipline whose family differs, compared without case and outer spaces. A discipline has one family: saving a role with discipline D and family F moves the whole of D to F.
-- `alternativeAllowed(candidate, required)` → `null` or the reason: `'no family or seniority in Master Data'` (either side), `'other family'`, `'seniority out of range'` (allowed from `required.seniority - SENIORITY_BELOW` to `+ SENIORITY_ABOVE`, `3` and `2`).
+- `alternativeAllowed(candidate, required, window = DEFAULT_SENIORITY_WINDOW)` → `null` or the reason: `'no family or seniority in Master Data'` (either side), `'other family'`, or `seniority out of range: <c> is not within <from>–<to> (<below> below, <above> above the required <r>)`, the range clamped to 1..9. The window `{ below, above }` is the one stored in `team_assistant_settings` (migration `040`); `DEFAULT_SENIORITY_WINDOW` is `{ below: 2, above: 1 }`.
+- `normalizeSeniorityWindow(input)` → `{ value: { below, above } | null, error }`: reads `seniorityBelow` and `seniorityAbove`, each a JS number, whole, 0-8 (a string is an error).
+- `seniorityDistance(candidateInfo, requiredInfo, sameRole)` → `0` for the same job title, `|c − r|`, or `Infinity` when unknown: the last ranking criterion before the name.
+- `seniorityWindowOf(row)` → `{ below, above }` of a `team_assistant_settings` row, the default when the row is missing.
+- `loadSeniorityWindow(query)` → `{ below, above, version }`: the stored row read through the given `query`; a missing row, or a missing table (`42P01`, a stack where migration `040` is not applied yet), gives the default with `version: 0`, any other error is thrown. Used by `GET /api/app-settings/team-assistant` and by the Team assistant's `prepare`, so a stack without the migration keeps `/rank` and `/chat` working.
 
 ## dates.js (2026-10-24, dates C1)
 

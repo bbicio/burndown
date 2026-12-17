@@ -24,7 +24,7 @@ import { serverWrites, apiWriteMethods, clientWrites, callSpans, functionBodies,
 const ROOT = join(__dirname, '..');
 
 const REGISTERED_TABLES = ['roles', 'ratecards', 'ratecard_entries', 'programs', 'projects', 'cost_grids', 'cost_grid_versions',
-  'phases', 'tasks', 'task_roles', 'project_tasks', 'cg_version_projects'];
+  'phases', 'tasks', 'task_roles', 'project_tasks', 'cg_version_projects', 'team_assistant_settings'];
 
 // Save steps: functions whose writes count as inside versionedWrite(, because every call of them, in any
 // server file, must sit inside the arguments of a versionedWrite( call.

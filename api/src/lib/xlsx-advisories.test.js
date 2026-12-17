@@ -77,9 +77,10 @@ test('a concurrent request is answered during the read', async () => {
     // The first fetch of the process loads its HTTP client; under a loaded CPU that alone took most of the limit.
     // Warm it up so the clock measures only the read stalling the event loop.
     await (await fetch(url)).text();
+    const payload = buildRedosXlsx();                 // built outside the timed part: only the read may stall the loop
     const started = Date.now();
     const pending = fetch(url);
-    try { read(buildRedosXlsx()); } catch { /* refused */ }
+    try { read(payload); } catch { /* refused */ }
     const res = await pending;
     assert.strictEqual(res.status, 200);
     assert.ok(Date.now() - started < STALL_LIMIT_MS, `answered after ${Date.now() - started} ms`);

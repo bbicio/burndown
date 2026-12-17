@@ -23,3 +23,9 @@ See `docs/pages/terms-editor.md` for the `_terms-editor.html` UI this backs.
 ## Privacy contact (2026-11)
 
 `GET /privacy-contact` (`requireAuth`): `{ name, email }` read from the `PRIVACY_CONTACT_EMAIL` / `PRIVACY_CONTACT_NAME` environment variables of the `api` container (`docker-compose.yml`, `.env.example`), trimmed. An empty email answers `{ name: null, email: null }` whatever the name, and `profile.html`'s Privacy & data section then hides its "Questions about your data?" card.
+
+## Team assistant alternatives window (2026-12)
+
+`GET /api/app-settings/team-assistant` (`requireAuth, requireAdmin`): `{ seniorityBelow, seniorityAbove, version }`, the seniority window of the Team assistant's alternatives; the default `2`/`1` with `version: 0` when the row of `team_assistant_settings` is missing, or the table itself (migration `040` not applied); a `PUT` then answers `404` (no row) or fails (no table) until the migration is applied. A plain user gets `403`.
+
+`PUT /api/app-settings/team-assistant` (`requireAuth, requireAdmin`): body `{ seniorityBelow, seniorityAbove, version }`, each a JS number, whole, 0-8; answers the same shape. One `versionedWrite` (entity `team_assistant_settings`, one `change_log` row). `400 { error, code: 'SETTING_RULE' }` for a string, a fraction, a value out of range or a missing field (nothing written); `409 { error, code: 'STALE', version }` when `version` is not the stored one; `403` for a plain user. The Team assistant reads the row on every request (`api/src/services/planning-assistant.js`), so a change applies to the next one. UI: the "Team assistant alternatives" section of `master-roles.html` ([docs/pages/config.md](../pages/config.md)); the rule: [docs/api/lib.md](lib.md) (`role-attributes.js`). Tests: `test-api.js` `TW-01..TW-06`.

@@ -14,6 +14,7 @@ const { resolveExcluded, checkTags } = require('../lib/team-params');
 const { buildRequirement } = require('../lib/team-requirement');
 const { loadWindow, unionWindow, loadByResource } = require('../lib/team-load');
 const { rankTeam, explainResource } = require('../lib/team-ranking');
+const { loadSeniorityWindow } = require('../lib/role-attributes');
 
 const fail = (status, message, fields) => Object.assign(new Error(message), { status, fields });
 const lc = s => String(s || '').trim().toLowerCase();
@@ -44,7 +45,7 @@ async function prepare({ projectId }) {
   const project = data.projects.get(projectId);
   if (!project) throw fail(404, 'Project not found');
 
-  const [tagsRes, linksRes, resRes, vocab, listsRes, rolesRes] = await Promise.all([
+  const [tagsRes, linksRes, resRes, vocab, listsRes, rolesRes, windowRes] = await Promise.all([
     query(`SELECT al.slug, al.name AS list_name, ali.id AS item_id, ali.label
            FROM project_tags pt
            JOIN attribute_list_items ali ON ali.id = pt.item_id
@@ -58,6 +59,7 @@ async function prepare({ projectId }) {
            FROM attribute_lists al LEFT JOIN attribute_list_items ali ON ali.list_id = al.id
            ORDER BY al.name, ali.label`),
     query('SELECT code, label, department, discipline, family, seniority FROM roles'),
+    loadSeniorityWindow(query),
   ]);
   // Keyed by the lower-case code: role codes are compared case-insensitively everywhere.
   const roleInfo = new Map(rolesRes.rows.map(r => [lc(r.code), {
@@ -93,7 +95,7 @@ async function prepare({ projectId }) {
   return {
     data, project, projectId,
     tags: tagsRes.rows.map(t => ({ slug: t.slug, listName: t.list_name, itemId: t.item_id, label: t.label })),
-    projectTopics, taskTopics, resources, attributeLists: [...listMap.values()], roleInfo, valuesInUse,
+    projectTopics, taskTopics, resources, attributeLists: [...listMap.values()], roleInfo, valuesInUse, seniorityWindow: { below: windowRes.below, above: windowRes.above },
     matchCtx: buildMatchContext(data.resources, data.aliases),
     actuals: data.actuals.get(projectId) || [],
   };
@@ -184,7 +186,7 @@ function rank(ctx, { params, asOf }) {
   const c = compute(ctx, { params, asOfStr: asOf });
   const tables = rankTeam({
     requirement: c.requirement, resources: ctx.resources, loads: c.loads, asOf: c.asOf,
-    params, excludedIds: c.excludedIds, projectHours: c.projectHours, roleInfo: ctx.roleInfo,
+    params, excludedIds: c.excludedIds, projectHours: c.projectHours, roleInfo: ctx.roleInfo, seniorityWindow: ctx.seniorityWindow,
   });
   return { requirement: summarize(c.requirement, ctx.roleInfo), tables, params, notes: notesOf(c.requirement) };
 }
@@ -193,7 +195,7 @@ function explain(ctx, { name, role, params, asOf }) {
   const c = compute(ctx, { params, asOfStr: asOf });
   return explainResource({
     requirement: c.requirement, resources: ctx.resources, loads: c.loads, asOf: c.asOf,
-    params, projectHours: c.projectHours, excludedIds: c.excludedIds, name, roleCode: role, roleInfo: ctx.roleInfo,
+    params, projectHours: c.projectHours, excludedIds: c.excludedIds, name, roleCode: role, roleInfo: ctx.roleInfo, seniorityWindow: ctx.seniorityWindow,
   });
 }
 

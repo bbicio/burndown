@@ -537,6 +537,12 @@
 | RA-07 | Concurrent saves of one discipline | Two roles of the same discipline; five times, `PATCH` both at once with different families | Never a 500; after each round both roles have the same family (one save wins, the other moves or gets 409 `STALE`) | ✓ |
 | RA-08 | The move ignores the letter case of the id | `PATCH /api/roles/<ID IN UPPER CASE>` with a new family | 200 with the other role of the discipline in `moved`, and it has the new family | ✓ |
 | RA-06 | A description with markup is stored as sent | `PATCH` with a description holding `<script>` | Saved and returned unchanged (the Roles page shows it as text) | ✓ |
+| TW-01 | Team assistant window is readable (2026-12-17) | `GET /api/app-settings/team-assistant` as admin | 200 with `seniorityBelow` and `seniorityAbove` whole numbers 0..8 and an integer `version` | ✓ |
+| TW-02 | The window is saved through the save contract | `PUT` `{ seniorityBelow: 1, seniorityAbove: 0, version }` | 200 with the values and version +1; one `change_log` row with `entity_type = 'team_assistant_settings'` | ✓ |
+| TW-03 | Invalid windows are refused | `PUT` with `"2"`, `2.5`, `-1`, `9`, and with `seniorityAbove` missing | Each 400 `SETTING_RULE`; version and `change_log` unchanged | ✓ |
+| TW-04 | Only admins read or write the window | `GET` and `PUT` as a plain user | 403 | ✓ |
+| TW-05 | A stale window save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
+| TW-06 | A new window applies without a restart | Role of seniority 4 required; a family-mate of seniority 5 with history; `PUT` 0/0 then 0/1, `POST /api/planning-assistant/rank` after each | With 0/0 the person is not in `alternative`; with 0/1 the next `/rank` lists them | ✓ |
 
 ---
 
@@ -1252,6 +1258,7 @@ Project/task descriptions, the shared competence-topic vocabulary and its LLM ex
 | PA-M9 | Planning shows data right after load (regression fixed 2026-09-30) | With at least one active project, open `/planning.html` | The views list the projects at once (not "No resource data found") and the Team assistant project select lists them | |
 | PA-M10 | Live faithfulness evaluation (2026-12-16) | With `ANTHROPIC_API_KEY` set, from `api/` run `node src/scripts/assistant-eval-live.js` (optionally `--scenario <id>`, `--save <folder outside the repo>`) | One line per scenario and turn: `ok`, or the issues of `checkReply` and of the judge (or `judge error`); with `--save` one JSON per scenario in the folder; exit code 0. In `S-challenge` (Carla Copy challenged as the Medical Writer alternative) the second reply calls `explain_resource` and answers with its table, score and reason instead of reversing the proposal. Record the issues found |  |
 | PA-M11 | Proposed team section and sheet (2026-12-17) | Calculate the team of a project with two roles; open the panel in the drawer, in full screen and on a phone; download the XLSX; if possible give a resource the name `=SUM(A1)` or `<script>x</script>` first | "Proposed team" is above the three tables in all three layouts with one row per role; a role nobody can take shows "Not covered" with the reason; an alternative is marked "alternative"; the XLSX has a "Proposed team" sheet right after Summary; the odd name appears as text in the panel and the sheet, never as a formula or markup | |
+| PA-M12 | Before/after alternatives on real data (2026-12-17) | On a stack with the real data, from `api/` run `SEED_URL=<url> SEED_EMAIL=… SEED_PASSWORD=… node src/scripts/team-alternatives-dump.js <project> …` with the old code, then again with the new one (and the window set in Master Data → Roles & rates), and diff the outputs | Per project and role, the alternatives that entered or left are only job titles of the role's family whose seniority moved in or out of the window; among equal scores the nearer seniority comes first; the golden metric of `team-golden-real.js` does not drop without a reason | |
 
 ## 27. Hardening (2026-09-30)
 

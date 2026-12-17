@@ -291,6 +291,7 @@ erDiagram
   login_challenges }o--|| users : "user_id"
   trusted_devices }o--|| users : "user_id"
   app_settings }o--o| users : "updated_by"
+  team_assistant_settings }o--o| users : "updated_by"
   terms_versions }o--o| users : "published_by"
 ```
 
@@ -350,6 +351,16 @@ app_settings (                        -- migration 015: generic key/value store 
 -- Seeded rows: 'terms_version' (integer string), 'terms_content' (HTML) — now repurposed as
 -- pure draft storage (migration 019, see terms_versions below); no longer read by the
 -- acceptance gate or by GET /api/auth/me's current_terms_version.
+
+team_assistant_settings (             -- migration 040: single row (id = 1), a save-contract entity
+  id              SMALLINT PRIMARY KEY CHECK (id = 1),
+  seniority_below SMALLINT NOT NULL CHECK (seniority_below BETWEEN 0 AND 8),
+  seniority_above SMALLINT NOT NULL CHECK (seniority_above BETWEEN 0 AND 8),
+  version         INTEGER  NOT NULL DEFAULT 0,
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by      UUID REFERENCES users(id) ON DELETE SET NULL
+)
+-- The seniority window of the Team assistant's alternatives; seeded 2 below / 1 above.
 
 terms_versions (                      -- migration 019: immutable, append-only, never UPDATEd/DELETEd
   id           UUID PRIMARY KEY,
@@ -1128,6 +1139,8 @@ Every POT route counts a proposal once, through its reference version (`pot_v`, 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
 | GET | /api/app-settings/privacy-contact | ✅ | `{ name, email }` from `PRIVACY_CONTACT_NAME`/`PRIVACY_CONTACT_EMAIL`; both `null` when the email is unset |
+| GET | /api/app-settings/team-assistant | admin | (2026-12-17) `{ seniorityBelow, seniorityAbove, version }`: the seniority window of the Team assistant's alternatives (default 2 below / 1 above, `version: 0` when the row is missing) — `docs/api/app-settings.md` |
+| PUT | /api/app-settings/team-assistant | admin | (2026-12-17) `{ seniorityBelow, seniorityAbove, version }`, whole numbers 0-8, through `versionedWrite`; **400 `{ code: 'SETTING_RULE' }`** for an invalid value, **409 `STALE`** for an old version |
 | GET | /api/app-settings/terms | ✅ | Returns `{ version, content, updatedAt, updatedBy }` for the **latest published** version (from `terms_versions`) — used by `terms.html`'s acceptance gate. Response shape unchanged from before this feature |
 | GET | /api/app-settings/terms/draft | **sysadmin** | The in-progress draft (`app_settings.terms_content`/`terms_version`), same response shape as above — what `_terms-editor.html` loads into its textarea |
 | GET | /api/app-settings/terms/versions | **sysadmin** | List of published versions, no `content` field: `[{ version, publishedAt, publishedBy }, ...]` DESC by version |

@@ -7,7 +7,7 @@ const { proposeTeam } = require('./team-proposal');
 const { scoreResource, matchedTagHours, MIN_ALT_SCORE, LOW_SCORE } = require('./team-scoring');
 const { normalizeName } = require('./match-resource');
 const { slugify } = require('./slugify');
-const { alternativeAllowed } = require('./role-attributes');
+const { alternativeAllowed, seniorityDistance, DEFAULT_SENIORITY_WINDOW } = require('./role-attributes');
 
 const lc = s => String(s || '').trim().toLowerCase();
 const round1 = n => Math.round(n * 10) / 10;
@@ -67,7 +67,7 @@ const infoFor = roleInfo => code => (roleInfo && (roleInfo.get(lc(code)) || role
 const labelFor = roleInfo => { const infoOf = infoFor(roleInfo); return code => infoOf(code).label || code; };
 const attributesOf = i => ({ department: i.department || null, discipline: i.discipline || null, family: i.family || null });
 
-function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, projectHours, roleInfo }) {
+function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, projectHours, roleInfo, seniorityWindow = DEFAULT_SENIORITY_WINDOW }) {
   const topN = params.topN || 3;
   const infoOf = infoFor(roleInfo);
   const labelOf = labelFor(roleInfo);
@@ -115,12 +115,15 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
 
     // 2. alternative: other roles of the same family and a near seniority, role component excluded
     const required = infoOf(role.code);
+    // The nearer seniority first; a job title of unknown seniority is the farthest.
+    const dist = row => seniorityDistance(infoOf(row.roleCode), required, lc(row.roleCode) === lc(role.code));
+    const bySeniority = (a, b) => dist(a) - dist(b);
     const requiredKnown = alternativeAllowed(required, required) === null;
-    const altScored = other.filter(r => r.profile && alternativeAllowed(infoOf(r.roleCode), required) === null)
+    const altScored = other.filter(r => r.profile && alternativeAllowed(infoOf(r.roleCode), required, seniorityWindow) === null)
       .map(r => ({ r, sc: scoreResource(r.profile, role, reqTags, { includeRole: false }) }))
       .filter(x => x.sc.score >= MIN_ALT_SCORE);
     const altRows = params.includeAlternatives === false ? []
-      : altScored.map(x => makeRow(x.r, x.sc).row).sort((a, b) => b.score - a.score || byName(a, b)).slice(0, topN);
+      : altScored.map(x => makeRow(x.r, x.sc).row).sort((a, b) => b.score - a.score || bySeniority(a, b) || byName(a, b)).slice(0, topN);
     let altNote = null;
     if (params.includeAlternatives === false) altNote = 'Alternatives are switched off.';
     else if (!requiredKnown) altNote = NO_FAMILY_NOTE;
@@ -146,7 +149,7 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
       candidates: availRows.map(r => ({ resourceId: r.resourceId, name: r.name, roleCode: r.roleCode, roleLabel: r.roleLabel,
         score: r.score, table: tableOf.get(r.resourceId) || 'alternative', rationale: r.rationale })),
     });
-    availRows.sort((a, b) => b.rank - a.rank || (b.freeAvg ?? -1) - (a.freeAvg ?? -1) || byName(a, b));
+    availRows.sort((a, b) => b.rank - a.rank || (b.freeAvg ?? -1) - (a.freeAvg ?? -1) || bySeniority(a, b) || byName(a, b));
     out.available.push({ role: role.code, roleLabel: labelOf(role.code), rows: availRows.slice(0, topN),
       note: availRows.length ? null : 'Nobody matches these constraints.' });
   }
@@ -157,7 +160,7 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
 // Why is X (not) among the best for a role? Returns ONE score — the one of the table X is in for that role
 // (usedInTable 'best' | 'alternative', or null with the reason) — its breakdown, and availability.
 // The tables are recomputed for that role alone, so the answer always agrees with what rankTeam shows.
-function explainResource({ requirement, resources, loads, asOf, params, projectHours, name, roleCode, excludedIds = new Set(), roleInfo }) {
+function explainResource({ requirement, resources, loads, asOf, params, projectHours, name, roleCode, excludedIds = new Set(), roleInfo, seniorityWindow = DEFAULT_SENIORITY_WINDOW }) {
   params = params || {};
   const role = requirement.roles.find(r => lc(r.code) === lc(roleCode));
   if (!role) return { error: `Role "${roleCode}" is not required by this project` };
@@ -178,12 +181,12 @@ function explainResource({ requirement, resources, loads, asOf, params, projectH
   const infoOf = infoFor(roleInfo);
   const labelOf = labelFor(roleInfo);
   const tables = rankTeam({ requirement: { ...requirement, roles: [role] }, resources, loads, asOf,
-    params: { ...params, roles: undefined, topN: Infinity }, excludedIds, projectHours, roleInfo });
+    params: { ...params, roles: undefined, topN: Infinity }, excludedIds, projectHours, roleInfo, seniorityWindow });
   const inTable = t => (tables[t][0] ? tables[t][0].rows.find(x => x.resourceId === r.id) : null);
   const usedInTable = inTable('best') ? 'best' : inTable('alternative') ? 'alternative' : null;
   let reason;
   if (!usedInTable) {
-    const notAllowed = sameRole ? null : alternativeAllowed(infoOf(r.roleCode), infoOf(role.code));
+    const notAllowed = sameRole ? null : alternativeAllowed(infoOf(r.roleCode), infoOf(role.code), seniorityWindow);
     if (notInPool) reason = notInPool;
     else if (!r.profile) reason = 'no actuals matched';
     else if (params.includeAlternatives === false) reason = 'alternatives are switched off';
@@ -202,7 +205,7 @@ function explainResource({ requirement, resources, loads, asOf, params, projectH
     ...(notInPool ? { notInPool } : {}),
     components: Object.entries(used.components).map(([component, c]) => ({ component, weight: c.weight, value: Math.round(c.value * 1000) / 1000 })),
     evidence: used.evidence,
-    minAlternativeScore: MIN_ALT_SCORE, lowScoreThreshold: LOW_SCORE,
+    minAlternativeScore: MIN_ALT_SCORE, seniorityWindow: { ...seniorityWindow }, lowScoreThreshold: LOW_SCORE,
     freeAvg: av ? av.freeAvg : null, freeMin: av ? av.freeMin : null,
     currentLoad: currentLoad(loads.get(r.id), asOf), hoursOnProject: projectHours.get(r.id) || 0,
   };

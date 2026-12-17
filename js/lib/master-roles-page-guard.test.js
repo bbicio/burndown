@@ -172,3 +172,39 @@ describe('master-roles responsive layout', () => {
     expect(html).toContain(':aria-pressed="missingOnly"');
   });
 });
+
+describe('team assistant alternatives', () => {
+  it('has the section with the two selects 0..8 and Save', () => {
+    expect(html).toContain('<h2 class="md-card-title">Team assistant alternatives</h2>');
+    expect(html).toContain('Alternatives come from roles of the same family with a seniority within this window of the required one.');
+    expect(html).toContain('Seniority levels below');
+    expect(html).toContain('Seniority levels above');
+    expect(html).toMatch(/v-for="n in 9"[^>]*:value="n - 1"/);
+  });
+  it('saves through apiSave with the version and adopts the answer', () => {
+    const save = between('async saveTeamAssistant()', 'reloadTeamAssistant(');
+    expect(save).toContain("window.apiSave('PUT', '/app-settings/team-assistant', { seniorityBelow: this.ta.below, seniorityAbove: this.ta.above, version: this.ta.version })");
+    expect(save).toContain('this.adoptTeamAssistant(res.data)');
+    expect(between('adoptTeamAssistant(s) {', 'async saveTeamAssistant()')).toContain('below: s.seniorityBelow');
+  });
+  it('a conflict offers Reload', () => {
+    const save = between('async saveTeamAssistant()', 'reloadTeamAssistant(');
+    expect(save).toContain("res.kind === 'conflict'");
+    expect(save).toContain('reloadable');
+  });
+  it('an answer lost or a missing row offers Reload too, like the role panel', () => {
+    const save = between('async saveTeamAssistant()', 'reloadTeamAssistant(');
+    expect(save).toContain("this.ta.reloadable = res.kind === 'conflict' || res.kind === 'unknown' || res.status === 404;");
+  });
+  it('a reload of the roles keeps unsaved window edits, and a failed read of the window does not block the page', () => {
+    const load = between('async loadAll()', 'adoptTeamAssistant(s) {');
+    expect(load).toContain('if (!this.taDirty) this.adoptTeamAssistant(ta);');
+    expect(load).toContain('Api.appSettings.teamAssistant().catch(');
+    // the defaults shown after a failed read are not the window in use: offer the retry
+    expect(load).toContain('if (ta.error) { this.ta.error = ta.error; this.ta.reloadable = true; }');
+  });
+  it('the panel hint reads the window in use', () => {
+    expect(html).toContain('{{ taHint }}');
+    expect(html).not.toContain('only roles of the same family with a near seniority');
+  });
+});

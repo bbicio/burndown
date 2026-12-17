@@ -2,7 +2,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  normalizeRoleAttributes, rolesToMove, alternativeAllowed, SENIORITY_BELOW, SENIORITY_ABOVE,
+  normalizeRoleAttributes, rolesToMove, alternativeAllowed, DEFAULT_SENIORITY_WINDOW,
+  normalizeSeniorityWindow, seniorityDistance, seniorityWindowOf, loadSeniorityWindow,
 } = require('./role-attributes');
 
 test('empty strings become null', () => {
@@ -59,13 +60,56 @@ test('rolesToMove finds the other roles of the discipline with another family, c
   assert.deepEqual(rolesToMove('r1', 'Medical writing', 'Medical', null), []);
 });
 
-test('alternativeAllowed', () => {
-  assert.equal(SENIORITY_BELOW, 3);
-  assert.equal(SENIORITY_ABOVE, 2);
+test('alternativeAllowed — default window 2 below, 1 above', () => {
+  assert.deepEqual(DEFAULT_SENIORITY_WINDOW, { below: 2, above: 1 });
   const req = { family: 'Medical', seniority: 4 };
-  for (const s of [1, 2, 3, 4, 5, 6]) assert.equal(alternativeAllowed({ family: 'medical ', seniority: s }, req), null, String(s));
-  assert.equal(alternativeAllowed({ family: 'Medical', seniority: 7 }, req), 'seniority out of range');
-  assert.equal(alternativeAllowed({ family: 'Medical', seniority: 0 }, req), 'seniority out of range');
+  for (const s of [2, 3, 4, 5]) assert.equal(alternativeAllowed({ family: 'medical ', seniority: s }, req), null, String(s));
+  assert.equal(alternativeAllowed({ family: 'Medical', seniority: 1 }, req),
+    'seniority out of range: 1 is not within 2–5 (2 below, 1 above the required 4)');
+  assert.equal(alternativeAllowed({ family: 'Medical', seniority: 6 }, req),
+    'seniority out of range: 6 is not within 2–5 (2 below, 1 above the required 4)');
+});
+test('alternativeAllowed — a passed window', () => {
+  const req = { family: 'Medical', seniority: 4 };
+  assert.equal(alternativeAllowed({ family: 'Medical', seniority: 4 }, req, { below: 0, above: 0 }), null);
+  assert.match(alternativeAllowed({ family: 'Medical', seniority: 5 }, req, { below: 0, above: 0 }), /^seniority out of range: 5 is not within 4–4 \(0 below, 0 above the required 4\)$/);
+  assert.equal(alternativeAllowed({ family: 'Medical', seniority: 1 }, req, { below: 3, above: 2 }), null);
+});
+test('the reason clamps the allowed range to 1..9', () => {
+  assert.equal(alternativeAllowed({ family: 'M', seniority: 3 }, { family: 'M', seniority: 1 }),
+    'seniority out of range: 3 is not within 1–2 (2 below, 1 above the required 1)');
+  assert.equal(alternativeAllowed({ family: 'M', seniority: 6 }, { family: 'M', seniority: 9 }),
+    'seniority out of range: 6 is not within 7–9 (2 below, 1 above the required 9)');
+});
+test('normalizeSeniorityWindow refuses strings and missing fields', () => {
+  assert.deepEqual(normalizeSeniorityWindow({ seniorityBelow: 0, seniorityAbove: 8 }), { value: { below: 0, above: 8 }, error: null });
+  const below = 'seniorityBelow must be a whole number from 0 to 8';
+  const above = 'seniorityAbove must be a whole number from 0 to 8';
+  for (const b of ['2', 2.5, -1, 9, null, undefined]) assert.equal(normalizeSeniorityWindow({ seniorityBelow: b, seniorityAbove: 1 }).error, below, String(b));
+  assert.equal(normalizeSeniorityWindow({ seniorityBelow: 2 }).error, above);
+  assert.equal(normalizeSeniorityWindow(null).error, below);
+});
+test('seniorityDistance', () => {
+  assert.equal(seniorityDistance({ seniority: 2 }, { seniority: 4 }, false), 2);
+  assert.equal(seniorityDistance({ seniority: 5 }, { seniority: 4 }, false), 1);
+  assert.equal(seniorityDistance({}, { seniority: 4 }, true), 0);
+  assert.equal(seniorityDistance({}, { seniority: 4 }, false), Infinity);
+});
+test('seniorityWindowOf falls back to the default', () => {
+  assert.deepEqual(seniorityWindowOf(undefined), { below: 2, above: 1 });
+  assert.deepEqual(seniorityWindowOf({ seniority_below: 0, seniority_above: 3 }), { below: 0, above: 3 });
+});
+test('loadSeniorityWindow: the stored row, the default without it or without the table, other errors thrown', async () => {
+  const q = rows => async () => ({ rows });
+  assert.deepEqual(await loadSeniorityWindow(q([{ seniority_below: 0, seniority_above: 3, version: 4 }])), { below: 0, above: 3, version: 4 });
+  assert.deepEqual(await loadSeniorityWindow(q([])), { below: 2, above: 1, version: 0 });
+  const noTable = async () => { throw Object.assign(new Error('relation "team_assistant_settings" does not exist'), { code: '42P01' }); };
+  assert.deepEqual(await loadSeniorityWindow(noTable), { below: 2, above: 1, version: 0 });
+  const down = async () => { throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }); };
+  await assert.rejects(loadSeniorityWindow(down), /connection refused/);
+});
+test('alternativeAllowed — other family and missing data', () => {
+  const req = { family: 'Medical', seniority: 4 };
   assert.equal(alternativeAllowed({ family: 'Account', seniority: 4 }, req), 'other family');
   const missing = 'no family or seniority in Master Data';
   assert.equal(alternativeAllowed({ family: null, seniority: 4 }, req), missing);
