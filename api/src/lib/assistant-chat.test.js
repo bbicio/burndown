@@ -192,3 +192,27 @@ test('compactRankResult: rows carry department, discipline and family', () => {
     alternative: [], available: [] } });
   assert.deepEqual(c.best[0].top[0], { name: 'A', department: 'Tech', discipline: 'Development', family: 'Tech', score: 1, rank: 1, freeHoursPerWeek: 1, rationale: 'r' });
 });
+
+// ── cycle 3: the proposed team ───────────────────────────────────────────────
+test('compactRankResult carries proposed with every role', () => {
+  const rows = Array.from({ length: 9 }, (_, i) => ({ name: 'P' + i, score: 1, rank: 1, freeAvg: 1, rationale: '' }));
+  const proposed = [
+    { role: 'DEV', roleLabel: 'Developer', neededHours: 40, status: 'assigned',
+      person: { resourceId: 'x', name: 'A', roleLabel: 'Developer', score: 80, table: 'best', freeBefore: 64, freeAfter: 24, rationale: 'r', hoursPerWeek: 10 } },
+    { role: 'PM', roleLabel: 'PM', neededHours: 10, status: 'not-covered', reason: 'no-candidates', reasonText: 'Nobody in the pool qualifies for this role.' },
+    { role: 'QA', roleLabel: 'QA', neededHours: 0, status: 'no-hours-left' },
+  ];
+  const c = C.compactRankResult({ params: {}, tables: { best: [{ role: 'DEV', rows }], alternative: [], available: [], proposed } });
+  assert.deepEqual(c.proposed[0], { role: 'DEV', roleLabel: 'Developer', status: 'assigned', neededHours: 40, reasonText: null,
+    name: 'A', personRoleLabel: 'Developer', table: 'best', score: 80, freeBefore: 64, freeAfter: 24, rationale: 'r' });
+  assert.equal(c.proposed[1].reasonText, 'Nobody in the pool qualifies for this role.');
+  assert.equal(c.proposed[1].name, undefined);
+  assert.equal(c.proposed.length, 3);
+  assert.equal(JSON.stringify(c).includes('resourceId'), false);
+  assert.deepEqual(C.compactRankResult({ params: {}, tables: { best: [], alternative: [], available: [] } }).proposed, []);
+});
+test('the prompt asks to start from the proposed team and to report why a role is not covered', () => {
+  assert.ok(C.SYSTEM_PROMPT.includes('proposed team'));
+  assert.ok(C.SYSTEM_PROMPT.includes('not covered'));
+  assert.ok(!C.SYSTEM_PROMPT.includes('suggest the best combinations of people'));
+});

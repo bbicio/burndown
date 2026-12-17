@@ -132,6 +132,18 @@ function resources() {
       work: [['CYG-08', 'Cygnus Medical Series', 'Module writing', 120], ['CYG-08', 'Cygnus Medical Series', 'Account planning', 200]],
       topics: [['sci', 120, ['CYG-08']]],
     })),
+    // G-11, in a family of her own so no other case moves: the strongest designer, as strong a Lead alternative
+    // as any, with hours for one role only; Lena is the Lead who is left for the other role.
+    person('r-mara', 'Mara', 'Multi', 'LRN - DESIGNER', profile({
+      roles: { 'LRN - DESIGNER': 1500 },
+      work: [['EVD-10', 'Evidence Atlas', 'Module writing', 300], ['EVD-10', 'Evidence Atlas', 'Medical review cycles', 200]],
+      topics: [['sci', 300, ['EVD-10']], ['rev', 200, ['EVD-10']]],
+    })),
+    person('r-lena', 'Lena', 'Lead', 'LRN - LEAD', profile({
+      roles: { 'LRN - LEAD': 400 },
+      work: [['DOR-09', 'Dorado Evidence Hub', 'Medical review cycles', 60], ['DOR-09', 'Dorado Evidence Hub', 'Module writing', 80]],
+      topics: [['rev', 60, ['DOR-09']], ['sci', 80, ['DOR-09']]],
+    })),
     // Same family as the writer, another job title, relevant hours away from the target (G-10).
     person('r-stella', 'Stella', 'Strategist', 'MED - STRATEGIST', profile({
       roles: { 'MED - STRATEGIST': 400 },
@@ -155,6 +167,10 @@ function buildWorld() {
   const busy = { weeks: {} };
   for (const w of getCalendarWeeks(isoDate(WINDOW.from), isoDate(WINDOW.to), asOf)) busy.weeks[w.key] = { hours: 32, isPast: w.isPast };
 
+  // Mara has 250 h free in the window: enough for one role of Lyra, not for both.
+  const mara = { weeks: {} };
+  for (const w of getCalendarWeeks(isoDate(WINDOW.from), isoDate(WINDOW.to), asOf)) mara.weeks[w.key] = { hours: 12.8, isPast: w.isPast };
+
   return {
     asOf,
     // The role attributes of Master Data (spec 2026-12-16-team-assistant-role-attributes §6).
@@ -163,10 +179,12 @@ function buildWorld() {
       { code: 'DEV - DEVELOPER', label: 'Developer', department: 'Development', discipline: 'Development', family: 'Development', seniority: 3 },
       { code: 'ACC - DIRECTOR', label: 'Account Director', department: 'Account Services', discipline: 'Account', family: 'Account', seniority: 6 },
       { code: 'CRE - COPYWRITER', label: 'Copywriter', department: 'Creative', discipline: 'Copy', family: 'Creative', seniority: 4 },
+      { code: 'LRN - DESIGNER', label: 'Learning Designer', department: 'Learning', discipline: 'Learning design', family: 'Learning', seniority: 4 },
+      { code: 'LRN - LEAD', label: 'Learning Lead', department: 'Learning', discipline: 'Learning design', family: 'Learning', seniority: 4 },
       { code: 'MED - STRATEGIST', label: 'Medical Strategist', department: 'Medical', discipline: 'Medical science', family: 'Medical', seniority: 4 },
     ],
     resources: resources(),
-    loads: new Map([['r-ben', busy]]),
+    loads: new Map([['r-ben', busy], ['r-mara', mara]]),
     projects: {
       kestrel: {
         requirement: {
@@ -178,6 +196,16 @@ function buildWorld() {
           ],
         },
         projectHours: new Map([['r-paolo', 150], ['r-dario', 11.5]]),
+      },
+      lyra: {
+        requirement: {
+          projectId: 'p-lyra', name: 'Lyra Evidence Programme', tags: [],
+          roles: [
+            role('LRN - DESIGNER', ['Module writing'], ['sci'], 200, 0),
+            role('LRN - LEAD', ['Medical review cycles'], ['rev'], 200, 0),
+          ],
+        },
+        projectHours: new Map(),
       },
       orion: {
         requirement: {

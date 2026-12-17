@@ -372,3 +372,34 @@ test('families restrict every table', () => {
   assert.equal(explainResource({ ...base, roleInfo, params: { ...base.params, families: ['Delivery'] }, name: 'Bob T', roleCode: 'DEV' }).reason,
     'not in the requested families');
 });
+
+// ── proposed team ────────────────────────────────────────────────────────────
+test('proposed: one entry per role, in requirement order, after params.roles', () => {
+  const pm = { ...role, code: 'PM', neededHours: 40 };
+  const two = { ...requirement, roles: [role, pm] };
+  assert.deepEqual(rankTeam({ ...base, requirement: two }).proposed.map(e => e.role), ['DEV', 'PM']);
+  assert.deepEqual(rankTeam({ ...base, requirement: two, params: { ...base.params, roles: ['pm'] } }).proposed.map(e => e.role), ['PM']);
+});
+
+test('proposed takes a candidate outside topN', () => {
+  // Alice leads Best but has 64 h free of the 120 needed; with topN 1 Bob is not even shown.
+  const r = rankTeam({ ...base, excludedIds: new Set(['d']), params: { ...base.params, topN: 1 } });
+  assert.deepEqual(names(r.best), ['Alice T']);
+  assert.equal(r.proposed[0].status, 'assigned');
+  assert.equal(r.proposed[0].person.name, 'Bob T');
+});
+
+test('proposed honours minFreeHoursPerWeek and includeAlternatives false', () => {
+  const noOne = rankTeam({ ...base, params: { ...base.params, minFreeHoursPerWeek: 40 } });
+  assert.equal(noOne.proposed[0].reason, 'no-candidates');
+  const onlyAlt = { ...base, excludedIds: new Set(['a', 'b']) };
+  assert.equal(rankTeam(onlyAlt).proposed[0].person.name, 'Dan T');
+  const off = rankTeam({ ...onlyAlt, params: { ...base.params, includeAlternatives: false } });
+  assert.equal(off.proposed[0].status, 'not-covered');
+  assert.ok(!off.proposed.some(e => e.person && e.person.table === 'alternative'));
+});
+
+test('proposed: same-role candidates are best, others alternative', () => {
+  assert.equal(rankTeam({ ...base, excludedIds: new Set(['d']) }).proposed[0].person.table, 'best');
+  assert.equal(rankTeam({ ...base, excludedIds: new Set(['a', 'b']) }).proposed[0].person.table, 'alternative');
+});

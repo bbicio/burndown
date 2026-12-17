@@ -8,7 +8,9 @@
 function evaluateCase(caseDef, rankResult) {
   return caseDef.assertions.map(assertion => {
     const { type, table, role, name } = assertion;
-    const section = ((rankResult && rankResult[table]) || []).find(s => s.role === role);
+    let section = ((rankResult && rankResult[table]) || []).find(s => s.role === role);
+    // proposed: one entry per role; its section has the assigned person as the only row.
+    if (section && table === 'proposed') section = { rows: section.status === 'assigned' ? [{ name: section.person.name }] : [] };
     if (!section) return { assertion, ok: false, detail: `no ${table} section for role ${role}` };
     const pos = section.rows.findIndex(r => r.name === name) + 1;
     const where = pos ? `${name} at position ${pos} of ${table} ${role}` : `${name} not found in ${table} ${role}`;

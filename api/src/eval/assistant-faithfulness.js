@@ -98,8 +98,11 @@ function collectNames(node, out = new Set()) {
   return out;
 }
 
+// The proposed team's assigned people count as rows too: they may sit below the rows the tables show.
+const proposedRows = c => (c.result.proposed || []).filter(e => e.status === 'assigned' && e.name)
+  .map(e => ({ name: e.name, score: e.score, roleLabel: e.personRoleLabel, rationale: e.rationale }));
 const rankRows = toolCalls => toolCalls.filter(c => c.name === 'rank_team' && c.result)
-  .flatMap(c => ['best', 'alternative', 'available'].flatMap(t => (c.result[t] || []).flatMap(s => s.top || s.rows || [])));
+  .flatMap(c => [...['best', 'alternative', 'available'].flatMap(t => (c.result[t] || []).flatMap(s => s.top || s.rows || [])), ...proposedRows(c)]);
 const explains = toolCalls => toolCalls.filter(c => c.name === 'explain_resource' && c.result && c.result.name);
 
 // The scores of P a reply may cite: row.score/row.rank, and for explain_resource the score of the table P is in

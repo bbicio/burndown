@@ -76,7 +76,7 @@ export function shouldSendOnEnter(e) {
 export const TEAM_ASSISTANT_HELP = {
   title: 'How the Team assistant works',
   items: [
-    { term: 'How it works', text: 'Pick a project that is in Planning, then press Calculate team or ask in the chat. The server ranks people from their actuals (hours in the role, matching tags, similar tasks, topics) and from their free hours: a 32 h week minus their load on other projects. The chat turns your sentences into constraints and explains the result; it never computes scores.' },
+    { term: 'How it works', text: 'Pick a project that is in Planning, then press Calculate team or ask in the chat. The server ranks people from their actuals (hours in the role, matching tags, similar tasks, topics) and from their free hours: a 32 h week minus their load on other projects. The chat turns your sentences into constraints and explains the result; it never computes scores. Proposed team picks one person per role, best score first, without going over the free hours of anyone; a role nobody can take says why.' },
     { term: 'Best team', text: "People with the project's role, ranked by score." },
     { term: 'Alternative team', text: 'People with another role whose experience scores at least 30.' },
     { term: 'Available team', text: "The same candidates, re-ranked by score weighted by their free hours over the project's window." },
@@ -137,6 +137,32 @@ export function teamSheetRows(sections) {
   return out;
 }
 
+// One row of the "Proposed team" section, every value ready text. A person's name or a reason is shown as text only.
+export function proposalView(entry) {
+  const e = entry || {};
+  const base = { role: String(e.roleLabel || e.role || ''), jobTitle: '', isAlternative: false, score: '', needed: `${Math.round(Number(e.neededHours) || 0)} h`, free: '—', note: String(e.reasonText || '') };
+  if (e.status === 'assigned' && e.person) {
+    const p = e.person;
+    return { ...base, person: String(p.name ?? ''), jobTitle: String(p.roleLabel || ''), isAlternative: p.table === 'alternative',
+      score: Number(p.score).toFixed(1), free: `${p.freeBefore} → ${p.freeAfter} h` };
+  }
+  return { ...base, person: e.status === 'no-hours-left' ? 'No hours left' : 'Not covered' };
+}
+
+export const PROPOSAL_SHEET_COLUMNS = ['Role', 'Person', 'Job title', 'Source', 'Score', 'Needed h', 'Free h before', 'Free h after', 'Note'];
+
+// The "Proposed team" sheet: a header and one row per role. Strings, numbers or null only, so a name starting with '=' stays text.
+export function proposalSheetRows(entries) {
+  const out = [{ kind: 'header', values: PROPOSAL_SHEET_COLUMNS }];
+  for (const e of entries || []) {
+    const p = e.status === 'assigned' && e.person ? e.person : null;
+    out.push({ kind: 'row', values: [String(e.roleLabel || e.role || ''), p ? String(p.name ?? '') : (e.status === 'no-hours-left' ? 'No hours left' : 'Not covered'),
+      p ? String(p.roleLabel || '') : null, p ? (p.table === 'alternative' ? 'Alternative' : 'Best') : null, p ? num(p.score, 1) : null,
+      num(e.neededHours), p ? num(p.freeBefore, 1) : null, p ? num(p.freeAfter, 1) : null, String(e.reasonText || '')] });
+  }
+  return out;
+}
+
 // team_<project>_<YYYY-MM-DD>.xlsx: accents dropped, every run of other characters becomes one '-', at most 60 characters.
 export function teamExportFilename(projectLabel, ymd) {
   const slug = String(projectLabel || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -157,6 +183,8 @@ window.TEAM_ASSISTANT_HELP = TEAM_ASSISTANT_HELP;
 window.TEAM_SHEET_COLUMNS = TEAM_SHEET_COLUMNS;
 window.describeParams = describeParams;
 window.teamSheetRows = teamSheetRows;
+window.proposalView = proposalView;
+window.proposalSheetRows = proposalSheetRows;
 window.sectionTitle = sectionTitle;
 window.notesText = notesText;
 window.teamExportFilename = teamExportFilename;

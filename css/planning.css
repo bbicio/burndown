@@ -438,6 +438,9 @@ body.pp-fullwidth .app-container { --app-pad: 12px; max-width: 100% !important; 
 .ta-role + .ta-role { margin-top: var(--space-3); }
 .ta-role-name { font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); margin-bottom: var(--space-1); }
 .ta-note { font-size: var(--text-sm); color: var(--text-muted); }
+.ta-notcovered { color: var(--color-danger-text); font-weight: var(--weight-semibold); }
+.ta-prop-job { font-size: var(--text-2xs); color: var(--text-muted); }
+.ta-prop-note td { font-size: var(--text-xs); color: var(--text-muted); border-top: 0; }
 .ta-table-wrap { overflow-x: auto; border: 1px solid var(--border-light); border-radius: var(--radius-md); }
 .ta-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
 .ta-table th {

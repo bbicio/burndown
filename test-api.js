@@ -4820,6 +4820,15 @@ async function testPlanningAssistant() {
   ok(me12 && me12.department === dept && me12.family === fam, 'PA-14 the row carries its department and family');
   ok(r12.data?.requirement?.roles?.[0]?.department === dept, 'PA-14 the required role carries its department');
 
+  // PA-15: /rank returns the joint proposed team, one entry per required role
+  const r13 = await rank({});
+  const prop = r13.data?.tables?.proposed;
+  const required = r13.data?.requirement?.roles || [];
+  ok(r13.status === 200 && Array.isArray(prop) && prop.length === required.length && required.length > 0, 'PA-15 tables.proposed has one entry per required role');
+  ok(Array.isArray(prop) && prop.every(e => ['assigned', 'no-hours-left', 'not-covered'].includes(e.status)), 'PA-15 every entry has a known status');
+  ok(Array.isArray(prop) && prop.filter(e => e.status === 'assigned').every(e => typeof e.person?.name === 'string' && e.person.freeAfter >= 0), 'PA-15 an assigned entry names a person and leaves no negative free hours');
+  ok(Array.isArray(prop) && prop.filter(e => e.status === 'not-covered').every(e => typeof e.reasonText === 'string' && e.reasonText.length > 0), 'PA-15 a not covered entry carries its reason');
+
   // ── /chat (LLM stub) ──
   const chatBody = (over = {}) => ({ projectId: target, asOf: '2099-01-10', params: {}, messages: [{ role: 'user', content: 'Who is the best team?' }], ...over });
   ok((await api('POST', '/api/planning-assistant/chat', chatBody())).status === 401, 'PA-08 chat without auth → 401');

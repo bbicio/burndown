@@ -277,13 +277,15 @@ Administrators see a **Team assistant** button at the top of the page. It helps 
 
 The answer is three tables for each role the project needs: the best team (people with that job title, ranked by experience), an alternative team (other job titles with relevant experience) and the available team (ranked by experience and free hours over the project's period).
 
+Above the three tables, **Proposed team** gives one person for each role the project needs: the highest score first, without going over anyone's free hours (the same person can cover two roles only when the hours are enough for both). A person from another job title is marked **alternative**. A role nobody can take shows **Not covered** and the reason; a role with no hours left shows **No hours left**. **Download XLSX** adds a **Proposed team** sheet after the Summary.
+
 Alternatives come only from job titles of the same family as the role, with a seniority from three levels below to two above it (Master Data → Roles and rates). A role without a family or a seniority gets no alternatives, and the table says so. You can also ask for people of a department or a family, for example "Is anyone from Francesca's team available?".
 
 The **ⓘ** button next to the panel's title explains how the assistant works and what the three tables mean. A click outside it, the button again or Esc closes the explanation; a second Esc closes the panel.
 
 On a screen 768px wide or more, the full-screen button in the panel's header spreads the panel over the whole window: the conversation on the left, the three tables on the right, each scrolling on its own. Press it again to go back to the side panel. PDash keeps your choice while you stay on the page.
 
-**Download XLSX** in the panel's header saves the three tables as an Excel file named after the project and the day. It has a Summary sheet with the project, the date and time and the constraints in force, then one sheet each for Best, Alternative and Available, with the same columns as the screen. The button is available once a team has been calculated; on a phone it shows only the download icon.
+**Download XLSX** in the panel's header saves the proposed team and the three tables as an Excel file named after the project and the day. It has a Summary sheet with the project, the date and time and the constraints in force, then the Proposed team sheet, then one sheet each for Best, Alternative and Available, with the same columns as the screen. The button is available once a team has been calculated; on a phone it shows only the download icon.
 
 <details>
 <summary>Details</summary>

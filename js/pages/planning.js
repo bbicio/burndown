@@ -407,6 +407,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       shouldSendOnEnter(e) { return window.shouldSendOnEnter(e); },
       rowView(r) { return window.rowView(r); },
       tableTitle(k) { return window.tableTitle(k); },
+      proposalView(e) { return window.proposalView(e); },
       sectionTitle(s) { return window.sectionTitle(s); },
       notesText(n) { return window.notesText(n); },
       taNewChat() { this.taMessages = []; this.taInput = ''; this.taTables = null; this.taParams = {}; this.taError = null; this.taRoles = []; this.taNotes = []; },
@@ -630,7 +631,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
         URL.revokeObjectURL(url);
       },
-      // The Team assistant's three tables as an .xlsx: Summary (project, time, constraints), then Best, Alternative, Available.
+      // The Team assistant's result as an .xlsx: Summary (project, time, constraints), Proposed team, then Best, Alternative, Available.
       // Cells get only strings, numbers or null from the helpers, so a name starting with '=' stays text.
       async taExport() {
         if (!this.taTables) return;
@@ -644,6 +645,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         summary.addRow(['Project', label]);
         summary.addRow(['Generated', `${localYmd(now)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`]);
         window.describeParams(this.taParams).forEach((line, i) => summary.addRow([i === 0 ? 'Constraints' : null, line]));
+        const proposal = wb.addWorksheet('Proposed team');
+        proposal.columns = [24, 24, 24, 12, 8, 10, 13, 13, 60].map(width => ({ width }));
+        proposal.getColumn(9).alignment = { wrapText: true, vertical: 'top' };
+        for (const r of window.proposalSheetRows(this.taTables.proposed || [])) {
+          const wsRow = proposal.addRow(r.values);
+          if (r.kind === 'header') {
+            wsRow.font = { bold: true };
+            wsRow.eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD8DFF7' } }; });
+          }
+        }
         const widths = [24, 10, 8, 10, 28, 32, 32, 28, 16, 12, 12, 60];
         for (const [key, name] of [['best', 'Best'], ['alternative', 'Alternative'], ['available', 'Available']]) {
           const ws = wb.addWorksheet(name);
