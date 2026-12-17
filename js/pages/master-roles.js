@@ -65,7 +65,8 @@ window.__cfgApp = Vue.createApp({
     },
     // The attribute columns of the table: the grouping field is the group's name, not a column.
     visibleAttrCols() { return ['discipline', 'family', 'seniority'].filter(f => f !== this.groupBy); },
-    attrsWidth() { return (this.visibleAttrCols.filter(f => f !== 'seniority').length * 150 + (this.visibleAttrCols.includes('seniority') ? 84 : 0)) + 'px'; },
+    // The tablet table's min-width share of these columns: the widths master-roles.html's CSS gives them there.
+    attrsWidth() { return (this.visibleAttrCols.filter(f => f !== 'seniority').length * 120 + (this.visibleAttrCols.includes('seniority') ? 80 : 0)) + 'px'; },
     filtering() { return !!this.query.trim() || this.missingOnly; },
     // Preview only: with a team and no role code yet it reads "TEAM - ROLE", as on the board.
     fullCode() {

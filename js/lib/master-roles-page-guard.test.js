@@ -67,7 +67,7 @@ describe('master-roles panel', () => {
     expect(between('openRoleForm(role) {', 'closePanel({')).toContain('origCode, origTeam: team, origRole: roleCode,');
     expect(html).toContain('onScrimClick(e) { if (e.detail > 1) return; this.closePanel(); }');
     expect((html.match(/:readonly="rf\.loading"/g) || []).length).toBe(7);
-    expect(html).toContain('<select class="mdr-input" v-model="rf.seniority" :disabled="rf.loading">');
+    expect(html).toContain('<select class="mdr-input" aria-labelledby="rfLbl-seniority" v-model="rf.seniority" :disabled="rf.loading">');
   });
   it('does not close or open the delete dialog while a save runs', () => {
     expect(between('closePanel({', 'focusBack(el, roleId)')).toContain('if (this.rf.loading) return;');
@@ -274,5 +274,29 @@ describe('master-roles info popovers', () => {
   });
   it('reads the window in use for the Seniority text', () => {
     expect(between('infoText() {', '},')).toContain('attributeInfo(this.info.field');
+  });
+});
+
+describe('master-roles info popovers: review round 1', () => {
+  it('puts no info button inside a <label> (it would take the label from its control)', () => {
+    const labels = [...html.matchAll(/<label[\s>][\s\S]*?<\/label>/g)];
+    expect(labels.length).toBeGreaterThan(0);
+    for (const m of labels) expect(m[0]).not.toContain('mdr-info-btn');
+    expect(html).toContain('<span class="mdr-field-label" id="rfLbl-seniority">Seniority</span>');
+    expect(html).toContain('<select class="mdr-input" aria-labelledby="rfLbl-seniority"');
+  });
+  it('sizes the tablet table from the column widths the CSS sets', () => {
+    const text = Number(html.match(/\.mdr-attr \{ width: (\d+)px/)[1]);
+    const num = Number(html.match(/\.mdr-table \.is-num \{ width: (\d+)px; \}/)[1]);
+    const comp = between('attrsWidth() {', '},');
+    expect(comp).toContain('* ' + text);
+    expect(comp).toContain('? ' + num);
+  });
+  it('is a tooltip that always exists, described by the open button', () => {
+    const pop = between('id="mdrInfoPop"', '>');
+    expect(pop).toContain('role="tooltip"');
+    expect(pop).toContain('v-show="info.field"');
+    expect(html).not.toMatch(/v-if="info\.field" id="mdrInfoPop"/);
+    expect(html.split(":aria-describedby=\"info.field === ").length - 1).toBe(3);
   });
 });

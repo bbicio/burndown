@@ -325,7 +325,7 @@
               <tr>
                 <th>Role · code</th>
                 <th v-for="f in visibleAttrCols" :key="f" class="mdr-attr" :class="{ 'is-num': f === 'seniority' }">{{ attrLabels[f] }}
-                  <button type="button" class="mdr-info-btn" :aria-label="'About ' + attrLabels[f]" :aria-expanded="info.field === f" aria-controls="mdrInfoPop" @click.stop="toggleInfo(f, $event)"><ph-icon name="info" :size="12"></ph-icon></button></th>
+                  <button type="button" class="mdr-info-btn" :aria-label="'About ' + attrLabels[f]" :aria-expanded="info.field === f" aria-controls="mdrInfoPop" :aria-describedby="info.field === f ? 'mdrInfoPop' : null" @click.stop="toggleInfo(f, $event)"><ph-icon name="info" :size="12"></ph-icon></button></th>
                 <th v-for="cu in columns" :key="cu.code" class="is-num">{{ currencyInfo(cu.code, currencies).symbol }}/h</th>
                 <th class="mdr-act-head"></th>
                 <th class="mdr-chev-col"></th>
@@ -487,7 +487,7 @@
         <div class="mdr-attrs">
           <div v-for="a in attrFields" :key="a.key" class="mdr-field">
             <span class="mdr-lbl-row"><span class="mdr-field-label" :id="'rfLbl-' + a.key">{{ a.label }}</span>
-              <button type="button" class="mdr-info-btn" :aria-label="'About ' + a.label" :aria-expanded="info.field === a.key" aria-controls="mdrInfoPop" @click.stop="toggleInfo(a.key, $event)"><ph-icon name="info" :size="12"></ph-icon></button></span>
+              <button type="button" class="mdr-info-btn" :aria-label="'About ' + a.label" :aria-expanded="info.field === a.key" aria-controls="mdrInfoPop" :aria-describedby="info.field === a.key ? 'mdrInfoPop' : null" @click.stop="toggleInfo(a.key, $event)"><ph-icon name="info" :size="12"></ph-icon></button></span>
             <div class="mdr-combo">
               <input type="text" class="mdr-input" v-model="rf[a.key]" autocomplete="off" role="combobox" :readonly="rf.loading" maxlength="100"
                      :aria-labelledby="'rfLbl-' + a.key" :aria-expanded="comboShown(a.key)"
@@ -503,15 +503,15 @@
             </div>
             <span class="mdr-hint">{{ a.hint }}</span>
           </div>
-          <label class="mdr-field">
-            <span class="mdr-lbl-row"><span class="mdr-field-label">Seniority</span>
-              <button type="button" class="mdr-info-btn" :aria-label="'About Seniority'" :aria-expanded="info.field === 'seniority'" aria-controls="mdrInfoPop" @click.stop="toggleInfo('seniority', $event)"><ph-icon name="info" :size="12"></ph-icon></button></span>
-            <select class="mdr-input" v-model="rf.seniority" :disabled="rf.loading">
+          <div class="mdr-field">
+            <span class="mdr-lbl-row"><span class="mdr-field-label" id="rfLbl-seniority">Seniority</span>
+              <button type="button" class="mdr-info-btn" :aria-label="'About Seniority'" :aria-expanded="info.field === 'seniority'" aria-controls="mdrInfoPop" :aria-describedby="info.field === 'seniority' ? 'mdrInfoPop' : null" @click.stop="toggleInfo('seniority', $event)"><ph-icon name="info" :size="12"></ph-icon></button></span>
+            <select class="mdr-input" aria-labelledby="rfLbl-seniority" v-model="rf.seniority" :disabled="rf.loading">
               <option value="">—</option>
               <option v-for="n in 9" :key="n" :value="String(n)">{{ n }}</option>
             </select>
             <span class="mdr-hint">1 = most junior, 9 = most senior</span>
-          </label>
+          </div>
         </div>
       </div>
       <label class="mdr-field">
@@ -563,7 +563,7 @@
 </div>
 
 <!-- One info popover for the whole page: fixed, outside the scroll containers -->
-<div v-if="info.field" id="mdrInfoPop" class="mdr-info-pop" role="dialog" :style="{ top: info.top + 'px', left: info.left + 'px', visibility: info.placed ? 'visible' : 'hidden' }">{{ infoText }}</div>
+<div id="mdrInfoPop" v-show="info.field" class="mdr-info-pop" role="tooltip" :style="{ top: info.top + 'px', left: info.left + 'px', visibility: info.placed ? 'visible' : 'hidden' }">{{ infoText }}</div>
 
 <!-- ── Delete confirmation: stays open and shows the server's refusal ── -->
 <div class="modal fade" id="roleDeleteModal" tabindex="-1" aria-labelledby="roleDeleteTitle">

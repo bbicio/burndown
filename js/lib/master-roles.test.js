@@ -140,6 +140,14 @@ describe('infoPopPosition', () => {
     expect(infoPopPosition({ top: 10, bottom: 30, left: 300 }, { width: 351, height: 100 }, phone).left).toBe(31);
     expect(infoPopPosition({ top: 10, bottom: 30, left: 0 }, { width: 351, height: 100 }, phone).left).toBe(8);
   });
+  it('stays inside the viewport when it fits on neither side, on the side with more room', () => {
+    // room below 150 > room above 130: below, pushed up to fit
+    expect(infoPopPosition({ top: 130, bottom: 150, left: 50 }, { width: 320, height: 170 }, { width: 640, height: 300 })).toEqual({ top: 300 - 170 - 8, left: 50, above: false });
+    // room above wins: above, never past the top margin
+    expect(infoPopPosition({ top: 200, bottom: 220, left: 50 }, { width: 320, height: 250 }, { width: 640, height: 300 })).toEqual({ top: 8, left: 50, above: true });
+    // taller than the viewport: from the top margin
+    expect(infoPopPosition({ top: 100, bottom: 120, left: 50 }, { width: 320, height: 400 }, { width: 640, height: 300 }).top).toBe(8);
+  });
   it('opens above when there is no room below', () => {
     expect(infoPopPosition({ top: 850, bottom: 870, left: 50 }, { width: 320, height: 100 }, { width: 1400, height: 900 })).toEqual({ top: 850 - 8 - 100, left: 50, above: true });
   });

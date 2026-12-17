@@ -138,13 +138,16 @@ export function moveMessage(count, family) {
 }
 
 // Where the info popover goes: below the button, left-aligned, kept `margin` inside the viewport; above the
-// button when there is no room below. anchor: the button's rect, pop: the popover's size.
+// button when there is no room below. Fitting on neither side, it takes the side with more room and is pushed
+// back inside the viewport. anchor: the button's rect, pop: the popover's size.
 export function infoPopPosition(anchor, pop, viewport, margin = 8) {
   const left = Math.max(margin, Math.min(anchor.left, viewport.width - pop.width - margin));
-  const fitsBelow = anchor.bottom + margin + pop.height <= viewport.height - margin;
-  return fitsBelow
-    ? { top: anchor.bottom + margin, left, above: false }
-    : { top: anchor.top - margin - pop.height, left, above: true };
+  const below = anchor.bottom + margin, above = anchor.top - margin - pop.height;
+  const fitsBelow = below + pop.height <= viewport.height - margin;
+  const fitsAbove = above >= margin;
+  const useAbove = !fitsBelow && (fitsAbove || anchor.top > viewport.height - anchor.bottom);
+  const top = useAbove ? above : below;
+  return { top: Math.max(margin, Math.min(top, viewport.height - pop.height - margin)), left, above: useAbove };
 }
 
 // The info popovers of the attribute headers and panel labels.
