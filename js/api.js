@@ -119,6 +119,7 @@ const Api = {
 
   appSettings: {
     privacyContact: () => apiFetch('/app-settings/privacy-contact'),
+    teamAssistant:  () => apiFetch('/app-settings/team-assistant'),
   },
 
   users: {

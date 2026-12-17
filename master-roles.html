@@ -374,6 +374,37 @@
   </div><!-- /.md-card-body -->
 </section>
 
+<!-- ── Team assistant alternatives window ───────────────────────── -->
+<section class="md-card" v-if="ready">
+  <div class="md-card-head mdr-head">
+    <div class="mdr-head-text">
+      <div class="mdr-title-row"><h2 class="md-card-title">Team assistant alternatives</h2></div>
+      <p class="md-card-desc mdr-head-desc">Alternatives come from roles of the same family with a seniority within this window of the required one.</p>
+    </div>
+  </div>
+  <div class="md-card-body">
+    <div v-if="ta.error" class="alert alert-danger alert-sm" role="alert">{{ ta.error }}</div>
+    <div v-if="ta.reloadable" class="mb-2"><button type="button" class="btn btn-outline-secondary btn-sm" :disabled="ta.saving" @click="reloadTeamAssistant">Reload</button></div>
+    <div class="mdr-attrs">
+      <label class="mdr-field">
+        <span class="mdr-field-label">Seniority levels below</span>
+        <select class="mdr-input" v-model.number="ta.below" :disabled="ta.saving">
+          <option v-for="n in 9" :key="n" :value="n - 1">{{ n - 1 }}</option>
+        </select>
+      </label>
+      <label class="mdr-field">
+        <span class="mdr-field-label">Seniority levels above</span>
+        <select class="mdr-input" v-model.number="ta.above" :disabled="ta.saving">
+          <option v-for="n in 9" :key="n" :value="n - 1">{{ n - 1 }}</option>
+        </select>
+      </label>
+    </div>
+    <div class="mt-3">
+      <button type="button" class="btn btn-primary btn-sm" :disabled="!taDirty || ta.saving" @click="saveTeamAssistant">Save</button>
+    </div>
+  </div>
+</section>
+
 <!-- ── New / edit role panel ───────────────────────────────────── -->
 <div v-if="rf.show" class="mdr-drawer-wrap">
   <div class="mdr-scrim" @click="onScrimClick"></div>
@@ -461,7 +492,7 @@
                   placeholder="What this role does"></textarea>
       </label>
       <div v-if="rf.attrError" class="mdr-hint is-error" role="alert">{{ rf.attrError }}</div>
-      <div class="mdr-hint">The Team assistant proposes as alternatives only roles of the same family with a near seniority.</div>
+      <div class="mdr-hint">{{ taHint }}</div>
 
       <div class="mdr-field">
         <span class="mdr-field-label">Default hourly rates</span>
@@ -553,7 +584,7 @@
 
 <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script defer src="https://unpkg.com/vue@3.5.45/dist/vue.global.prod.js" integrity="sha384-K2FjvpG1y48yCE+7CBPhnKc16ShPmT3dlNwvoA3dhjV18+L5ugI0P8PWPvdjm/Fa" crossorigin="anonymous"></script>
-<script defer src="js/api.js?v=22"></script>
+<script defer src="js/api.js?v=23"></script>
 <script defer src="js/core.js?v=17"></script>
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
@@ -565,6 +596,6 @@
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=25"></script>
 
-<script type="module" src="js/pages/master-roles.js?v=3"></script>
+<script type="module" src="js/pages/master-roles.js?v=4"></script>
 </body>
 </html>

@@ -1,6 +1,8 @@
 
 const ROLE_CONFLICT = 'This role was changed by someone else since you opened it. Reload to see the current values — your edits will be discarded.';
 
+const TA_CONFLICT = 'These settings were changed by someone else since you opened them. Reload to see the current values — your edits will be discarded.';
+
 window.__cfgApp = Vue.createApp({
   data() {
     return {
@@ -31,6 +33,9 @@ window.__cfgApp = Vue.createApp({
       // Delete dialog state
       del: { role: null, error: null, blocked: false, reloadable: false, loading: false, closeWhenShown: false },
 
+      // Team assistant alternatives window (GET/PUT /app-settings/team-assistant); orig* = the saved values
+      ta: { below: 2, above: 1, version: 0, origBelow: 2, origAbove: 1, saving: false, error: null, reloadable: false },
+
       currencies:    [],
 
       // Money helpers for the template (bridged on window by js/lib/money.js)
@@ -46,6 +51,10 @@ window.__cfgApp = Vue.createApp({
 
   computed: {
     columns() { return window.rateColumns(this.currencies); },
+    taDirty() { return this.ta.below !== this.ta.origBelow || this.ta.above !== this.ta.origAbove; },
+    taHint() {
+      return `The Team assistant proposes as alternatives only roles of the same family with a seniority from ${this.ta.origBelow} below to ${this.ta.origAbove} above the required one.`;
+    },
     missingCount() { return this.roles.filter(r => window.isMissingRate(r.rate)).length; },
     // Groups of the roles that pass the search and the Missing rates filter.
     groupedRoles() {
@@ -98,18 +107,44 @@ window.__cfgApp = Vue.createApp({
     async loadAll() {
       this.loadError = null;
       try {
-        const [roles, currencies] = await Promise.all([
+        const [roles, currencies, ta] = await Promise.all([
           Api.roles.list(),
           Api.currencies.list(),
+          Api.appSettings.teamAssistant(),
         ]);
         this.roles    = roles.map(r => this.fromApi(r));
         this.currencies    = currencies;
+        this.adoptTeamAssistant(ta);
         return true;
       } catch (e) {
         this.loadError = e.message || 'Failed to load data.';
         return false;
       }
     },
+    // ── Team assistant alternatives ──
+    // The server's answer (GET or the saved PUT) becomes both the shown and the saved values.
+    adoptTeamAssistant(s) {
+      this.ta = { ...this.ta, below: s.seniorityBelow, above: s.seniorityAbove, origBelow: s.seniorityBelow, origAbove: s.seniorityAbove,
+        version: s.version, error: null, reloadable: false };
+    },
+    async saveTeamAssistant() {
+      if (!this.taDirty || this.ta.saving) return;
+      this.ta.saving = true;
+      this.ta.error = null;
+      try {
+        const res = await window.apiSave('PUT', '/app-settings/team-assistant', { seniorityBelow: this.ta.below, seniorityAbove: this.ta.above, version: this.ta.version });
+        if (res.kind === 'ok') this.adoptTeamAssistant(res.data);
+        else if (res.kind === 'conflict') {
+          this.ta.error = TA_CONFLICT;
+          this.ta.reloadable = true;
+        } else this.ta.error = res.message;
+      } finally { this.ta.saving = false; }
+    },
+    async reloadTeamAssistant() {
+      try { this.adoptTeamAssistant(await Api.appSettings.teamAssistant()); }
+      catch (e) { this.ta.error = e.message || 'Failed to load the settings.'; }
+    },
+
     // A role as the server answers it (GET /roles row or the saved snapshot) → the row in memory.
     fromApi(r) {
       return { id: r.id, label: r.label, code: r.code, rate: r.hourly_rate || 0, rateOverrides: r.rate_overrides || {}, version: r.version,

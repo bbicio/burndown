@@ -172,3 +172,28 @@ describe('master-roles responsive layout', () => {
     expect(html).toContain(':aria-pressed="missingOnly"');
   });
 });
+
+describe('team assistant alternatives', () => {
+  it('has the section with the two selects 0..8 and Save', () => {
+    expect(html).toContain('<h2 class="md-card-title">Team assistant alternatives</h2>');
+    expect(html).toContain('Alternatives come from roles of the same family with a seniority within this window of the required one.');
+    expect(html).toContain('Seniority levels below');
+    expect(html).toContain('Seniority levels above');
+    expect(html).toMatch(/v-for="n in 9"[^>]*:value="n - 1"/);
+  });
+  it('saves through apiSave with the version and adopts the answer', () => {
+    const save = between('async saveTeamAssistant()', 'reloadTeamAssistant(');
+    expect(save).toContain("window.apiSave('PUT', '/app-settings/team-assistant', { seniorityBelow: this.ta.below, seniorityAbove: this.ta.above, version: this.ta.version })");
+    expect(save).toContain('this.adoptTeamAssistant(res.data)');
+    expect(between('adoptTeamAssistant(s) {', 'async saveTeamAssistant()')).toContain('below: s.seniorityBelow');
+  });
+  it('a conflict offers Reload', () => {
+    const save = between('async saveTeamAssistant()', 'reloadTeamAssistant(');
+    expect(save).toContain("res.kind === 'conflict'");
+    expect(save).toContain('reloadable');
+  });
+  it('the panel hint reads the window in use', () => {
+    expect(html).toContain('{{ taHint }}');
+    expect(html).not.toContain('only roles of the same family with a near seniority');
+  });
+});

@@ -89,7 +89,7 @@ const PAGES = [
     api: ['clientGroups', 'clients', 'currencies', 'pipelineYears', 'pots', 'reporting'],
     must: ['window.__cfgApp', 'parseMdpUrl(', 'popstate', 'this.yearTotals    = yearTotals;'] },
   { file: 'master-roles.html',         active: 'roles',      section: 'Roles & rates',
-    api: ['currencies', 'roles'],
+    api: ['appSettings', 'currencies', 'roles'],
     must: ['this.currencies    = currencies;', 'groupedRoles'] },
   { file: 'master-currencies.html',    active: 'currencies', section: 'Currencies',
     api: ['currencies'],
