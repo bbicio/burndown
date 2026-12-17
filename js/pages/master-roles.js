@@ -116,7 +116,7 @@ window.__cfgApp = Vue.createApp({
         this.roles    = roles.map(r => this.fromApi(r));
         this.currencies    = currencies;
         // a reload after a role save keeps the window edits not saved yet, and a conflict shown on them
-        if (ta.error) this.ta.error = ta.error;
+        if (ta.error) { this.ta.error = ta.error; this.ta.reloadable = true; }
         else if (!this.taDirty) this.adoptTeamAssistant(ta);
         return true;
       } catch (e) {

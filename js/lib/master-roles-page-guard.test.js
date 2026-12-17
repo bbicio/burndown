@@ -200,6 +200,8 @@ describe('team assistant alternatives', () => {
     const load = between('async loadAll()', 'adoptTeamAssistant(s) {');
     expect(load).toContain('if (!this.taDirty) this.adoptTeamAssistant(ta);');
     expect(load).toContain('Api.appSettings.teamAssistant().catch(');
+    // the defaults shown after a failed read are not the window in use: offer the retry
+    expect(load).toContain('if (ta.error) { this.ta.error = ta.error; this.ta.reloadable = true; }');
   });
   it('the panel hint reads the window in use', () => {
     expect(html).toContain('{{ taHint }}');
