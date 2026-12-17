@@ -404,3 +404,38 @@ test('proposed: same-role candidates are best, others alternative', () => {
   assert.equal(rankTeam({ ...base, excludedIds: new Set(['d']) }).proposed[0].person.table, 'best');
   assert.equal(rankTeam({ ...base, excludedIds: new Set(['a', 'b']) }).proposed[0].person.table, 'alternative');
 });
+
+// ── alternatives window ──
+const altInfo = info({
+  ...baseInfo,
+  AM: { department: 'Delivery', discipline: 'Account', family: 'Tech', seniority: 3 },
+  AX: { department: 'Delivery', discipline: 'Account', family: 'Tech', seniority: 5 },
+});
+const altResources = [
+  person('a', 'Alice', 'DEV', prof(400, 200)),
+  person('z', 'Zed', 'PM', prof(0, 150)),
+  person('m', 'Amy', 'AM', prof(0, 150)),
+  person('x', 'Bea', 'AX', prof(0, 150)),
+];
+const altBase = { ...base, resources: altResources, loads: new Map(), roleInfo: altInfo };
+
+test('alternatives with the same score: the nearer seniority first, then the name', () => {
+  // Zed is seniority 4 (distance 0), Amy 3 and Bea 5 (distance 1): Zed, then Amy before Bea by name
+  assert.deepEqual(names(rankTeam(altBase).alternative), ['Zed T', 'Amy T', 'Bea T']);
+});
+
+test('available with the same rank and free hours: the nearer seniority first', () => {
+  const alt = names(rankTeam({ ...altBase, params: { ...altBase.params, topN: 10 } }).available).filter(n => n !== 'Alice T');
+  assert.deepEqual(alt, ['Zed T', 'Amy T', 'Bea T']);
+});
+
+test('a passed window is used: 0/0 keeps only the same seniority', () => {
+  const t = rankTeam({ ...altBase, seniorityWindow: { below: 0, above: 0 } });
+  assert.deepEqual(names(t.alternative), ['Zed T']);
+});
+
+test('explain carries the window in use', () => {
+  const e = explainResource({ ...base, name: 'Dan T', roleCode: 'DEV', seniorityWindow: { below: 1, above: 0 } });
+  assert.deepEqual(e.seniorityWindow, { below: 1, above: 0 });
+  assert.deepEqual(explainResource({ ...base, name: 'Dan T', roleCode: 'DEV' }).seniorityWindow, { below: 2, above: 1 });
+});
