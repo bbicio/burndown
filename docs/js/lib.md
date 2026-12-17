@@ -287,6 +287,7 @@ Pure helpers of `master-roles.html` (`<script type="module">`, `window.*` bridge
 - `rateColumns(currencies)`: EUR first, then each active non-EUR currency in the order received. `filterRoles(roles, { query, missingOnly })` and `groupRoles(roles)` → `[{ team, roles, missing }]`, teams then labels with `localeCompare`.
 - `fallbackRate(role, currency)`: the € rate × `current_rate` through `resolveRoleRate`, rounded to the currency's decimals; `null` without a € rate or a positive `current_rate`.
 - `splitCode(code)` / `joinCode(team, role)`: Team + Role code over the single `code`; a code without " - " splits as `{ team: '', role: code }`. `teamOptions(roles)`: the distinct teams of `TEAM - ROLE` codes.
+- Role attributes (2026-12-17, team assistant cycle 2b), texts compared without case and outer spaces: `valueOptions(roles, field)` (the values in use, once each, sorted), `familyForDiscipline(roles, discipline)` (the family a discipline has, or `null`), `familyToFill(roles, roleId, discipline, filledFor)` (that family only when the discipline differs from the last fill, the role itself left out), `disciplineMoveCount(roles, roleId, discipline, family)` (the other roles a save would move, as `rolesToMove` on the server), `moveMessage(count, family)` (the confirmation text, singular for one role), `roleAttributesError(form)` (the server's limits).
 
 Page behaviour: `docs/pages/config.md` "Roles & rates".
 

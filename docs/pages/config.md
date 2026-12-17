@@ -145,7 +145,7 @@ The panel of `master-roles.html` adds, under the full code, Department, Discipli
 
 - **One combo for four fields:** Team and the three attributes share `comboOptions(field)` (Team: `teamOptions`, the others: `valueOptions` of `js/lib/master-roles.js`), `comboShown`, `openCombo`, `closeCombo`, `onComboKey`, `pickCombo`; `rf.comboField` is the open one. Picking a discipline, or leaving its field, fills the family through `familyToFill`: only when the discipline differs from the one of the last fill (`rf.filledFor`), from the other roles that use it, so a family typed on purpose survives leaving an unchanged Discipline field.
 - **Save:** `roleAttributesError` checks the server's limits first; the five fields travel in the same `PATCH`/`POST` as label, code and rates. When `disciplineMoveCount` is above 0 the save asks, through `showConfirm` (the page now carries `#confirmModal`), the text of `moveMessage` ("N other roles with this discipline will move to the <family> family", "1 other role …" for one); Cancel and Esc save nothing and keep the panel. A `ROLE_RULE` refusal is shown under the attribute fields, a save whose answer lists `moved` roles reloads the list (their versions changed). `onPanelKeydown` leaves a key whose target is inside a `.modal` to it (on Esc Bootstrap has already removed `.show` when the event reaches `document`), and Tab to an open modal.
-- **Tests:** `js/lib/master-roles.test.js` (the four helpers), `js/lib/master-roles-page-guard.test.js` ("master-roles role attributes").
+- **Tests:** `js/lib/master-roles.test.js` (the role-attribute helpers), `js/lib/master-roles-page-guard.test.js` ("master-roles role attributes").
 
 ## Currencies (2026-11-05, Master Data phase 2)
 
