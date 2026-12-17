@@ -90,6 +90,21 @@ test('not covered: capacity-taken names who took the hours', () => {
   assert.equal(out[1].reasonText, 'The candidates with enough free hours were assigned to other roles: A → Role 1.');
 });
 
+test('capacity-taken names the assignment that used the hours of this role\'s weeks, not the first one', () => {
+  const early = ['w1', 'w2'];
+  const late = ['w3', 'w4'];
+  const roles = [
+    role('R1', 64, [cand('a', 'A', 90)], { weeks: early }),
+    role('R2', 10, [cand('a', 'A', 70)], { weeks: late }),
+    role('R3', 64, [cand('a', 'A', 80)], { weeks: late }),
+  ];
+  const out = byRole(proposeTeam({ roles, loads: new Map() }));
+  assert.equal(out.R1.person.name, 'A');
+  assert.equal(out.R3.person.name, 'A');
+  assert.equal(out.R2.reason, 'capacity-taken');
+  assert.equal(out.R2.reasonText, 'The candidates with enough free hours were assigned to other roles: A → Role 3.');
+});
+
 test('no hours left wins over a missing window', () => {
   const out = proposeTeam({ roles: [role('R1', 0, [cand('a', 'A', 50)], { weeks: [], window: null })], loads: new Map() });
   assert.equal(out[0].status, 'no-hours-left');

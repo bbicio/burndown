@@ -57,6 +57,7 @@ function proposeTeam({ roles, loads }) {
     const { i, c, free } = best;
     const r = roles[i];
     let remaining = r.neededHours;
+    const used = new Set(); // weeks this assignment took hours from
     while (remaining > EPS) {
       const open = r.weeks.filter(k => freeOf(c.resourceId, k) > 0);
       if (!open.length) break;
@@ -65,6 +66,7 @@ function proposeTeam({ roles, loads }) {
         const take = Math.min(share, freeOf(c.resourceId, k));
         register.get(c.resourceId)[k] -= take;
         remaining -= take;
+        if (take > 0) used.add(k);
       }
     }
     entries[i].status = 'assigned';
@@ -73,7 +75,7 @@ function proposeTeam({ roles, loads }) {
       table: c.table, rationale: c.rationale, freeBefore: round1(free), freeAfter: round1(freeIn(c.resourceId, r.weeks)),
       hoursPerWeek: round1(r.neededHours / r.weeks.length),
     };
-    assignments.push({ roleIdx: i, resourceId: c.resourceId, name: c.name });
+    assignments.push({ roleIdx: i, resourceId: c.resourceId, name: c.name, used });
     pending.delete(i);
   }
 
@@ -89,13 +91,10 @@ function proposeTeam({ roles, loads }) {
       e.reasonText = 'Nobody in the pool qualifies for this role.';
     } else {
       const had = new Set(r.candidates.filter(c => initialFree.get(`${i}|${c.resourceId}`) >= r.neededHours - EPS).map(c => c.resourceId));
-      const seen = new Set();
-      const took = [];
-      for (const a of assignments) {
-        if (!had.has(a.resourceId) || seen.has(a.resourceId)) continue;
-        seen.add(a.resourceId);
-        took.push(`${a.name} → ${roles[a.roleIdx].label}`);
-      }
+      // Name only the assignments that took hours from this role's weeks: those are the ones that used up the capacity.
+      const took = assignments
+        .filter(a => had.has(a.resourceId) && r.weeks.some(k => a.used.has(k)))
+        .map(a => `${a.name} → ${roles[a.roleIdx].label}`);
       if (took.length) {
         e.reason = REASONS['capacity-taken'];
         e.reasonText = `The candidates with enough free hours were assigned to other roles: ${took.join(', ')}.`;
