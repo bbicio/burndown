@@ -145,6 +145,8 @@
     .mdr-attr { width: 150px; font-size: 12px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mdr-attr.is-num { width: 84px; }
     .mdr-attr-empty { color: var(--text-muted); }
+    .mdr-tools { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+    .mdr-tools-lbl { font-size: 12px; color: var(--text-muted); }
     .mdr-card-attr { display: block; font-size: 11px; color: var(--text-muted); }
     .mdr-dr-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border-light); background: var(--surface-white); }
     .mdr-dr-foot .mdr-spacer { flex: 1 1 auto; }
@@ -164,7 +166,7 @@
       .mdr-head-desc { display: none; }
       .mdr-head-text { flex: 1 1 auto; min-width: 0; }
       /* fixed columns; past ~220px for the role the table scrolls instead of squeezing it */
-      .mdr-table { table-layout: fixed; min-width: calc(220px + 150px + 84px + var(--mdr-cols, 1) * 80px + 36px); }
+      .mdr-table { table-layout: fixed; min-width: calc(220px + var(--mdr-attrs-w, 384px) + var(--mdr-cols, 1) * 80px + 36px); }
       .mdr-role { max-width: none; }
       .mdr-role-btn { max-width: 100%; }
       .mdr-table .is-num { width: 80px; }
@@ -180,7 +182,7 @@
     /* ── Smartphone ── */
     @media (max-width: 767.98px) {
       .mdr-head .mdr-search, .mdr-head .mdr-toggle, .mdr-head .btn-primary { display: none; }
-      .mdr-scroll { display: none; }
+      .mdr-scroll, .mdr-tools { display: none; }
       .mdr-phone-bar { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-3); }
       .mdr-phone-row { display: flex; gap: var(--space-2); }
       .mdr-phone-row .mdr-search { display: flex; order: 0; flex: 1 1 auto; height: 44px; width: auto; }
@@ -282,6 +284,10 @@
         </label>
         <button type="button" class="btn btn-primary mdr-add" @click="openRoleForm()">+ Add</button>
       </div>
+      <div class="md-seg" role="group" aria-label="Group by">
+        <button v-for="f in groupByFields" :key="f" type="button" class="md-seg-btn"
+                :class="{ active: groupBy === f }" :aria-pressed="groupBy === f" @click="setGroupBy(f)">{{ groupByLabels[f] }}</button>
+      </div>
       <div class="md-seg" role="group" aria-label="Currency">
         <button v-for="cu in columns" :key="cu.code" type="button" class="md-seg-btn"
                 :class="{ active: phoneCurrency === cu.code }" @click="phoneCurrency = cu.code">{{ cu.code }}</button>
@@ -292,13 +298,19 @@
     <template v-if="roles.length">
       <div v-if="!groupedRoles.length" class="mdr-empty">No roles match the current search.</div>
       <template v-else>
+        <div class="mdr-tools">
+          <span class="mdr-tools-lbl">Group by</span>
+          <div class="md-seg" role="group" aria-label="Group by">
+        <button v-for="f in groupByFields" :key="f" type="button" class="md-seg-btn"
+                :class="{ active: groupBy === f }" :aria-pressed="groupBy === f" @click="setGroupBy(f)">{{ groupByLabels[f] }}</button>
+      </div>
+        </div>
         <div class="mdr-scroll">
-          <table class="mdr-table" :style="{ '--mdr-cols': columns.length }">
+          <table class="mdr-table" :style="{ '--mdr-cols': columns.length, '--mdr-attrs-w': attrsWidth }">
             <thead>
               <tr>
                 <th>Role · code</th>
-                <th class="mdr-attr">Family</th>
-                <th class="mdr-attr is-num">Seniority</th>
+                <th v-for="f in visibleAttrCols" :key="f" class="mdr-attr" :class="{ 'is-num': f === 'seniority' }">{{ attrLabels[f] }}</th>
                 <th v-for="cu in columns" :key="cu.code" class="is-num">{{ currencyInfo(cu.code, currencies).symbol }}/h</th>
                 <th class="mdr-act-head"></th>
                 <th class="mdr-chev-col"></th>
@@ -307,7 +319,7 @@
             <tbody>
               <template v-for="g in groupedRoles" :key="g.key">
                 <tr class="mdr-grp" :class="{ 'is-closed': !isGroupOpen(g) }">
-                  <td :colspan="columns.length + 5">
+                  <td :colspan="columns.length + visibleAttrCols.length + 3">
                     <button type="button" class="mdr-grp-btn" :aria-expanded="isGroupOpen(g)" :aria-disabled="filtering" @click="toggleGroup(g)">
                     <span class="mdr-grp-in">
                       <ph-icon name="chevron-down" :size="12"></ph-icon>
@@ -326,8 +338,7 @@
                         <span class="mdr-code" :title="r.code">{{ r.code }}</span>
                       </button>
                     </td>
-                    <td class="mdr-attr" :title="r.family || ''"><span v-if="r.family">{{ r.family }}</span><span v-else class="mdr-attr-empty">—</span></td>
-                    <td class="mdr-attr is-num"><span v-if="r.seniority">{{ r.seniority }}</span><span v-else class="mdr-attr-empty">—</span></td>
+                    <td v-for="f in visibleAttrCols" :key="f" class="mdr-attr" :class="{ 'is-num': f === 'seniority' }" :title="f === 'seniority' ? '' : (r[f] || '')"><span v-if="r[f]">{{ r[f] }}</span><span v-else class="mdr-attr-empty">—</span></td>
                     <td class="is-num">
                       <span v-if="isMissingRate(r.rate)" class="mdr-norate" title="No € rate: this role can't be priced">No rate</span>
                       <span v-else class="mdr-rate" :title="formatMoney(r.rate, 'EUR', currencies)">{{ rateText(r.rate, 'EUR') }}</span>
@@ -356,7 +367,7 @@
               <span class="mdr-role">
                 <span class="mdr-label">{{ r.label }}</span>
                 <span class="mdr-code">{{ r.code }}</span>
-                <span v-if="r.family || r.seniority" class="mdr-card-attr">{{ [r.family, r.seniority ? 'seniority ' + r.seniority : ''].filter(Boolean).join(' · ') }}</span>
+                <span v-if="r.discipline || r.family || r.seniority" class="mdr-card-attr">{{ [r.discipline, r.family, r.seniority ? 'seniority ' + r.seniority : ''].filter(Boolean).join(' · ') }}</span>
               </span>
               <span class="mdr-card-val" :class="{ 'is-missing': phoneValue(r).missing, 'is-approx': phoneValue(r).approx }">{{ phoneValue(r).text }}</span>
             </button>
@@ -585,7 +596,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script defer src="https://unpkg.com/vue@3.5.45/dist/vue.global.prod.js" integrity="sha384-K2FjvpG1y48yCE+7CBPhnKc16ShPmT3dlNwvoA3dhjV18+L5ugI0P8PWPvdjm/Fa" crossorigin="anonymous"></script>
 <script defer src="js/api.js?v=23"></script>
-<script defer src="js/core.js?v=17"></script>
+<script defer src="js/core.js?v=18"></script>
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
 <script type="module" src="js/lib/money.js?v=6"></script>
@@ -596,6 +607,6 @@
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=25"></script>
 
-<script type="module" src="js/pages/master-roles.js?v=4"></script>
+<script type="module" src="js/pages/master-roles.js?v=5"></script>
 </body>
 </html>

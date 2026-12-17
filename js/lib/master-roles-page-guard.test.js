@@ -118,10 +118,8 @@ describe('master-roles role attributes (team assistant cycle 2b)', () => {
     expect(between('fillFamily() {', 'async reloadRole()')).toContain('window.familyToFill(');
     expect(between('confirmMove(count, family) {', 'async deleteRole(role)')).toContain('window.moveMessage(count, family)');
   });
-  it('adds the Family and Seniority columns', () => {
-    expect(html).toContain('<th class="mdr-attr">Family</th>');
-    expect(html).toContain('<th class="mdr-attr is-num">Seniority</th>');
-    expect(html).toContain(':colspan="columns.length + 5"');
+  it('adds the attribute columns, the group row spanning them', () => {
+    expect(html).toContain(':colspan="columns.length + visibleAttrCols.length + 3"');
   });
 });
 
@@ -206,5 +204,39 @@ describe('team assistant alternatives', () => {
   it('the panel hint reads the window in use', () => {
     expect(html).toContain('{{ taHint }}');
     expect(html).not.toContain('only roles of the same family with a near seniority');
+  });
+});
+
+describe('master-roles layout', () => {
+  it('has a Group by segmented control in the tools row and in the phone bar', () => {
+    expect(html).toContain('class="mdr-tools"');
+    expect(html).toContain('aria-label="Group by"');
+    expect(html).toContain('v-for="f in groupByFields"');
+    expect(html).toContain(':aria-pressed="groupBy === f"');
+    expect(html).toContain('@click="setGroupBy(f)"');
+    expect(html.split('aria-label="Group by"').length - 1).toBe(2);
+  });
+  it('shows the attribute columns except the grouping field', () => {
+    const head = between('<thead>', '</thead>');
+    expect(head).toContain('v-for="f in visibleAttrCols"');
+    expect(html).toContain("visibleAttrCols() {");
+    expect(html).toContain("['discipline', 'family', 'seniority'].filter(f => f !== this.groupBy)");
+    expect(html).toContain('visibleAttrCols.length + 3');
+  });
+  it('lists the discipline on the phone card', () => {
+    expect(html).toContain("[r.discipline, r.family, r.seniority ? 'seniority ' + r.seniority : '']");
+  });
+  it('remembers the choice, tolerating a storage that throws', () => {
+    const set = between('setGroupBy(field) {', 'isGroupOpen(g)');
+    expect(set).toContain("try { localStorage.setItem('PDash_rolesGroupBy'");
+    expect(html).toMatch(/try \{ this\.groupBy = window\.readGroupBy\(localStorage\.getItem\('PDash_rolesGroupBy'\)\); \} catch/);
+  });
+  it('keys the open and closed groups by the grouping field', () => {
+    expect(html).toContain("this.groupBy + ':' + g.key");
+    expect(html).not.toContain('closedTeams');
+  });
+  it('keeps the storage key in core.js', () => {
+    const core = fs.readFileSync(path.resolve(__dirname, '..', 'core.js'), 'utf8');
+    expect(core).toMatch(/const keep = new Set\([^)]*'PDash_rolesGroupBy'/);
   });
 });

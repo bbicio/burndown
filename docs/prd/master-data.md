@@ -86,7 +86,7 @@ Accessed via the **Roles & rates** page (`master-roles.html`, Master Data), alon
 
 Actions: Add, edit, delete.
 
-(2026-12-17) The list shows each role's Family and Seniority. The Team assistant takes alternatives only from job titles of the same family with a seniority within a window of the required one: by default 2 below and 1 above, one global setting an admin edits in the "Team assistant alternatives" section of Roles & rates (§11 of `docs/prd/notifications.md`). The initial values come from the rate card through a load script run by hand (`docs/api/config.md`).
+(2026-12-17) The list is grouped by Department, Family or Team, at the user's choice and remembered in the browser; inside a group roles go by seniority, highest first. It shows each role's Discipline, Family and Seniority, except the field it is grouped by. The Team assistant takes alternatives only from job titles of the same family with a seniority within a window of the required one: by default 2 below and 1 above, one global setting an admin edits in the "Team assistant alternatives" section of Roles & rates (§11 of `docs/prd/notifications.md`). The initial values come from the rate card through a load script run by hand (`docs/api/config.md`).
 
 (2026-10-30) Each rate is typed in the convention of its own currency (§7.7). A blank default rate is refused with "Default rate is required."; a blank per-currency field means no override, while a `0` typed there is saved as a 0 override.
 

@@ -15,7 +15,11 @@ window.__cfgApp = Vue.createApp({
       // List state (memory only)
       query:         '',
       missingOnly:   false,
-      closedTeams:   new Set(),
+      groupBy:       'department',   // remembered in localStorage (PDash_rolesGroupBy)
+      groupByFields: window.GROUP_BY_FIELDS,
+      groupByLabels: window.GROUP_BY_LABELS,
+      attrLabels:    window.ATTRIBUTE_LABELS,
+      closedGroups:  new Set(),
       phoneCurrency: 'EUR',
       lastTeam:      '',   // team of the last role opened or saved: a new role starts in it
 
@@ -58,8 +62,11 @@ window.__cfgApp = Vue.createApp({
     missingCount() { return this.roles.filter(r => window.isMissingRate(r.rate)).length; },
     // Groups of the roles that pass the search and the Missing rates filter.
     groupedRoles() {
-      return window.groupRoles(window.filterRoles(this.roles, { query: this.query, missingOnly: this.missingOnly }));
+      return window.groupRoles(window.filterRoles(this.roles, { query: this.query, missingOnly: this.missingOnly }), this.groupBy);
     },
+    // The attribute columns of the table: the grouping field is the group's name, not a column.
+    visibleAttrCols() { return ['discipline', 'family', 'seniority'].filter(f => f !== this.groupBy); },
+    attrsWidth() { return (this.visibleAttrCols.filter(f => f !== 'seniority').length * 150 + (this.visibleAttrCols.includes('seniority') ? 84 : 0)) + 'px'; },
     filtering() { return !!this.query.trim() || this.missingOnly; },
     // Preview only: with a team and no role code yet it reads "TEAM - ROLE", as on the board.
     fullCode() {
@@ -75,6 +82,7 @@ window.__cfgApp = Vue.createApp({
       { label: 'Roles & rates' },
     ]});
     if (!user) return;
+    try { this.groupBy = window.readGroupBy(localStorage.getItem('PDash_rolesGroupBy')); } catch (e) { /* storage blocked: default */ }
     if (!['admin', 'sysadmin'].includes(user.role)) { this.accessDenied = true; return; }
     await this.loadAll();
     this.ready = true;
@@ -156,12 +164,24 @@ window.__cfgApp = Vue.createApp({
     },
 
     // ── List ──
-    isGroupOpen(g) { return this.filtering || !this.closedTeams.has(g.key); },
+    setGroupBy(field) {
+      this.groupBy = window.readGroupBy(field);
+      try { localStorage.setItem('PDash_rolesGroupBy', this.groupBy); } catch (e) { /* storage blocked: not remembered */ }
+    },
+    // Opens the group a saved role lands in, whatever the grouping field.
+    revealGroup(row) {
+      const v = this.groupBy === 'team' ? window.extractTeam(row.code) : row[this.groupBy];
+      const k = this.groupBy + ':' + (v === '—' ? '' : String(v ?? '').trim().toLowerCase());
+      if (this.closedGroups.has(k)) { const next = new Set(this.closedGroups); next.delete(k); this.closedGroups = next; }
+    },
+    groupKey(g) { return this.groupBy + ':' + g.key; },
+    isGroupOpen(g) { return this.filtering || !this.closedGroups.has(this.groupKey(g)); },
     toggleGroup(g) {
       if (this.filtering) return;
-      const next = new Set(this.closedTeams);
-      if (next.has(g.key)) next.delete(g.key); else next.add(g.key);
-      this.closedTeams = next;
+      const next = new Set(this.closedGroups);
+      const k = this.groupKey(g);
+      if (next.has(k)) next.delete(k); else next.add(k);
+      this.closedGroups = next;
     },
     // Tablet and phone open the panel from the row (the Edit link is hidden there).
     onRowClick(role) {
@@ -411,8 +431,7 @@ window.__cfgApp = Vue.createApp({
         // open the role's group, keep search and filter
         const team = window.extractTeam(row.code);
         if (form.team.trim()) this.lastTeam = team;
-        const gk = team.trim().toLowerCase();
-        if (this.closedTeams.has(gk)) { const next = new Set(this.closedTeams); next.delete(gk); this.closedTeams = next; }
+        this.revealGroup(row);
         form.loading = false;
         if (this.rf === form) this.closePanel();
       } finally {
