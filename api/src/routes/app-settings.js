@@ -1,7 +1,11 @@
 const express = require('express');
 const { query, pool } = require('../db/client');
 const { withTransaction } = require('../db/transaction');
-const { requireAuth, requireSysAdmin } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireSysAdmin } = require('../middleware/auth');
+const { versionedWrite, respondSaveError } = require('../services/versioned-write');
+const { normalizeSeniorityWindow, seniorityWindowOf } = require('../lib/role-attributes');
+
+const SETTING_RULE_CODE = 'SETTING_RULE';
 
 const router = express.Router();
 
@@ -178,6 +182,36 @@ router.put('/terms', requireSysAdmin, async (req, res, next) => {
       updatedBy: formatFullName(draft.metaRow.rows[0]),
     });
   } catch (err) { next(err); }
+});
+
+// GET /api/app-settings/team-assistant — the seniority window of the Team assistant's alternatives
+// (admin or sysadmin). A missing row answers the default with version 0.
+router.get('/team-assistant', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const { rows } = await query('SELECT seniority_below, seniority_above, version FROM team_assistant_settings WHERE id = 1');
+    const w = seniorityWindowOf(rows[0]);
+    res.json({ seniorityBelow: w.below, seniorityAbove: w.above, version: rows[0]?.version ?? 0 });
+  } catch (err) { next(err); }
+});
+
+// PUT /api/app-settings/team-assistant — { seniorityBelow, seniorityAbove, version }, whole numbers 0-8.
+// 400 SETTING_RULE (nothing written), 409 STALE when the version is not the stored one.
+router.put('/team-assistant', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const { value, error } = normalizeSeniorityWindow(req.body);
+    if (error) return res.status(400).json({ error, code: SETTING_RULE_CODE });
+    const out = await versionedWrite(pool, {
+      type: 'team_assistant_settings', id: 1, expectedVersion: req.body?.version, userId: req.user.id, action: 'update',
+      write: c => c.query(
+        'UPDATE team_assistant_settings SET seniority_below = $1, seniority_above = $2, updated_at = NOW(), updated_by = $3 WHERE id = 1',
+        [value.below, value.above, req.user.id]),
+    });
+    const e = out.entity;
+    res.json({ seniorityBelow: e.seniorityBelow, seniorityAbove: e.seniorityAbove, version: e.version });
+  } catch (err) {
+    if (respondSaveError(res, err)) return;
+    next(err);
+  }
 });
 
 module.exports = router;

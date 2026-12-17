@@ -71,6 +71,93 @@ async function api(method, path, body, cookie, extraHeaders) {
 // A throw-away role for resource tests. Registered for cleanup; because cleanup runs in reverse,
 // call this BEFORE creating the resources that use it so they are deleted first (roles that a
 // resource references cannot be deleted).
+// TW-06 (spec 2026-12-17-team-assistant-alternatives-window §6): a change of the window reaches the next /rank
+// without a restart. Lives here, with the planning assistant's project setup, instead of in
+// testTeamAssistantSettings (plan decision 1).
+async function testAlternativesWindowLive({ ts, role, rank, mkProject, task, person }) {
+  const path = '/api/app-settings/team-assistant';
+  const initial = (await api('GET', path, null, adminCookie)).data;
+  if (!ok(Number.isInteger(initial?.version), 'TW-06 setup: the window was read')) return;
+  const altRole = await makeTestRole(`PAX${ts}`);
+  const altName = `Alt Tester${ts}`;
+  const rRes = await api('POST', '/api/resources',
+    { firstName: 'Alt', lastName: `Tester${ts}`, email: `alt.${ts}@test.local`, roleId: altRole.id }, adminCookie);
+  const altId = rRes.data?.id;
+  if (altId) later('DELETE', `/api/resources/${altId}`);
+  const family = `__tw_fam_${ts}`;
+  const a = await api('PATCH', `/api/roles/${role.id}`, await withVersion(`/api/roles/${role.id}`, { family, seniority: 4 }), adminCookie);
+  const b = await api('PATCH', `/api/roles/${altRole.id}`, await withVersion(`/api/roles/${altRole.id}`, { family, seniority: 5 }), adminCookie);
+  const code = `TPAW${ts}`;
+  const hist = await mkProject(code, `__pa_win_${ts}__`, task('Data analysis', 100, ['20980105', '20980630']), '209801');
+  later('DELETE', `/api/timesheets/${code}`);
+  if (!ok(!!(altId && hist && a.status === 200 && b.status === 200), 'TW-06 setup: a family-mate one level above, with history')) return;
+  const rows = [`${code},2098-06-02,Data analysis,${role.code},${person},50`, `${code},2098-06-03,Data analysis,${role.code},${altName},50`];
+  ok((await uploadCsv('/api/timesheets/upload', ['projectId,date,task,role,owner,hours', ...rows].join('\n'), adminCookie)).status === 201, 'TW-06 setup: history uploaded');
+  await runProfileJobs();
+
+  const inAlternatives = async () => {
+    const r = await rank({});
+    return (r.data?.tables?.alternative?.find(s => s.role === role.code)?.rows || []).some(x => x.resourceId === altId);
+  };
+  const put = async (below, above) => {
+    const v = (await api('GET', path, null, adminCookie)).data?.version;
+    return api('PUT', path, { seniorityBelow: below, seniorityAbove: above, version: v }, adminCookie);
+  };
+  try {
+    ok((await put(0, 0)).status === 200 && !(await inAlternatives()), 'TW-06 window 0/0: the role one level above is not an alternative');
+    ok((await put(0, 1)).status === 200 && (await inAlternatives()), 'TW-06 window 0/1: the next /rank admits it, without a restart');
+  } finally {
+    await put(initial.seniorityBelow, initial.seniorityAbove);
+  }
+}
+
+// TW-01..TW-05: GET/PUT /api/app-settings/team-assistant (TW-06 is in testAlternativesWindowLive).
+async function testTeamAssistantSettings() {
+  section('Team assistant settings');
+  const path = '/api/app-settings/team-assistant';
+  const logCount = async () => (await sql(`SELECT count(*)::int AS n FROM change_log WHERE entity_type = 'team_assistant_settings'`))?.[0]?.n;
+  const g1 = await api('GET', path, null, adminCookie);
+  const initial = g1.data;
+  const whole = n => Number.isInteger(n) && n >= 0 && n <= 8;
+  if (!ok(g1.status === 200 && whole(initial?.seniorityBelow) && whole(initial?.seniorityAbove) && Number.isInteger(initial?.version),
+    'TW-01 GET as admin → 200 with two whole numbers 0..8 and an integer version')) return;
+  try {
+    // TW-02
+    const logBefore = await logCount();
+    const p2 = await api('PUT', path, { seniorityBelow: 1, seniorityAbove: 0, version: initial.version }, adminCookie);
+    ok(p2.status === 200 && p2.data?.seniorityBelow === 1 && p2.data?.seniorityAbove === 0 && p2.data?.version === initial.version + 1,
+      `TW-02 PUT → 200 with the values and version +1 (got ${p2.status}, ${JSON.stringify(p2.data)})`);
+    const last = (await sql(`SELECT version FROM change_log WHERE entity_type = 'team_assistant_settings' ORDER BY id DESC LIMIT 1`))?.[0];
+    ok((await logCount()) === logBefore + 1 && last?.version === initial.version + 1, 'TW-02 one change_log row, version = old + 1');
+
+    // TW-03
+    const current = (await api('GET', path, null, adminCookie)).data;
+    const logMid = await logCount();
+    const bodies = [{ seniorityBelow: '2', seniorityAbove: 1 }, { seniorityBelow: 2.5, seniorityAbove: 1 }, { seniorityBelow: -1, seniorityAbove: 1 },
+      { seniorityBelow: 9, seniorityAbove: 1 }, { seniorityBelow: 2 }];
+    for (const body of bodies) {
+      const r = await api('PUT', path, { ...body, version: current.version }, adminCookie);
+      ok(r.status === 400 && r.data?.code === 'SETTING_RULE', `TW-03 ${JSON.stringify(body)} → 400 SETTING_RULE (got ${r.status})`);
+    }
+    const after = (await api('GET', path, null, adminCookie)).data;
+    ok(after.version === current.version && (await logCount()) === logMid, 'TW-03 the refused saves changed no version and wrote no change_log row');
+
+    // TW-04
+    const plain = await getPlainUserCookie();
+    if (plain) {
+      ok((await api('GET', path, null, plain)).status === 403, 'TW-04 GET as a plain user → 403');
+      ok((await api('PUT', path, { seniorityBelow: 1, seniorityAbove: 1, version: current.version }, plain)).status === 403, 'TW-04 PUT as a plain user → 403');
+    } else fail('TW-04 setup: no plain-user session');
+
+    // TW-05
+    const r5 = await api('PUT', path, { seniorityBelow: 3, seniorityAbove: 3, version: current.version - 1 }, adminCookie);
+    ok(r5.status === 409 && r5.data?.code === 'STALE' && r5.data?.version === current.version, `TW-05 an old version → 409 STALE with the current version (got ${r5.status})`);
+  } finally {
+    const v = (await api('GET', path, null, adminCookie)).data?.version;
+    await api('PUT', path, { seniorityBelow: initial.seniorityBelow, seniorityAbove: initial.seniorityAbove, version: v }, adminCookie);
+  }
+}
+
 async function makeTestRole(tag) {
   const code = `TESTROLE${tag}`;
   const label = `__test_role_${tag}__`;
@@ -4840,6 +4927,8 @@ async function testPlanningAssistant() {
   const longAsst = await api('POST', '/api/planning-assistant/chat', chatBody({ messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: longText }, { role: 'user', content: 'again' }] }), adminCookie);
   ok(longAsst.status !== 400, 'PA-08 an over-long assistant message is truncated, not rejected');
 
+  await testAlternativesWindowLive({ ts, role, rank, mkProject, task, person });
+
   if (process.env.LLM_STUB_ENABLED !== '1') { pass('PA-09 LLM stub not enabled (run via scripts/run-tests.sh) — chat cases skipped'); return; }
   const state = { mode: 'tool', bodies: [], input: { topN: 2 } };
   const server = await startAssistantStub(4010, state);
@@ -6990,6 +7079,7 @@ async function main() {
     await testMasterDataRules();
     await testRoles();
     await testRoleAttributes();
+    await testTeamAssistantSettings();
     await testRatecards();
     await testSaveContract();
     await testCostGridSave();

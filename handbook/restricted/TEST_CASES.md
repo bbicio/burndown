@@ -537,6 +537,12 @@
 | RA-07 | Concurrent saves of one discipline | Two roles of the same discipline; five times, `PATCH` both at once with different families | Never a 500; after each round both roles have the same family (one save wins, the other moves or gets 409 `STALE`) | ✓ |
 | RA-08 | The move ignores the letter case of the id | `PATCH /api/roles/<ID IN UPPER CASE>` with a new family | 200 with the other role of the discipline in `moved`, and it has the new family | ✓ |
 | RA-06 | A description with markup is stored as sent | `PATCH` with a description holding `<script>` | Saved and returned unchanged (the Roles page shows it as text) | ✓ |
+| TW-01 | Team assistant window is readable (2026-12-17) | `GET /api/app-settings/team-assistant` as admin | 200 with `seniorityBelow` and `seniorityAbove` whole numbers 0..8 and an integer `version` | ✓ |
+| TW-02 | The window is saved through the save contract | `PUT` `{ seniorityBelow: 1, seniorityAbove: 0, version }` | 200 with the values and version +1; one `change_log` row with `entity_type = 'team_assistant_settings'` | ✓ |
+| TW-03 | Invalid windows are refused | `PUT` with `"2"`, `2.5`, `-1`, `9`, and with `seniorityAbove` missing | Each 400 `SETTING_RULE`; version and `change_log` unchanged | ✓ |
+| TW-04 | Only admins read or write the window | `GET` and `PUT` as a plain user | 403 | ✓ |
+| TW-05 | A stale window save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
+| TW-06 | A new window applies without a restart | Role of seniority 4 required; a family-mate of seniority 5 with history; `PUT` 0/0 then 0/1, `POST /api/planning-assistant/rank` after each | With 0/0 the person is not in `alternative`; with 0/1 the next `/rank` lists them | ✓ |
 
 ---
 

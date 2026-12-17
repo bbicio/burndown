@@ -1139,6 +1139,8 @@ Every POT route counts a proposal once, through its reference version (`pot_v`, 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
 | GET | /api/app-settings/privacy-contact | ✅ | `{ name, email }` from `PRIVACY_CONTACT_NAME`/`PRIVACY_CONTACT_EMAIL`; both `null` when the email is unset |
+| GET | /api/app-settings/team-assistant | admin | (2026-12-17) `{ seniorityBelow, seniorityAbove, version }`: the seniority window of the Team assistant's alternatives (default 2 below / 1 above, `version: 0` when the row is missing) — `docs/api/app-settings.md` |
+| PUT | /api/app-settings/team-assistant | admin | (2026-12-17) `{ seniorityBelow, seniorityAbove, version }`, whole numbers 0-8, through `versionedWrite`; **400 `{ code: 'SETTING_RULE' }`** for an invalid value, **409 `STALE`** for an old version |
 | GET | /api/app-settings/terms | ✅ | Returns `{ version, content, updatedAt, updatedBy }` for the **latest published** version (from `terms_versions`) — used by `terms.html`'s acceptance gate. Response shape unchanged from before this feature |
 | GET | /api/app-settings/terms/draft | **sysadmin** | The in-progress draft (`app_settings.terms_content`/`terms_version`), same response shape as above — what `_terms-editor.html` loads into its textarea |
 | GET | /api/app-settings/terms/versions | **sysadmin** | List of published versions, no `content` field: `[{ version, publishedAt, publishedBy }, ...]` DESC by version |
