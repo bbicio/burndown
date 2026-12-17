@@ -30,6 +30,14 @@ async function roleSnapshot(client, id) {
   return rows[0] || null;
 }
 
+async function teamAssistantSettingsSnapshot(client, id) {
+  const { rows } = await client.query(
+    `SELECT id, seniority_below AS "seniorityBelow", seniority_above AS "seniorityAbove", version,
+            updated_at AS "updatedAt", updated_by AS "updatedBy"
+     FROM team_assistant_settings WHERE id = $1`, [id]);
+  return rows[0] || null;
+}
+
 // The phases of a version, same shape as GET /api/cost-grids/:id/versions/:vId/structure.
 async function structureOf(client, vId) {
   const toInputDate = d => d && d.length === 8 ? `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}` : (d || '');
@@ -172,6 +180,12 @@ const entities = {
     staleMessage: 'This rate card was changed by someone else since you opened it.',
     notFoundMessage: 'Ratecard not found',
     snapshot: ratecardSnapshot,
+  },
+  team_assistant_settings: {
+    table: 'team_assistant_settings',
+    staleMessage: 'These settings were changed by someone else since you opened them.',
+    notFoundMessage: 'Team assistant settings not found',
+    snapshot: teamAssistantSettingsSnapshot,
   },
 };
 

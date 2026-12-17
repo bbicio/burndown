@@ -299,11 +299,12 @@ test('an alternative of another family is excluded and explain says \'other fami
   assert.equal(e.reason, 'other family');
 });
 
-test('seniority out of range is excluded and 1 is allowed', () => {
-  const far = info({ ...baseInfo, PM: { ...baseInfo.PM, seniority: 7 } });
+test('seniority out of range is excluded, inside the window allowed', () => {
+  const far = info({ ...baseInfo, PM: { ...baseInfo.PM, seniority: 6 } });
   assert.ok(!names(rankTeam({ ...base, roleInfo: far }).alternative).includes('Dan T'));
-  assert.equal(explainResource({ ...base, roleInfo: far, name: 'Dan T', roleCode: 'DEV' }).reason, 'seniority out of range');
-  const low = info({ ...baseInfo, PM: { ...baseInfo.PM, seniority: 1 } });
+  assert.equal(explainResource({ ...base, roleInfo: far, name: 'Dan T', roleCode: 'DEV' }).reason,
+    'seniority out of range: 6 is not within 2–5 (2 below, 1 above the required 4)');
+  const low = info({ ...baseInfo, PM: { ...baseInfo.PM, seniority: 2 } });
   assert.ok(names(rankTeam({ ...base, roleInfo: low }).alternative).includes('Dan T'));
 });
 

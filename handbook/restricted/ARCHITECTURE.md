@@ -291,6 +291,7 @@ erDiagram
   login_challenges }o--|| users : "user_id"
   trusted_devices }o--|| users : "user_id"
   app_settings }o--o| users : "updated_by"
+  team_assistant_settings }o--o| users : "updated_by"
   terms_versions }o--o| users : "published_by"
 ```
 
@@ -350,6 +351,16 @@ app_settings (                        -- migration 015: generic key/value store 
 -- Seeded rows: 'terms_version' (integer string), 'terms_content' (HTML) — now repurposed as
 -- pure draft storage (migration 019, see terms_versions below); no longer read by the
 -- acceptance gate or by GET /api/auth/me's current_terms_version.
+
+team_assistant_settings (             -- migration 040: single row (id = 1), a save-contract entity
+  id              SMALLINT PRIMARY KEY CHECK (id = 1),
+  seniority_below SMALLINT NOT NULL CHECK (seniority_below BETWEEN 0 AND 8),
+  seniority_above SMALLINT NOT NULL CHECK (seniority_above BETWEEN 0 AND 8),
+  version         INTEGER  NOT NULL DEFAULT 0,
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by      UUID REFERENCES users(id) ON DELETE SET NULL
+)
+-- The seniority window of the Team assistant's alternatives; seeded 2 below / 1 above.
 
 terms_versions (                      -- migration 019: immutable, append-only, never UPDATEd/DELETEd
   id           UUID PRIMARY KEY,

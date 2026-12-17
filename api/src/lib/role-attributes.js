@@ -7,8 +7,10 @@ const TEXT_MAX = 100;
 const DESCRIPTION_MAX = 2000;
 const TEXT_FIELDS = ['department', 'discipline', 'family'];
 
-const SENIORITY_BELOW = 3;
-const SENIORITY_ABOVE = 2;
+// The seniority window of the alternatives (spec 2026-12-17-team-assistant-alternatives-window §1): how
+// many levels below and above the required role a job title may sit. Stored in team_assistant_settings.
+const DEFAULT_SENIORITY_WINDOW = Object.freeze({ below: 2, above: 1 });
+const WINDOW_MAX = 8;
 
 const key = s => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 
@@ -50,16 +52,50 @@ function rolesToMove(roleId, discipline, family, roles) {
 }
 
 // null when `candidate` may be an alternative for `required`, else the reason it may not.
-function alternativeAllowed(candidate, required) {
+function alternativeAllowed(candidate, required, window = DEFAULT_SENIORITY_WINDOW) {
   const c = candidate || {};
   const r = required || {};
   const known = x => key(x.family) && Number.isInteger(x.seniority);
   if (!known(c) || !known(r)) return 'no family or seniority in Master Data';
   if (key(c.family) !== key(r.family)) return 'other family';
-  if (c.seniority < r.seniority - SENIORITY_BELOW || c.seniority > r.seniority + SENIORITY_ABOVE) {
-    return 'seniority out of range';
+  const { below, above } = window;
+  if (c.seniority < r.seniority - below || c.seniority > r.seniority + above) {
+    const from = Math.max(1, r.seniority - below);
+    const to = Math.min(9, r.seniority + above);
+    return `seniority out of range: ${c.seniority} is not within ${from}–${to} (${below} below, ${above} above the required ${r.seniority})`;
   }
   return null;
 }
 
-module.exports = { normalizeRoleAttributes, rolesToMove, alternativeAllowed, SENIORITY_BELOW, SENIORITY_ABOVE };
+// → { value: { below, above } | null, error }: reads `seniorityBelow`/`seniorityAbove`, whole numbers 0..8.
+function normalizeSeniorityWindow(input) {
+  const src = input && typeof input === 'object' ? input : {};
+  const out = {};
+  for (const [field, name] of [['seniorityBelow', 'below'], ['seniorityAbove', 'above']]) {
+    const n = src[field];
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > WINDOW_MAX) {
+      return { value: null, error: `${field} must be a whole number from 0 to ${WINDOW_MAX}` };
+    }
+    out[name] = n;
+  }
+  return { value: out, error: null };
+}
+
+// How far the candidate's seniority is from the required one: 0 for the same job title, Infinity when unknown.
+function seniorityDistance(candidateInfo, requiredInfo, sameRole) {
+  if (sameRole) return 0;
+  const c = candidateInfo && candidateInfo.seniority;
+  const r = requiredInfo && requiredInfo.seniority;
+  return Number.isInteger(c) && Number.isInteger(r) ? Math.abs(c - r) : Infinity;
+}
+
+// The window of a team_assistant_settings row; the default when the row is missing.
+function seniorityWindowOf(row) {
+  if (!row) return { ...DEFAULT_SENIORITY_WINDOW };
+  return { below: row.seniority_below, above: row.seniority_above };
+}
+
+module.exports = {
+  normalizeRoleAttributes, rolesToMove, alternativeAllowed, DEFAULT_SENIORITY_WINDOW,
+  normalizeSeniorityWindow, seniorityDistance, seniorityWindowOf,
+};
