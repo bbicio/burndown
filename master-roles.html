@@ -56,7 +56,7 @@
     .mdr-grp-btn:focus-visible, .mdr-role-btn:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; border-radius: var(--radius-xs); }
     .mdr-grp-btn:focus-visible { outline-offset: -2px; }
     .mdr-grp-btn[aria-disabled="true"] { cursor: default; }
-    .mdr-role-btn { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 420px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+    .mdr-role-btn { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 230px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
     .mdr-grp-in { position: sticky; left: var(--space-4); display: inline-flex; align-items: center; gap: var(--space-2); }
     .mdr-grp .pd-icon, .mdr-grp svg { color: var(--text-primary); transition: transform var(--duration-fast); }
     .mdr-grp.is-closed svg { transform: rotate(-90deg); }
@@ -142,7 +142,7 @@
     .mdr-attrs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px var(--space-3); }
     .mdr-textarea { height: auto; min-height: 84px; padding: 8px 10px; resize: vertical; line-height: 1.45; }
     .mdr-hint.is-error { color: var(--color-danger-text); }
-    .mdr-attr { width: 150px; font-size: 12px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mdr-attr { width: 120px; padding-left: var(--space-2) !important; padding-right: var(--space-2) !important; font-size: 12px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mdr-attr.is-num { width: 84px; }
     .mdr-attr-empty { color: var(--text-muted); }
     .mdr-tools { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
