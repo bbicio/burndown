@@ -413,7 +413,12 @@ roles (
   hourly_rate    DECIMAL(10,2),
   rate_overrides JSONB NOT NULL DEFAULT '{}',  -- migration 013: per-currency agency defaults e.g. {"USD": 140}
   created_at     TIMESTAMPTZ DEFAULT NOW(),
-  version        INTEGER NOT NULL DEFAULT 0    -- 037: save-contract version, checked by every write
+  version        INTEGER NOT NULL DEFAULT 0,   -- 037: save-contract version, checked by every write
+  department     VARCHAR(100),                 -- 039: role attributes, all optional
+  discipline     VARCHAR(100),                 -- 039: one family per discipline (api/src/lib/role-attributes.js)
+  family         VARCHAR(100),                 -- 039: alternatives come from the same family
+  seniority      SMALLINT,                     -- 039: CHECK 1-9
+  description    TEXT                          -- 039
 )
 
 ratecards (
@@ -942,8 +947,8 @@ flowchart LR
 | PATCH | /api/programs/:id | ✅ | Update name (2026-09: relaxed from admin, same reason; if the program already has ≥1 linked project, caller must be admin or owner/editor on at least one of them) |
 | DELETE | /api/programs/:id | admin | Delete (blocked while any project is still linked) |
 | POST | /api/programs/:id/share | ✅ | Share every project in a program with a user; caller must be admin or owner/editor on at least one of the program's projects (2026-09 — this pre-existing route previously had no ownership check at all); answers `201 { ok, shared, emailSent }`, a refused email keeps the shares and the notifications |
-| GET/POST | /api/roles | admin | List / create — `GET` returns `rate_overrides` JSONB field; (2026-10-29) `POST` stores `rateOverrides`, and an `hourlyRate` or override value that is not a number ≥ 0 with its currency's decimals answers **400 `{ code: 'MONEY_RULE' }`** (`docs/api/lib.md` → `money-rules.js`) |
-| PATCH/DELETE | /api/roles/:id | admin | (2026-11-17) Save contract: the body carries `version`, a stale or missing one → **409 `STALE`**, the answer is the saved role and a `change_log` row is written; deleting a role also bumps every rate card holding it (`docs/api/config.md`). Update / delete — `PATCH` accepts `rateOverrides` body field (saved to `rate_overrides` column); (2026-10-29) the `hourlyRate`/`rateOverrides` present in the body are checked, **400 `MONEY_RULE`**. `DELETE` → 400 if the role is used in cost grids (`task_roles`) or, since 2026-09-25, assigned to a team resource (`resources.role_id`; a race that trips the `resources` FK is mapped to the same 400, any other FK error falls through) |
+| GET/POST | /api/roles | admin | List / create — `GET` returns `rate_overrides` JSONB field and (2026-12-17, migration 039) `department`, `discipline`, `family`, `seniority`, `description`; (2026-10-29) `POST` stores `rateOverrides`, and an `hourlyRate` or override value that is not a number ≥ 0 with its currency's decimals answers **400 `{ code: 'MONEY_RULE' }`** (`docs/api/lib.md` → `money-rules.js`) |
+| PATCH/DELETE | /api/roles/:id | admin | (2026-11-17) Save contract: the body carries `version`, a stale or missing one → **409 `STALE`**, the answer is the saved role and a `change_log` row is written; deleting a role also bumps every rate card holding it (`docs/api/config.md`). Update / delete — `PATCH` accepts `rateOverrides` body field (saved to `rate_overrides` column); (2026-12-17) `POST`/`PATCH` accept the five role attributes, an invalid one → **400 `ROLE_RULE`**, and setting a discipline's family moves its other roles in the same transaction, listed in the answer's `moved` (`docs/api/config.md`); (2026-10-29) the `hourlyRate`/`rateOverrides` present in the body are checked, **400 `MONEY_RULE`**. `DELETE` → 400 if the role is used in cost grids (`task_roles`) or, since 2026-09-25, assigned to a team resource (`resources.role_id`; a race that trips the `resources` FK is mapped to the same 400, any other FK error falls through) |
 | GET | /api/ratecards | ✅ | List (all authenticated users) |
 | POST | /api/ratecards | admin | (2026-11-17) Every write of a rate card follows the save contract (`version` in the body, **409 `STALE`**, the card as answer, a `change_log` row). Create; `clientId` required (400, also for an unknown client). Under a client-row lock it returns the client's existing card (200, with `entries`) instead of creating a second one; a new card answers 201 with `version: 0` |
 | GET | /api/ratecards/:id | ✅ | Detail (all authenticated users) |

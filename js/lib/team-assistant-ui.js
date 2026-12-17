@@ -101,6 +101,8 @@ export function describeParams(params) {
   if (p.topN != null) out.push(`Rows per role: ${p.topN}`);
   if (p.window && (p.window.from || p.window.to)) out.push(`Window: ${p.window.from || '…'} – ${p.window.to || '…'}`);
   if (p.includeAlternatives === false) out.push('Alternatives: off');
+  if (has(p.departments)) out.push(`Departments: ${p.departments.join(', ')}`);
+  if (has(p.families)) out.push(`Families: ${p.families.join(', ')}`);
   return out.length ? out : ['None'];
 }
 

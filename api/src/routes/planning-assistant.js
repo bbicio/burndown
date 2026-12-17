@@ -54,7 +54,7 @@ function makeRouter(deps = {}) {
 
       const ctx = await svc.prepare({ projectId: base.projectId });
       const described = svc.describe(ctx, { params: p.value, asOf: base.asOf }).requirement;
-      const summary = svc.summarize(described, ctx.roleLabels);
+      const summary = svc.summarize(described, ctx.roleInfo);
       const notes = svc.notesOf(described);
 
       let params = p.value;
@@ -84,7 +84,7 @@ function makeRouter(deps = {}) {
         return { content: JSON.stringify({ error: `Unknown tool ${name}` }) };
       };
 
-      const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, p.value, notes)}`;
+      const system = `${SYSTEM_PROMPT}\n\n${buildContextBlock(summary, p.value, notes, ctx.valuesInUse)}`;
       let reply;
       try {
         ({ reply } = await runChat({ llm, system, history: msgs, tools: TOOLS, runTool, signal: AbortSignal.timeout(CHAT_DEADLINE_MS) }));

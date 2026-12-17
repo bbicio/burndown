@@ -126,6 +126,18 @@ function resources() {
       work: [['MIR-06', 'Mira Courses', 'E-learning build', 60]],
       topics: [['sco', 200, ['MIR-06']]],
     })),
+    // Real writing experience away from the target, but another family: only the family filter keeps him out (G-09).
+    person('r-arturo', 'Arturo', 'Account', 'ACC - DIRECTOR', profile({
+      roles: { 'ACC - DIRECTOR': 500 },
+      work: [['CYG-08', 'Cygnus Medical Series', 'Module writing', 120], ['CYG-08', 'Cygnus Medical Series', 'Account planning', 200]],
+      topics: [['sci', 120, ['CYG-08']]],
+    })),
+    // Same family as the writer, another job title, relevant hours away from the target (G-10).
+    person('r-stella', 'Stella', 'Strategist', 'MED - STRATEGIST', profile({
+      roles: { 'MED - STRATEGIST': 400 },
+      work: [['DOR-09', 'Dorado Evidence Hub', 'Medical review cycles', 60], ['DOR-09', 'Dorado Evidence Hub', 'Module writing', 80]],
+      topics: [['rev', 60, ['DOR-09']], ['sci', 80, ['DOR-09']]],
+    })),
   ];
 }
 
@@ -145,9 +157,13 @@ function buildWorld() {
 
   return {
     asOf,
+    // The role attributes of Master Data (spec 2026-12-16-team-assistant-role-attributes §6).
     roles: [
-      { code: 'MED - WRITER', label: 'Medical Writer' }, { code: 'DEV - DEVELOPER', label: 'Developer' },
-      { code: 'ACC - DIRECTOR', label: 'Account Director' }, { code: 'CRE - COPYWRITER', label: 'Copywriter' },
+      { code: 'MED - WRITER', label: 'Medical Writer', department: 'Medical', discipline: 'Medical writing', family: 'Medical', seniority: 4 },
+      { code: 'DEV - DEVELOPER', label: 'Developer', department: 'Development', discipline: 'Development', family: 'Development', seniority: 3 },
+      { code: 'ACC - DIRECTOR', label: 'Account Director', department: 'Account Services', discipline: 'Account', family: 'Account', seniority: 6 },
+      { code: 'CRE - COPYWRITER', label: 'Copywriter', department: 'Creative', discipline: 'Copy', family: 'Creative', seniority: 4 },
+      { code: 'MED - STRATEGIST', label: 'Medical Strategist', department: 'Medical', discipline: 'Medical science', family: 'Medical', seniority: 4 },
     ],
     resources: resources(),
     loads: new Map([['r-ben', busy]]),
@@ -185,15 +201,26 @@ function rankInput(world, projectKey, params = {}, { excludeNames = [] } = {}) {
     if (found.length !== 1) throw new Error(`No single resource named "${name}"`);
     excludedIds.add(found[0].id);
   }
-  // As the service does: every profile without the target project, and the role labels.
+  // As the service does: every profile without the target project, and the role attributes.
   const resources = world.resources.map(r => ({
     ...r, profile: profileWithoutProjects(r.profile, targetCodes(r.profile, project.requirement.projectId)),
   }));
   return {
     requirement: project.requirement, resources, loads: world.loads, asOf: world.asOf,
     params: { topN: 3, includeAlternatives: true, ...params }, excludedIds, projectHours: project.projectHours,
-    roleLabels: new Map(world.roles.map(r => [r.code, r.label])),
+    roleInfo: roleInfoOf(world),
   };
+}
+
+// As services/planning-assistant.js prepare(): the role attributes by lower-case code.
+function roleInfoOf(world) {
+  return new Map(world.roles.map(({ code, ...rest }) => [code.toLowerCase(), rest]));
+}
+
+// The departments and families in use, as the service puts them in the chat's data block.
+function valuesInUse(world) {
+  const distinct = field => [...new Set(world.roles.map(r => r[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  return { departments: distinct('department'), families: distinct('family') };
 }
 
 // Runs the assistant's tools on the world: calls [{ name, input }] → [{ name, input, result }], with
@@ -212,4 +239,4 @@ function toolCallsFor(world, projectKey, calls) {
   });
 }
 
-module.exports = { buildWorld, rankInput, toolCallsFor };
+module.exports = { buildWorld, rankInput, toolCallsFor, roleInfoOf, valuesInUse };

@@ -1204,6 +1204,87 @@ async function testRoles() {
   await api('PATCH', `/api/roles/${role.id}`, await withVersion(`/api/roles/${role.id}`, { rateOverrides: origOverrides }), adminCookie);
 }
 
+// ── Role attributes (team assistant cycle 2b) ─────────────────────────────────
+
+async function testRoleAttributes() {
+  section('Role attributes');
+  const tag = Date.now().toString(36).toUpperCase();
+  const a = await makeTestRole(`RAA${tag}`);
+  const b = await makeTestRole(`RAB${tag}`);
+  ok(!!a.id && !!b.id, 'RA setup: two test roles created');
+  if (!a.id || !b.id) return;
+  const roleRow = async id => ((await api('GET', '/api/roles', null, adminCookie)).data || []).find(r => r.id === id);
+
+  // RA-01: an admin saves the five fields and GET returns them
+  const attrs = { department: ' Medical ', discipline: '__ra_disc', family: '__ra_fam_A', seniority: 4, description: 'Writes the modules.' };
+  const r1 = await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, attrs), adminCookie);
+  ok(r1.status === 200 && r1.data?.department === 'Medical' && r1.data?.seniority === 4, 'RA-01 PATCH with the five fields → 200, trimmed, answered');
+  const g1 = await roleRow(a.id);
+  ok(g1 && g1.department === 'Medical' && g1.discipline === '__ra_disc' && g1.family === '__ra_fam_A'
+    && g1.seniority === 4 && g1.description === 'Writes the modules.', 'RA-01 GET /roles returns the five fields');
+  const cleared = await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, { description: '' }), adminCookie);
+  ok(cleared.status === 200 && cleared.data?.description === null, 'RA-01 an emptied field is saved as null');
+
+  // RA-02: a plain user → 403
+  const plain = await getPlainUserCookie();
+  ok(!!plain, 'RA-02 setup: a plain-user session was obtained');
+  if (plain) {
+    const r2 = await api('PATCH', `/api/roles/${a.id}`, { version: await versionOf(`/api/roles/${a.id}`), family: 'X' }, plain);
+    ok(r2.status === 403, 'RA-02 PATCH of the attributes as a plain user → 403');
+  }
+
+  // RA-03: a stale version → 409 STALE
+  const stale = (await versionOf(`/api/roles/${a.id}`)) - 1;
+  const r3 = await api('PATCH', `/api/roles/${a.id}`, { version: stale, seniority: 5 }, adminCookie);
+  ok(r3.status === 409 && r3.data?.code === 'STALE', 'RA-03 PATCH with an old version → 409 STALE');
+
+  // RA-04: out-of-range values → 400 ROLE_RULE, nothing written
+  const r4a = await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, { seniority: 10 }), adminCookie);
+  ok(r4a.status === 400 && r4a.data?.code === 'ROLE_RULE', 'RA-04 seniority 10 → 400 ROLE_RULE');
+  const r4b = await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, { description: 'x'.repeat(2001) }), adminCookie);
+  ok(r4b.status === 400 && r4b.data?.code === 'ROLE_RULE', 'RA-04 a 2001-character description → 400 ROLE_RULE');
+  const r4c = await api('POST', '/api/roles', { label: `__ra_bad_${tag}`, code: `RABAD${tag}`, seniority: 0 }, adminCookie);
+  if (r4c.data?.id) later('DELETE', `/api/roles/${r4c.data.id}`);
+  ok(r4c.status === 400 && r4c.data?.code === 'ROLE_RULE', 'RA-04 POST with seniority 0 → 400 ROLE_RULE');
+  ok((await roleRow(a.id))?.seniority === 4, 'RA-04 the refused saves changed nothing');
+
+  // RA-05: moving the family of a shared discipline moves the other roles too
+  await api('PATCH', `/api/roles/${b.id}`, await withVersion(`/api/roles/${b.id}`, { discipline: '__RA_DISC ', family: '__ra_fam_A' }), adminCookie);
+  const bBefore = await roleRow(b.id);
+  const r5 = await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, { family: '__ra_fam_B' }), adminCookie);
+  ok(r5.status === 200 && Array.isArray(r5.data?.moved) && r5.data.moved.includes(b.code), 'RA-05 PATCH of the family → 200 with the other role in moved');
+  const bAfter = await roleRow(b.id);
+  ok(bAfter?.family === '__ra_fam_B' && bAfter.version === bBefore.version + 1, 'RA-05 the other role has the new family and version +1');
+  const r5b = await api('PATCH', `/api/roles/${b.id}`, { version: bBefore.version, seniority: 3 }, adminCookie);
+  ok(r5b.status === 409 && r5b.data?.code === 'STALE', 'RA-05 a page still open on the moved role gets 409 STALE');
+  const log = await sql(`SELECT count(*)::int AS n FROM change_log WHERE entity_type = 'role' AND entity_id = $1 AND version = $2`, [b.id, bAfter.version]);
+  ok(log?.[0]?.n === 1, 'RA-05 the move wrote a change_log row for the other role');
+
+  // RA-06: a description with markup is stored and returned as it was sent
+  const markup = '<script>alert(1)</script> & <b>bold</b>';
+  const r6 = await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, { description: markup }), adminCookie);
+  ok(r6.status === 200 && (await roleRow(a.id))?.description === markup, 'RA-06 a description with <script> is saved and returned unchanged');
+
+  // RA-07: two saves of the same discipline at once never deadlock and leave the discipline one family
+  const disc7 = `__ra_disc7_${tag}`;
+  await api('PATCH', `/api/roles/${a.id}`, await withVersion(`/api/roles/${a.id}`, { discipline: disc7, family: '__ra_f7' }), adminCookie);
+  await api('PATCH', `/api/roles/${b.id}`, await withVersion(`/api/roles/${b.id}`, { discipline: disc7, family: '__ra_f7' }), adminCookie);
+  for (let i = 0; i < 5; i++) {
+    const [va, vb] = [await versionOf(`/api/roles/${a.id}`), await versionOf(`/api/roles/${b.id}`)];
+    const [pa, pb] = await Promise.all([
+      api('PATCH', `/api/roles/${a.id}`, { version: va, family: `__ra_f7a${i}` }, adminCookie),
+      api('PATCH', `/api/roles/${b.id}`, { version: vb, family: `__ra_f7b${i}` }, adminCookie),
+    ]);
+    const fams = new Set([(await roleRow(a.id))?.family, (await roleRow(b.id))?.family]);
+    if (!ok(![pa.status, pb.status].includes(500) && fams.size === 1, `RA-07 round ${i + 1}: no 500 (got ${pa.status}/${pb.status}) and one family (${[...fams].join(', ')})`)) break;
+  }
+
+  // RA-08: the move works whatever the letter case of the id in the URL
+  const r8 = await api('PATCH', `/api/roles/${a.id.toUpperCase()}`, await withVersion(`/api/roles/${a.id}`, { family: '__ra_f8' }), adminCookie);
+  ok(r8.status === 200 && (r8.data?.moved || []).includes(b.code) && (await roleRow(b.id))?.family === '__ra_f8',
+    'RA-08 a PATCH with the id in upper case still moves the other roles of the discipline');
+}
+
 // ── Save contract (roles and rate cards) ──────────────────────────────────────
 
 async function testSaveContract() {
@@ -4724,6 +4805,21 @@ async function testPlanningAssistant() {
     await api('DELETE', `/api/projects/${target}/tags/${marketItem.id}`, null, adminCookie);
   } else pass('PA-13 no "market" item to tag the project — tagged case skipped');
 
+  // PA-14: departments and families narrow the tables; unknown values are refused with the valid ones
+  const dept = `__pa_dept_${ts}`, fam = `__pa_fam_${ts}`;
+  const setDept = await api('PATCH', `/api/roles/${role.id}`, await withVersion(`/api/roles/${role.id}`, { department: dept, family: fam, seniority: 4 }), adminCookie);
+  ok(setDept.status === 200, 'PA-14 setup: the role gets a department and a family');
+  const r10 = await rank({ params: { departments: ['__no_such_department__'] } });
+  ok(r10.status === 400 && /Unknown department "__no_such_department__"/.test(r10.data?.fields?.departments || '')
+    && (r10.data?.fields?.departments || '').includes(dept), 'PA-14 unknown department → 400 fields.departments with the valid values');
+  const r11 = await rank({ params: { families: ['__no_such_family__'] } });
+  ok(r11.status === 400 && /Valid values/.test(r11.data?.fields?.families || ''), 'PA-14 unknown family → 400 fields.families');
+  const r12 = await rank({ params: { departments: [dept.toUpperCase()], families: [fam] } });
+  const me12 = r12.data?.tables?.best?.find(s => s.role === role.code)?.rows?.find(x => x.resourceId === resId);
+  ok(r12.status === 200 && !!me12, 'PA-14 a valid department (any case) and family → 200 with the person');
+  ok(me12 && me12.department === dept && me12.family === fam, 'PA-14 the row carries its department and family');
+  ok(r12.data?.requirement?.roles?.[0]?.department === dept, 'PA-14 the required role carries its department');
+
   // ── /chat (LLM stub) ──
   const chatBody = (over = {}) => ({ projectId: target, asOf: '2099-01-10', params: {}, messages: [{ role: 'user', content: 'Who is the best team?' }], ...over });
   ok((await api('POST', '/api/planning-assistant/chat', chatBody())).status === 401, 'PA-08 chat without auth → 401');
@@ -6884,6 +6980,7 @@ async function main() {
     await testClientGroups();
     await testMasterDataRules();
     await testRoles();
+    await testRoleAttributes();
     await testRatecards();
     await testSaveContract();
     await testCostGridSave();

@@ -9,7 +9,7 @@ test('the world has the two projects and the people the cases need', () => {
   assert.deepEqual(w.projects.kestrel.requirement.tags, []);
   assert.ok(w.projects.orion.requirement.tags.some(t => t.label === 'Oncology'));
   for (const n of ['Wendy Writer', 'Dario Director', 'Abe Light', 'Zoe Deep', 'Paolo Project', 'Olivia Other',
-                   'Ben Busy', 'Fay Free', 'Olga Onco', 'Nina Notag', 'Carla Copy'])
+                   'Ben Busy', 'Fay Free', 'Olga Onco', 'Nina Notag', 'Carla Copy', 'Arturo Account', 'Stella Strategist'])
     assert.ok(w.resources.some(r => `${r.firstName} ${r.lastName}` === n), n);
 });
 
@@ -28,7 +28,8 @@ test('the account Director owes his writer experience to the target only: once i
   assert.equal(alt.rows.some(r => r.name === 'Dario Director'), false);
   const e = explainResource({ ...rankInput(w, 'kestrel'), name: 'Dario Director', roleCode: 'MED - WRITER' });
   assert.equal(e.usedInTable, null);
-  assert.equal(e.reason, 'below the alternative threshold');
+  assert.equal(e.reason, 'other family');                  // since cycle 2b the family filter speaks first
+  assert.ok(e.score < 30);
   // Even with the target left in (the raw world) the topic weighted by hours keeps him out: 4 h per topic.
   const raw = explainResource({ ...rankInput(w, 'kestrel'), resources: w.resources, name: 'Dario Director', roleCode: 'MED - WRITER' });
   assert.equal(raw.usedInTable, null);
@@ -40,4 +41,15 @@ test('rankInput resolves excludeNames to ids and refuses an unknown name', () =>
   const input = rankInput(w, 'kestrel', {}, { excludeNames: ['wendy WRITER'] });
   assert.equal(input.excludedIds.size, 1);
   assert.throws(() => rankInput(w, 'kestrel', {}, { excludeNames: ['Nobody Here'] }), /Nobody Here/);
+});
+
+test('the world roles carry the Master Data attributes and the two new people score at least 30 without the role', () => {
+  const w = buildWorld();
+  const info = rankInput(w, 'kestrel').roleInfo;
+  assert.deepEqual(info.get('med - strategist'), { label: 'Medical Strategist', department: 'Medical', discipline: 'Medical science', family: 'Medical', seniority: 4 });
+  const noFamily = { ...rankInput(w, 'kestrel'), roleInfo: new Map([...info].map(([k, v]) => [k, { ...v, family: 'Medical' }])) };
+  for (const name of ['Arturo Account', 'Stella Strategist']) {
+    const e = explainResource({ ...noFamily, name, roleCode: 'MED - WRITER' });
+    assert.ok(e.score >= 30, `${name} ${e.score}`);
+  }
 });

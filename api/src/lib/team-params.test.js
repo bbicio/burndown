@@ -125,3 +125,15 @@ test('checkTags: unknown list or value is an error that names the entry and list
   assert.match(e[0], /Unknown value "Oncologia" in list "Therapeutic Area"\. Valid values: Oncology, Cardiology/);
   assert.match(e[1], /Unknown list "Brand"\. Valid lists: Market, Therapeutic Area/);
 });
+
+test('parseParams: departments and families are lists of at most 20 texts', () => {
+  const r = parseParams({ departments: [' Medical '], families: ['Medical', 'Creative'] });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.value.departments, ['Medical']);
+  assert.deepEqual(r.value.families, ['Medical', 'Creative']);
+  for (const bad of ['Medical', [''], [1], Array.from({ length: 21 }, (_, i) => `D${i}`)]) {
+    const e = parseParams({ departments: bad, families: bad });
+    assert.equal(e.ok, false);
+    assert.ok(e.errors.departments && e.errors.families, JSON.stringify(bad));
+  }
+});

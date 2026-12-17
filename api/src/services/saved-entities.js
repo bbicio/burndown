@@ -22,11 +22,11 @@ async function ratecardSnapshot(client, id) {
   return rows[0] || null;
 }
 
-// Same columns as GET /api/roles.
+// The columns of a role, in GET /api/roles and in its snapshot.
+const ROLE_COLUMNS = 'id, label, code, team, hourly_rate, rate_overrides, version, department, discipline, family, seniority, description';
+
 async function roleSnapshot(client, id) {
-  const { rows } = await client.query(
-    'SELECT id, label, code, team, hourly_rate, rate_overrides, version FROM roles WHERE id = $1', [id]
-  );
+  const { rows } = await client.query(`SELECT ${ROLE_COLUMNS} FROM roles WHERE id = $1`, [id]);
   return rows[0] || null;
 }
 
@@ -175,4 +175,4 @@ const entities = {
   },
 };
 
-module.exports = { entities, ratecardSnapshot, structureOf, PROJECT_COLUMNS, PROJECT_FROM };
+module.exports = { entities, ratecardSnapshot, structureOf, PROJECT_COLUMNS, PROJECT_FROM, ROLE_COLUMNS };

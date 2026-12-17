@@ -26,9 +26,16 @@ const resources = [
   person('f', 'Fred', 'DEV', prof(400, 200), 'inactive'),
 ];
 const busy = { weeks: { '2099-01-12': { hours: 60, isPast: false }, '2099-01-19': { hours: 60, isPast: false } } };
+// roleInfo: Map lower-case code → { label, department, discipline, family, seniority }.
+const info = entries => new Map(Object.entries(entries).map(([code, v]) => [code.toLowerCase(),
+  { label: null, department: null, discipline: null, family: null, seniority: null, ...v }]));
+const baseInfo = {
+  DEV: { department: 'Tech', discipline: 'Development', family: 'Tech', seniority: 4 },
+  PM: { department: 'Delivery', discipline: 'Project management', family: 'Tech', seniority: 4 },
+};
 const base = {
   requirement, resources, loads: new Map([['a', busy]]), asOf, params: { topN: 3, includeAlternatives: true },
-  excludedIds: new Set(), projectHours: new Map([['b', 12]]),
+  excludedIds: new Set(), projectHours: new Map([['b', 12]]), roleInfo: info(baseInfo),
 };
 const names = section => section[0].rows.map(r => r.name);
 
@@ -238,15 +245,15 @@ test('explain: availableRank is the Available row\'s rank, null when absent', ()
 });
 
 test('sections and rows carry roleLabel; a code without label uses the code', () => {
-  const roleLabels = new Map([['DEV', 'Developer']]);
-  const t = rankTeam({ ...base, roleLabels });
+  const roleInfo = info({ ...baseInfo, DEV: { ...baseInfo.DEV, label: 'Developer' } });
+  const t = rankTeam({ ...base, roleInfo });
   assert.equal(section(t, 'best').roleLabel, 'Developer');
   assert.equal(rowOf(t, 'best', 'Bob T').roleLabel, 'Developer');
   assert.equal(rowOf(t, 'alternative', 'Dan T').roleLabel, 'PM');
   assert.equal(section(rankTeam(base), 'best').roleLabel, 'DEV');
-  const e = explainResource({ ...base, roleLabels, name: 'Dan T', roleCode: 'DEV' });
+  const e = explainResource({ ...base, roleInfo, name: 'Dan T', roleCode: 'DEV' });
   assert.equal(e.roleLabel, 'Developer');
-  assert.deepEqual(e.resourceRole, { code: 'PM', label: 'PM' });
+  assert.deepEqual(e.resourceRole, { code: 'PM', label: 'PM', department: 'Delivery', discipline: 'Project management', family: 'Tech' });
 });
 
 test('rationale says the hours already on the project', () => {
@@ -264,9 +271,9 @@ test('a person whose only experience is the target scores 0 without the no-actua
 
 // ── Gate 3 round 1 ───────────────────────────────────────────────────────────
 test('an alternative\'s rationale names the required role for its role hours', () => {
-  const labels = new Map([['DEV', 'Developer'], ['PM', 'Project Manager']]);
+  const labels = info({ DEV: { ...baseInfo.DEV, label: 'Developer' }, PM: { ...baseInfo.PM, label: 'Project Manager' } });
   const pmWithDevHours = person('g', 'Gil', 'PM', { ...prof(0, 150), roles: [{ code: 'DEV', hours: 300 }] });
-  const t = rankTeam({ ...base, resources: [...base.resources, pmWithDevHours], roleLabels: labels });
+  const t = rankTeam({ ...base, resources: [...base.resources, pmWithDevHours], roleInfo: labels });
   const gil = t.alternative[0].rows.find(r => r.name === 'Gil T');
   assert.match(gil.rationale, /300 h as Developer/);
   assert.doesNotMatch(gil.rationale, /as Project Manager/);
@@ -274,6 +281,94 @@ test('an alternative\'s rationale names the required role for its role hours', (
 });
 
 test('role labels are found whatever the case of the code', () => {
-  const t = rankTeam({ ...base, roleLabels: new Map([['dev', 'Developer']]) });
+  const t = rankTeam({ ...base, roleInfo: new Map([['dev', { label: 'Developer' }]]) });
   assert.equal(t.best[0].roleLabel, 'Developer');
+});
+
+// ── cycle 2b: alternatives from the same family and a near seniority ────────
+const NOTE_NO_FAMILY = 'This role has no family or seniority in Master Data: no alternatives are proposed.';
+
+test('an alternative of another family is excluded and explain says \'other family\'', () => {
+  const roleInfo = info({ ...baseInfo, PM: { ...baseInfo.PM, family: 'Account' } });
+  const t = rankTeam({ ...base, roleInfo });
+  assert.ok(!names(t.alternative).includes('Dan T'));
+  assert.ok(!names(t.available).includes('Dan T'));
+  assert.equal(t.alternative[0].note, 'No alternative with relevant experience.');
+  const e = explainResource({ ...base, roleInfo, name: 'Dan T', roleCode: 'DEV' });
+  assert.equal(e.usedInTable, null);
+  assert.equal(e.reason, 'other family');
+});
+
+test('seniority out of range is excluded and 1 is allowed', () => {
+  const far = info({ ...baseInfo, PM: { ...baseInfo.PM, seniority: 7 } });
+  assert.ok(!names(rankTeam({ ...base, roleInfo: far }).alternative).includes('Dan T'));
+  assert.equal(explainResource({ ...base, roleInfo: far, name: 'Dan T', roleCode: 'DEV' }).reason, 'seniority out of range');
+  const low = info({ ...baseInfo, PM: { ...baseInfo.PM, seniority: 1 } });
+  assert.ok(names(rankTeam({ ...base, roleInfo: low }).alternative).includes('Dan T'));
+});
+
+test('a job title without family is no alternative', () => {
+  const roleInfo = info({ ...baseInfo, PM: { ...baseInfo.PM, family: null } });
+  assert.ok(!names(rankTeam({ ...base, roleInfo }).alternative).includes('Dan T'));
+  assert.equal(explainResource({ ...base, roleInfo, name: 'Dan T', roleCode: 'DEV' }).reason, 'no family or seniority in Master Data');
+  // a job title that roles does not know is no alternative either
+  assert.ok(!names(rankTeam({ ...base, roleInfo: info({ DEV: baseInfo.DEV }) }).alternative).includes('Dan T'));
+});
+
+test('an unknown required role code gets the note', () => {
+  for (const roleInfo of [info({ PM: baseInfo.PM }), info({ ...baseInfo, DEV: { ...baseInfo.DEV, seniority: null } }), undefined]) {
+    const t = rankTeam({ ...base, roleInfo });
+    assert.deepEqual(t.alternative[0].rows, []);
+    assert.equal(t.alternative[0].note, NOTE_NO_FAMILY);
+    assert.ok(!names(t.available).includes('Dan T'));
+    assert.deepEqual(names(t.best), ['Alice T', 'Bob T', 'Cara T']);
+  }
+  const off = rankTeam({ ...base, roleInfo: info({ PM: baseInfo.PM }), params: { ...base.params, includeAlternatives: false } });
+  assert.equal(off.alternative[0].note, 'Alternatives are switched off.');
+});
+
+test('rows carry department, discipline and family', () => {
+  const t = rankTeam(base);
+  const dan = rowOf(t, 'alternative', 'Dan T');
+  assert.deepEqual([dan.department, dan.discipline, dan.family], ['Delivery', 'Project management', 'Tech']);
+  const bob = rowOf(t, 'best', 'Bob T');
+  assert.deepEqual([bob.department, bob.discipline, bob.family], ['Tech', 'Development', 'Tech']);
+  const unknown = rowOf(rankTeam({ ...base, roleInfo: undefined }), 'best', 'Bob T');
+  assert.deepEqual([unknown.department, unknown.discipline, unknown.family], [null, null, null]);
+});
+
+test('the target-only flag', () => {
+  const rs = [person('z', 'Zed', 'DEV', prof(0, 0)), person('y', 'Yan', 'DEV', prof(0, 0))];
+  const t = rankTeam({ ...base, resources: rs, projectHours: new Map([['z', 11.5]]) });
+  const zed = rowOf(t, 'best', 'Zed T');
+  assert.ok(zed.flags.includes('experience only on this project'));
+  assert.ok(!zed.flags.includes('no relevant experience'));
+  assert.match(zed.rationale, /experience only on this project/);
+  const yan = rowOf(t, 'best', 'Yan T');
+  assert.ok(yan.flags.includes('no relevant experience'));
+  assert.ok(!yan.flags.includes('experience only on this project'));
+});
+
+test('departments restrict every table', () => {
+  const t = rankTeam({ ...base, params: { ...base.params, departments: [' delivery '] } });
+  assert.deepEqual(names(t.best), []);
+  assert.deepEqual(names(t.alternative), ['Dan T']);
+  assert.deepEqual(names(t.available), ['Dan T']);
+  const tech = rankTeam({ ...base, params: { ...base.params, departments: ['Tech'] } });
+  assert.ok(!names(tech.alternative).includes('Dan T'));
+  assert.ok(names(tech.best).includes('Bob T'));
+  const e = explainResource({ ...base, params: { ...base.params, departments: ['Tech'] }, name: 'Dan T', roleCode: 'DEV' });
+  assert.equal(e.usedInTable, null);
+  assert.equal(e.reason, 'not in the requested departments');
+});
+
+test('families restrict every table', () => {
+  const roleInfo = info({ ...baseInfo, PM: { ...baseInfo.PM, family: 'Delivery' } });
+  const t = rankTeam({ ...base, roleInfo, params: { ...base.params, families: ['TECH'] } });
+  assert.deepEqual(names(t.best), ['Alice T', 'Bob T', 'Cara T']);
+  const none = rankTeam({ ...base, roleInfo, params: { ...base.params, families: ['Delivery'] } });
+  assert.deepEqual(names(none.best), []);
+  assert.deepEqual(names(none.available), []);
+  assert.equal(explainResource({ ...base, roleInfo, params: { ...base.params, families: ['Delivery'] }, name: 'Bob T', roleCode: 'DEV' }).reason,
+    'not in the requested families');
 });

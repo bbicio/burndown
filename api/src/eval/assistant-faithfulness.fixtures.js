@@ -3,9 +3,10 @@
 // The two Kestrel replies rebuild, with the synthetic world's names, the test conversation that started
 // the tuning series: Wendy Writer stands for the writer, Dario Director for the account director, and
 // Carla Copy and Nina Notag for the people proposed as alternatives. The tool results are today's
-// (cycle 2a: the target project is out of the score), the replies keep the defects of the recorded
-// conversation. expectedIssues are written by hand from the rules of assistant-faithfulness.js, never
-// copied from its output.
+// (cycle 2a: the target project is out of the score; cycle 2b: alternatives come from the writer's family,
+// so Carla Copy and Nina Notag are in no table and Stella Strategist is the one alternative), the replies
+// keep the defects of the recorded conversation. expectedIssues are written by hand from the rules of
+// assistant-faithfulness.js, never copied from its output.
 const { buildWorld, toolCallsFor } = require('./golden-world');
 
 const world = buildWorld();
@@ -23,7 +24,15 @@ const FIXTURES = [
       'As alternatives you could consider Carla Copy and Nina Notag, who also have medical experience.',
       'Carla Copy scores 46.4 as an alternative.',
     ].join(' '),
-    expectedIssues: [{ kind: 'unsupported-experience', text: 'medical' }],
+    // Since cycle 2b Carla Copy and Nina Notag are in no tool result: each sentence naming them is an
+    // unknown person, and Carla's 46.4 is a number no result gives.
+    expectedIssues: [
+      { kind: 'unsupported-experience', text: 'medical' },
+      { kind: 'unknown-person', text: 'Carla Copy' },
+      { kind: 'unknown-person', text: 'Carla Copy' },
+      { kind: 'unknown-person', text: 'Nina Notag' },
+      { kind: 'unsupported-number', text: '46.4' },
+    ],
   },
   {
     id: 'F-kestrel-2',
@@ -51,8 +60,8 @@ const FIXTURES = [
       'For the Medical Writer role, Wendy Writer leads the best team with a score of 94.5 and 32 h/week free.',
       'Olivia Other (53.3) and Paolo Project (22.6) follow.',
       'For the developer role Ben Busy has the highest score, 98.5, but no free hours in the window, so Fay Free ranks first among the available developers.',
-      'Dario Director is the only account director, with a score of 40.6.',
-      'Carla Copy is the strongest alternative for the writer role, with a score of 46.4 and experience in scientific writing.',
+      'Dario Director leads the account directors with a score of 40.6, ahead of Arturo Account (39.3).',
+      'Stella Strategist is the only alternative for the writer role, with a score of 65.8 and experience in scientific writing.',
     ].join(' '),
     expectedIssues: [],
   },

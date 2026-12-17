@@ -40,6 +40,14 @@ const CASES = [
     id: 'G-08', title: 'Tagged project: hours on its therapeutic area win', project: 'orion', params: {},
     assertions: [{ type: 'expect', table: 'best', role: 'CRE - COPYWRITER', name: 'Olga Onco', within: 1 }],
   },
+  {
+    id: 'G-09', title: 'Medical Writer: an account Director with writing experience away from the target is no alternative', project: 'kestrel', params: {},
+    assertions: [{ type: 'forbid', table: 'alternative', role: 'MED - WRITER', name: 'Arturo Account' }],
+  },
+  {
+    id: 'G-10', title: 'Medical Writer: a Medical Strategist with relevant hours is an alternative', project: 'kestrel', params: {},
+    assertions: [{ type: 'expect', table: 'alternative', role: 'MED - WRITER', name: 'Stella Strategist', within: 3 }],
+  },
 ];
 
 module.exports = { CASES };

@@ -165,6 +165,10 @@ describe('describeParams', () => {
     })).toEqual(['Roles: DEV, QA', 'Excluded: Sara Conti', 'Required tags: Market: Italy', 'Preferred tags: Brand: X',
       'Min free hours per week: 10', 'Rows per role: 5', 'Window: 2027-01-01 – 2027-03-31', 'Alternatives: off']);
   });
+  it('describes the department and family filters (team assistant cycle 2b)', () => {
+    expect(describeParams({ departments: ['Medical', 'Creative'], families: ['Medical'] }))
+      .toEqual(['Departments: Medical, Creative', 'Families: Medical']);
+  });
   it('adds no line for alternatives on or absent', () => {
     expect(describeParams({ includeAlternatives: true })).toEqual(['None']);
     expect(describeParams({ roles: ['DEV'] })).toEqual(['Roles: DEV']);

@@ -33,7 +33,7 @@ describe('master-roles panel', () => {
   });
   it('is a modal dialog: Esc closes it, Tab stays inside, and it closes before the delete dialog opens', () => {
     expect(html).toContain('class="mdr-drawer" role="dialog" aria-modal="true"');
-    const keys = between('onPanelKeydown(e) {', 'onTeamKey(e)');
+    const keys = between('onPanelKeydown(e) {', 'comboOptions(field)');
     expect(keys).toContain("e.key === 'Escape'");
     expect(keys).toContain("e.key !== 'Tab'");
     const fromPanel = between('deleteFromPanel() {', 'async confirmDelete()');
@@ -50,7 +50,7 @@ describe('master-roles panel', () => {
   });
   it('saves through apiSave with the version it opened with, and offers Reload on a conflict or a lost answer', () => {
     const save = between('async saveRole()', 'async deleteRole');
-    expect(save).toContain("window.apiSave('PATCH', '/roles/' + form.id, { label, code, hourlyRate: rate, rateOverrides, version: form.version })");
+    expect(save).toContain("window.apiSave('PATCH', '/roles/' + form.id, { label, code, hourlyRate: rate, rateOverrides, ...attrs, version: form.version })");
     // a role deleted elsewhere (404) takes the same Reload path, which ends on "This role no longer exists."
     expect(save).toContain("form.reloadable = res.kind === 'conflict' || res.kind === 'unknown' || res.status === 404;");
     expect(between('async confirmDelete()', 'hideDeleteDialog(del) {')).toContain("del.reloadable = res.kind === 'conflict' || res.kind === 'unknown' || res.status === 404;");
@@ -66,7 +66,8 @@ describe('master-roles panel', () => {
   it('sends an untouched code back as stored, ignores the double-click second click, locks fields while saving', () => {
     expect(between('openRoleForm(role) {', 'closePanel({')).toContain('origCode, origTeam: team, origRole: roleCode,');
     expect(html).toContain('onScrimClick(e) { if (e.detail > 1) return; this.closePanel(); }');
-    expect((html.match(/:readonly="rf\.loading"/g) || []).length).toBe(5);
+    expect((html.match(/:readonly="rf\.loading"/g) || []).length).toBe(7);
+    expect(html).toContain('<select class="mdr-input" v-model="rf.seniority" :disabled="rf.loading">');
   });
   it('does not close or open the delete dialog while a save runs', () => {
     expect(between('closePanel({', 'focusBack(el, roleId)')).toContain('if (this.rf.loading) return;');
@@ -88,6 +89,39 @@ describe('master-roles panel', () => {
   });
   it('disables the primary while saving or without label and role code', () => {
     expect(html).toContain(':disabled="rf.loading || !rf.label.trim() || !rf.roleCode.trim()"');
+  });
+});
+
+describe('master-roles role attributes (team assistant cycle 2b)', () => {
+  it('one combo method for Team, Department, Discipline and Family', () => {
+    expect(html).toContain(`@keydown="onComboKey($event, 'team')"`);
+    expect(html).toContain('@keydown="onComboKey($event, a.key)"');
+    expect(html).not.toContain('onTeamKey');
+  });
+  it('shows the description as text, never as markup', () => {
+    expect(html).toContain('<textarea class="mdr-input mdr-textarea" v-model="rf.description"');
+    expect(html).not.toMatch(/v-html/);
+  });
+  it('asks before a save moves the other roles of a discipline, and shows ROLE_RULE by the fields', () => {
+    const save = between('async saveRole()', 'async deleteRole');
+    expect(save).toContain('window.disciplineMoveCount(this.roles, this.rf.id, attrs.discipline, attrs.family)');
+    expect(save).toContain("if (res.kind === 'rule' && res.code === 'ROLE_RULE') form.attrError = res.message;");
+    expect(html).toContain('id="confirmModal"');
+  });
+  it('leaves a key pressed inside a modal to the modal (Esc on the move confirmation keeps the panel)', () => {
+    // Bootstrap hides the modal (no more .show) before the keydown reaches document: the target decides
+    const keys = between('onPanelKeydown(e) {', 'comboOptions(field)');
+    expect(keys).toContain("e.target && e.target.closest && e.target.closest('.modal')");
+    expect(keys.indexOf(".closest('.modal')")).toBeLessThan(keys.indexOf("e.key === 'Escape'"));
+  });
+  it('fills the family only when the discipline changed, and says the move in the singular for one role', () => {
+    expect(between('fillFamily() {', 'async reloadRole()')).toContain('window.familyToFill(');
+    expect(between('confirmMove(count, family) {', 'async deleteRole(role)')).toContain('window.moveMessage(count, family)');
+  });
+  it('adds the Family and Seniority columns', () => {
+    expect(html).toContain('<th class="mdr-attr">Family</th>');
+    expect(html).toContain('<th class="mdr-attr is-num">Seniority</th>');
+    expect(html).toContain(':colspan="columns.length + 5"');
   });
 });
 
