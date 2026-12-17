@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   extractTeam, isMissingRate, rateColumns, filterRoles, groupRoles,
   fallbackRate, splitCode, joinCode, teamOptions,
+  readGroupBy, attributeInfo,
 } from './master-roles.js';
 
 describe('extractTeam', () => {
@@ -57,10 +58,72 @@ describe('groupRoles', () => {
       { id: 2, label: 'Beta', code: 'A - B', rate: 0 },
       { id: 3, label: 'Alpha', code: 'A - A', rate: null },
     ]);
-    expect(groups.map(g => g.team)).toEqual(['A', 'B']);
+    expect(groups.map(g => g.name)).toEqual(['A', 'B']);
     expect(groups[0].roles.map(r => r.label)).toEqual(['Alpha', 'Beta']);
     expect(groups[0].missing).toBe(2);
     expect(groups[1].missing).toBe(0);
+  });
+});
+
+describe('groupRoles by field', () => {
+  const names = gs => gs.map(g => g.name);
+  it('groups by department, case and outer spaces aside, keeping the first spelling', () => {
+    const gs = groupRoles([{ department: 'Account' }, { department: 'account ' }, { department: 'Media' }], 'department');
+    expect(names(gs)).toEqual(['Account', 'Media']);
+    expect(gs[0].roles).toHaveLength(2);
+    expect(gs[0].key).toBe('account');
+  });
+  it('puts Not set last for each field', () => {
+    for (const f of ['department', 'family']) {
+      const gs = groupRoles([{ [f]: '' }, { [f]: 'Zed' }, { [f]: null }], f);
+      expect(gs[gs.length - 1]).toMatchObject({ name: 'Not set', notSet: true, key: '' });
+      expect(gs[gs.length - 1].roles).toHaveLength(2);
+    }
+    const gs = groupRoles([{ code: '' }, { code: 'A - X' }], 'team');
+    expect(gs[gs.length - 1]).toMatchObject({ name: 'Not set', notSet: true, key: '' });
+  });
+  it('orders roles by seniority descending, then label', () => {
+    const gs = groupRoles([
+      { label: 'B', seniority: 3 }, { label: 'Z', seniority: 7 }, { label: 'A', seniority: 7 }, { label: 'C', seniority: null },
+    ], 'department');
+    expect(gs[0].roles.map(r => r.label)).toEqual(['A', 'Z', 'B', 'C']);
+  });
+  it('roles without seniority go last whatever the empty form', () => {
+    for (const empty of [null, undefined, '']) {
+      const gs = groupRoles([{ label: 'A', seniority: empty }, { label: 'B', seniority: 1 }], 'department');
+      expect(gs[0].roles.map(r => r.label)).toEqual(['B', 'A']);
+    }
+  });
+  it('counts missing rates per group', () => {
+    const gs = groupRoles([{ department: 'X', rate: 0 }, { department: 'X', rate: null }, { department: 'X', rate: 5 }], 'department');
+    expect(gs[0].missing).toBe(2);
+  });
+  it('defaults to team', () => {
+    const roles = [{ code: 'A - X', label: 'x' }, { code: 'B - Y', label: 'y' }];
+    expect(groupRoles(roles)).toEqual(groupRoles(roles, 'team'));
+  });
+});
+
+describe('readGroupBy', () => {
+  it('falls back to department', () => {
+    expect(readGroupBy('family')).toBe('family');
+    expect(readGroupBy('team')).toBe('team');
+    for (const v of ['discipline', '', null, undefined, 'FAMILY']) expect(readGroupBy(v)).toBe('department');
+  });
+});
+
+describe('attributeInfo', () => {
+  it('gives the four texts', () => {
+    expect(attributeInfo('department', { below: 2, above: 1 })).toBe('The part of the agency the role belongs to. The Team assistant can look for people of a department.');
+    expect(attributeInfo('discipline', { below: 2, above: 1 })).toBe('The craft of the role. A discipline belongs to one family: picking one already in use fills in its family, and giving it another family moves its other roles too.');
+    expect(attributeInfo('family', { below: 2, above: 1 })).toBe('Roles that can stand in for one another. The Team assistant proposes alternatives only from the same family; a role without a family gets none.');
+    expect(attributeInfo('seniority', { below: 2, above: 1 })).toBe('From 1 (most junior) to 9 (most senior). The Team assistant proposes as alternatives roles of the same family from 2 levels below to 1 above the required one; a role without a seniority gets none. Set the window in Team assistant alternatives below.');
+  });
+  it('puts the window in the seniority text', () => {
+    expect(attributeInfo('seniority', { below: 3, above: 0 })).toContain('from 3 levels below to 0 above');
+  });
+  it('is empty for an unknown field', () => {
+    expect(attributeInfo('other', { below: 1, above: 1 })).toBe('');
   });
 });
 

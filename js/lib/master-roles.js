@@ -31,17 +31,43 @@ export function filterRoles(roles, { query = '', missingOnly = false } = {}) {
     && (!missingOnly || isMissingRate(r.rate)));
 }
 
-export function groupRoles(roles) {
-  const byTeam = new Map();
+// What the list can be grouped by; the page remembers the choice.
+export const GROUP_BY_FIELDS = Object.freeze(['department', 'family', 'team']);
+export const GROUP_BY_LABELS = Object.freeze({ department: 'Department', family: 'Family', team: 'Team' });
+
+// A stored choice → a valid one; anything else is the default.
+export function readGroupBy(value) {
+  return GROUP_BY_FIELDS.includes(value) ? value : 'department';
+}
+
+const NOT_SET = 'Not set';
+const emptySeniority = s => s === '' || s == null;
+
+// Groups of the roles by `field`, same value whatever case and outer spaces (the first spelling is the name),
+// sorted by name with "Not set" last. Inside a group: seniority descending (none last), then label.
+export function groupRoles(roles, field = 'team') {
+  const value = r => {
+    if (field !== 'team') return String(r?.[field] ?? '').trim();
+    const t = extractTeam(r?.code);
+    return t === '—' ? '' : t;
+  };
+  const byKey = new Map();
   for (const r of roles || []) {
-    const t = extractTeam(r.code);
-    if (!byTeam.has(t)) byTeam.set(t, []);
-    byTeam.get(t).push(r);
+    const v = value(r), k = key(v);
+    if (!byKey.has(k)) byKey.set(k, { key: k, name: v || NOT_SET, notSet: !v, roles: [] });
+    byKey.get(k).roles.push(r);
   }
-  return [...byTeam.keys()].sort((a, b) => a.localeCompare(b)).map(team => {
-    const list = byTeam.get(team).sort((a, b) => String(a.label).localeCompare(String(b.label)));
-    return { team, roles: list, missing: list.filter(r => isMissingRate(r.rate)).length };
-  });
+  const groups = [...byKey.values()].sort((a, b) => (a.notSet - b.notSet) || a.name.localeCompare(b.name));
+  for (const g of groups) {
+    g.roles.sort((a, b) => {
+      const ea = emptySeniority(a.seniority), eb = emptySeniority(b.seniority);
+      if (ea !== eb) return ea ? 1 : -1;
+      if (!ea && Number(a.seniority) !== Number(b.seniority)) return Number(b.seniority) - Number(a.seniority);
+      return String(a.label).localeCompare(String(b.label));
+    });
+    g.missing = g.roles.filter(r => isMissingRate(r.rate)).length;
+  }
+  return groups;
 }
 
 // What a proposal in `currency` would use for a role with no override: € rate × current rate.
@@ -111,6 +137,20 @@ export function moveMessage(count, family) {
   return `${count} other ${count === 1 ? 'role' : 'roles'} with this discipline will move to the ${family} family`;
 }
 
+// The info popovers of the attribute headers and panel labels.
+export const ATTRIBUTE_INFO_FIELDS = Object.freeze(['department', 'discipline', 'family', 'seniority']);
+export const ATTRIBUTE_LABELS = Object.freeze({ department: 'Department', discipline: 'Discipline', family: 'Family', seniority: 'Seniority' });
+
+export function attributeInfo(field, { below, above } = {}) {
+  switch (field) {
+    case 'department': return 'The part of the agency the role belongs to. The Team assistant can look for people of a department.';
+    case 'discipline': return 'The craft of the role. A discipline belongs to one family: picking one already in use fills in its family, and giving it another family moves its other roles too.';
+    case 'family': return 'Roles that can stand in for one another. The Team assistant proposes alternatives only from the same family; a role without a family gets none.';
+    case 'seniority': return `From 1 (most junior) to 9 (most senior). The Team assistant proposes as alternatives roles of the same family from ${below} levels below to ${above} above the required one; a role without a seniority gets none. Set the window in Team assistant alternatives below.`;
+    default: return '';
+  }
+}
+
 // The server's limits (normalizeRoleAttributes), in the panel's words. seniority: '' / null or 1-9.
 export function roleAttributesError(form) {
   const f = form || {};
@@ -129,5 +169,6 @@ if (typeof window !== 'undefined') {
   Object.assign(window, {
     extractTeam, isMissingRate, rateColumns, filterRoles, groupRoles, fallbackRate, splitCode, joinCode, teamOptions,
     valueOptions, familyForDiscipline, disciplineMoveCount, roleAttributesError, familyToFill, moveMessage,
+    GROUP_BY_FIELDS, GROUP_BY_LABELS, readGroupBy, ATTRIBUTE_INFO_FIELDS, ATTRIBUTE_LABELS, attributeInfo,
   });
 }

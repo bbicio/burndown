@@ -156,11 +156,11 @@ window.__cfgApp = Vue.createApp({
     },
 
     // ── List ──
-    isGroupOpen(team) { return this.filtering || !this.closedTeams.has(team); },
-    toggleGroup(team) {
+    isGroupOpen(g) { return this.filtering || !this.closedTeams.has(g.key); },
+    toggleGroup(g) {
       if (this.filtering) return;
       const next = new Set(this.closedTeams);
-      if (next.has(team)) next.delete(team); else next.add(team);
+      if (next.has(g.key)) next.delete(g.key); else next.add(g.key);
       this.closedTeams = next;
     },
     // Tablet and phone open the panel from the row (the Edit link is hidden there).
@@ -411,7 +411,8 @@ window.__cfgApp = Vue.createApp({
         // open the role's group, keep search and filter
         const team = window.extractTeam(row.code);
         if (form.team.trim()) this.lastTeam = team;
-        if (this.closedTeams.has(team)) { const next = new Set(this.closedTeams); next.delete(team); this.closedTeams = next; }
+        const gk = team.trim().toLowerCase();
+        if (this.closedTeams.has(gk)) { const next = new Set(this.closedTeams); next.delete(gk); this.closedTeams = next; }
         form.loading = false;
         if (this.rf === form) this.closePanel();
       } finally {

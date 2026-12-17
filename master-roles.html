@@ -305,20 +305,20 @@
               </tr>
             </thead>
             <tbody>
-              <template v-for="g in groupedRoles" :key="g.team">
-                <tr class="mdr-grp" :class="{ 'is-closed': !isGroupOpen(g.team) }">
+              <template v-for="g in groupedRoles" :key="g.key">
+                <tr class="mdr-grp" :class="{ 'is-closed': !isGroupOpen(g) }">
                   <td :colspan="columns.length + 5">
-                    <button type="button" class="mdr-grp-btn" :aria-expanded="isGroupOpen(g.team)" :aria-disabled="filtering" @click="toggleGroup(g.team)">
+                    <button type="button" class="mdr-grp-btn" :aria-expanded="isGroupOpen(g)" :aria-disabled="filtering" @click="toggleGroup(g)">
                     <span class="mdr-grp-in">
                       <ph-icon name="chevron-down" :size="12"></ph-icon>
-                      <span class="mdr-grp-name">{{ g.team }}</span>
+                      <span class="mdr-grp-name">{{ g.name }}</span>
                       <span class="mdr-grp-count">{{ g.roles.length === 1 ? '1 role' : g.roles.length + ' roles' }}</span>
                       <span v-if="g.missing > 0" class="mdr-pill">{{ g.missing }} without € rate</span>
                     </span>
                     </button>
                   </td>
                 </tr>
-                <template v-if="isGroupOpen(g.team)">
+                <template v-if="isGroupOpen(g)">
                   <tr v-for="r in g.roles" :key="r.id" class="mdr-row" :class="{ 'is-missing': isMissingRate(r.rate) }" @click="onRowClick(r)">
                     <td class="mdr-role-cell">
                       <button type="button" class="mdr-role-btn" :data-role-id="r.id" @click.stop="openRoleForm(r)">
@@ -350,8 +350,8 @@
 
         <!-- Phone cards -->
         <div class="mdr-cards">
-          <template v-for="g in groupedRoles" :key="g.team">
-            <div class="mdr-card-team">{{ g.team }}</div>
+          <template v-for="g in groupedRoles" :key="g.key">
+            <div class="mdr-card-team">{{ g.name }}</div>
             <button v-for="r in g.roles" :key="r.id" type="button" class="mdr-card" :data-role-id="r.id" :class="{ 'is-missing': isMissingRate(r.rate) }" @click="openRoleForm(r)">
               <span class="mdr-role">
                 <span class="mdr-label">{{ r.label }}</span>
@@ -592,7 +592,7 @@
 <script defer src="js/notifications.js?v=7"></script>
 <script type="module" src="js/lib/icons.js?v=7"></script>
 <script type="module" src="js/lib/md-subnav.js?v=7"></script>
-<script type="module" src="js/lib/master-roles.js?v=2"></script>
+<script type="module" src="js/lib/master-roles.js?v=3"></script>
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=25"></script>
 

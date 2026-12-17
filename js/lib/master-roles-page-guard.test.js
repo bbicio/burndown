@@ -84,7 +84,7 @@ describe('master-roles panel', () => {
     expect(html).toContain(':data-role-id="r.id"');
   });
   it('opens a role and toggles a team from the keyboard', () => {
-    expect(html).toContain('class="mdr-grp-btn" :aria-expanded="isGroupOpen(g.team)"');
+    expect(html).toContain('class="mdr-grp-btn" :aria-expanded="isGroupOpen(g)"');
     expect(html).toContain('class="mdr-role-btn" :data-role-id="r.id" @click.stop="openRoleForm(r)"');
   });
   it('disables the primary while saving or without label and role code', () => {
