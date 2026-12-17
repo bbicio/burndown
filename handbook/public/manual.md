@@ -595,6 +595,13 @@ Each role has a label, a code that must match the role code in the timesheet fil
 
 A role also has a profile: **Department**, **Discipline** and **Family** (pick a value already in use or type a new one), **Seniority** from 1 (most junior) to 9 (most senior) and a **Description**. Choosing a discipline already in use fills in its family. A discipline belongs to one family: if you give a role a family different from the one its discipline has on other roles, PDash asks for confirmation ("N other roles with this discipline will move to the … family") and moves them all. The list shows each role's family and seniority. The Team assistant uses the family and the seniority to choose alternatives; the "Team assistant alternatives" section below the list sets how many seniority levels below and above (0 to 8 each, default 2 and 1) an alternative may sit, and applies to every user from their next request.
 
+**Info icons.** The Department, Discipline, Family and Seniority headers of the table, and the same labels in the role panel, have an info icon; click it to read what the field is for, click elsewhere or press Esc to close it. The texts are:
+
+- **Department** — The part of the agency the role belongs to. The Team assistant can look for people of a department.
+- **Discipline** — The craft of the role. A discipline belongs to one family: picking one already in use fills in its family, and giving it another family moves its other roles too.
+- **Family** — Roles that can stand in for one another. The Team assistant proposes alternatives only from the same family; a role without a family gets none.
+- **Seniority** — From 1 (most junior) to 9 (most senior). The Team assistant proposes as alternatives roles of the same family from 2 levels below to 1 above the required one; a role without a seniority gets none. Set the window in Team assistant alternatives below. (The numbers shown are the window saved at the moment.)
+
 ### Currencies
 
 The euro is the fixed base currency. Any other currency is inactive until an administrator activates it with **+ Activate currency** and the rate "1 EUR = X"; only active currencies can be chosen on offers. A rate can be updated at any time, after a confirmation that shows the old and new rate, and its history is kept.

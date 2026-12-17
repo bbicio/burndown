@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   extractTeam, isMissingRate, rateColumns, filterRoles, groupRoles,
   fallbackRate, splitCode, joinCode, teamOptions,
-  readGroupBy, attributeInfo,
+  readGroupBy, attributeInfo, infoPopPosition,
 } from './master-roles.js';
 
 describe('extractTeam', () => {
@@ -124,6 +124,24 @@ describe('attributeInfo', () => {
   });
   it('is empty for an unknown field', () => {
     expect(attributeInfo('other', { below: 1, above: 1 })).toBe('');
+  });
+});
+
+describe('infoPopPosition', () => {
+  const vp = { width: 1400, height: 900 };
+  it('opens below, left-aligned', () => {
+    expect(infoPopPosition({ top: 100, bottom: 120, left: 50 }, { width: 320, height: 100 }, vp)).toEqual({ top: 128, left: 50, above: false });
+  });
+  it('clamps inside the right edge', () => {
+    expect(infoPopPosition({ top: 100, bottom: 120, left: 1300 }, { width: 320, height: 100 }, vp).left).toBe(1400 - 320 - 8);
+  });
+  it('clamps at the left margin on a narrow phone', () => {
+    const phone = { width: 390, height: 800 };
+    expect(infoPopPosition({ top: 10, bottom: 30, left: 300 }, { width: 351, height: 100 }, phone).left).toBe(31);
+    expect(infoPopPosition({ top: 10, bottom: 30, left: 0 }, { width: 351, height: 100 }, phone).left).toBe(8);
+  });
+  it('opens above when there is no room below', () => {
+    expect(infoPopPosition({ top: 850, bottom: 870, left: 50 }, { width: 320, height: 100 }, { width: 1400, height: 900 })).toEqual({ top: 850 - 8 - 100, left: 50, above: true });
   });
 });
 

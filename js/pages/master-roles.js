@@ -20,6 +20,7 @@ window.__cfgApp = Vue.createApp({
       groupByLabels: window.GROUP_BY_LABELS,
       attrLabels:    window.ATTRIBUTE_LABELS,
       closedGroups:  new Set(),
+      info:          { field: null, top: 0, left: 0, placed: false },   // the one open info popover
       phoneCurrency: 'EUR',
       lastTeam:      '',   // team of the last role opened or saved: a new role starts in it
 
@@ -56,9 +57,7 @@ window.__cfgApp = Vue.createApp({
   computed: {
     columns() { return window.rateColumns(this.currencies); },
     taDirty() { return this.ta.below !== this.ta.origBelow || this.ta.above !== this.ta.origAbove; },
-    taHint() {
-      return `The Team assistant proposes as alternatives only roles of the same family with a seniority from ${this.ta.origBelow} below to ${this.ta.origAbove} above the required one.`;
-    },
+    infoText() { return window.attributeInfo(this.info.field, { below: this.ta.origBelow, above: this.ta.origAbove }); },
     missingCount() { return this.roles.filter(r => window.isMissingRate(r.rate)).length; },
     // Groups of the roles that pass the search and the Missing rates filter.
     groupedRoles() {
@@ -90,7 +89,16 @@ window.__cfgApp = Vue.createApp({
 
   mounted() {
     this._onKeydown = e => this.onPanelKeydown(e);
+    // Esc closes the info popover first and goes no further (it would close the panel under it)
+    this._onInfoKey = e => { if (this.info.field && e.key === 'Escape') { e.stopImmediatePropagation(); this.closeInfo(true); } };
+    document.addEventListener('keydown', this._onInfoKey);
     document.addEventListener('keydown', this._onKeydown);
+    // the info popover closes on a click elsewhere, on scroll (the button moves away) and on resize
+    this._onInfoPointer = e => { if (this.info.field && !e.target.closest?.('#mdrInfoPop, .mdr-info-btn')) this.closeInfo(); };
+    this._onInfoClose = () => { if (this.info.field) this.closeInfo(); };
+    document.addEventListener('pointerdown', this._onInfoPointer);
+    document.addEventListener('scroll', this._onInfoClose, true);
+    window.addEventListener('resize', this._onInfoClose);
     // a dialog opened from code gets no focus return from Bootstrap: give it back to what opened it
     this._onDelHidden = () => { this._delShown = false; this.focusBack(this._delOpener, this.del.role?.id); this._delOpener = null; };
     // Esc, the backdrop and Cancel do not dismiss the dialog while its delete runs
@@ -105,7 +113,11 @@ window.__cfgApp = Vue.createApp({
     delModal?.addEventListener('shown.bs.modal', this._onDelShown);
   },
   beforeUnmount() {
+    document.removeEventListener('keydown', this._onInfoKey);
     document.removeEventListener('keydown', this._onKeydown);
+    document.removeEventListener('pointerdown', this._onInfoPointer);
+    document.removeEventListener('scroll', this._onInfoClose, true);
+    window.removeEventListener('resize', this._onInfoClose);
     document.getElementById('roleDeleteModal')?.removeEventListener('hidden.bs.modal', this._onDelHidden);
     document.getElementById('roleDeleteModal')?.removeEventListener('hide.bs.modal', this._onDelHide);
     document.getElementById('roleDeleteModal')?.removeEventListener('shown.bs.modal', this._onDelShown);
@@ -166,6 +178,7 @@ window.__cfgApp = Vue.createApp({
     // ── List ──
     setGroupBy(field) {
       this.groupBy = window.readGroupBy(field);
+      this.closeInfo();
       try { localStorage.setItem('PDash_rolesGroupBy', this.groupBy); } catch (e) { /* storage blocked: not remembered */ }
     },
     // Opens the group a saved role lands in, whatever the grouping field.
@@ -173,6 +186,27 @@ window.__cfgApp = Vue.createApp({
       const v = this.groupBy === 'team' ? window.extractTeam(row.code) : row[this.groupBy];
       const k = this.groupBy + ':' + (v === '—' ? '' : String(v ?? '').trim().toLowerCase());
       if (this.closedGroups.has(k)) { const next = new Set(this.closedGroups); next.delete(k); this.closedGroups = next; }
+    },
+    // ── Info popover: one for the page, opened by a button, placed by infoPopPosition ──
+    toggleInfo(field, event) {
+      if (this.info.field === field) { this.closeInfo(); return; }
+      const btn = event.currentTarget;
+      this._infoBtn = btn;
+      this.info = { field, top: 0, left: 0, placed: false };
+      this.$nextTick(() => {
+        const pop = document.getElementById('mdrInfoPop');
+        if (!pop || this.info.field !== field) return;
+        const a = btn.getBoundingClientRect();
+        const p = window.infoPopPosition({ top: a.top, bottom: a.bottom, left: a.left },
+          { width: pop.offsetWidth, height: pop.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+        this.info = { field, top: p.top, left: p.left, placed: true };
+      });
+    },
+    closeInfo(returnFocus = false) {
+      if (!this.info.field) return;
+      this.info = { field: null, top: 0, left: 0, placed: false };
+      if (returnFocus) this._infoBtn?.focus();
+      this._infoBtn = null;
     },
     groupKey(g) { return this.groupBy + ':' + g.key; },
     isGroupOpen(g) { return this.filtering || !this.closedGroups.has(this.groupKey(g)); },
@@ -260,6 +294,7 @@ window.__cfgApp = Vue.createApp({
     // Not while a save runs: the save resolves against the form it started from.
     closePanel({ restoreFocus = true } = {}) {
       if (this.rf.loading) return;
+      this.closeInfo();
       this.rf.show = false;
       const opener = this._opener, roleId = this.rf.id; this._opener = null;
       if (restoreFocus) this.$nextTick(() => this.focusBack(opener, roleId));

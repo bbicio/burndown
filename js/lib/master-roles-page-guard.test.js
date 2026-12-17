@@ -201,8 +201,9 @@ describe('team assistant alternatives', () => {
     // the defaults shown after a failed read are not the window in use: offer the retry
     expect(load).toContain('if (ta.error) { this.ta.error = ta.error; this.ta.reloadable = true; }');
   });
-  it('the panel hint reads the window in use', () => {
-    expect(html).toContain('{{ taHint }}');
+  it('the Seniority popover reads the window in use', () => {
+    expect(html).not.toContain('taHint');
+    expect(html).toContain('{ below: this.ta.origBelow, above: this.ta.origAbove }');
     expect(html).not.toContain('only roles of the same family with a near seniority');
   });
 });
@@ -238,5 +239,40 @@ describe('master-roles layout', () => {
   it('keeps the storage key in core.js', () => {
     const core = fs.readFileSync(path.resolve(__dirname, '..', 'core.js'), 'utf8');
     expect(core).toMatch(/const keep = new Set\([^)]*'PDash_rolesGroupBy'/);
+  });
+});
+
+describe('master-roles info popovers', () => {
+  it('has an info button on each attribute header and each panel label', () => {
+    const head = between('<thead>', '</thead>');
+    expect(head).toContain('class="mdr-info-btn"');
+    expect(head).toContain(":aria-label=\"'About ' + attrLabels[f]\"");
+    expect(head).toContain('toggleInfo(f, $event)');
+    expect(html).toContain('toggleInfo(a.key, $event)');
+    expect(html).toContain("toggleInfo('seniority', $event)");
+    expect(html).toContain(':aria-expanded="info.field === a.key"');
+    expect(html.split('@click.stop="toggleInfo(').length - 1).toBe(3);
+  });
+  it('has one popover, fixed, outside the scroll container and interpolated as text', () => {
+    const pop = html.indexOf('id="mdrInfoPop"');
+    expect(pop).toBeGreaterThan(html.indexOf('</aside>'));
+    expect(pop).toBeGreaterThan(html.indexOf('</table>'));
+    expect(html.split('id="mdrInfoPop"').length - 1).toBe(1);
+    expect(between('id="mdrInfoPop"', '</div>')).toContain('{{ infoText }}');
+    expect(html).not.toContain('v-html');
+  });
+  it('keeps the four texts in js/lib/master-roles.js only', () => {
+    const raw = fs.readFileSync(path.resolve(__dirname, '..', '..', 'master-roles.html'), 'utf8') + fs.readFileSync(path.resolve(__dirname, '..', 'pages', 'master-roles.js'), 'utf8');
+    for (const t of ['The part of the agency', 'The craft of the role', 'Roles that can stand in for one another', 'From 1 (most junior)']) expect(raw).not.toContain(t);
+  });
+  it('closes when the context changes', () => {
+    expect(between('setGroupBy(field) {', 'groupKey(g)')).toContain('this.closeInfo(');
+    expect(between('closePanel({', 'onScrimClick')).toContain('this.closeInfo(');
+    expect(html).toContain("this._onInfoKey = e => { if (this.info.field && e.key === 'Escape') { e.stopImmediatePropagation(); this.closeInfo(true); } };");
+    expect(html).toContain("document.addEventListener('scroll', this._onInfoClose, true)");
+    expect(html).toContain("addEventListener('resize'");
+  });
+  it('reads the window in use for the Seniority text', () => {
+    expect(between('infoText() {', '},')).toContain('attributeInfo(this.info.field');
   });
 });

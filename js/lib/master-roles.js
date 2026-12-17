@@ -137,6 +137,16 @@ export function moveMessage(count, family) {
   return `${count} other ${count === 1 ? 'role' : 'roles'} with this discipline will move to the ${family} family`;
 }
 
+// Where the info popover goes: below the button, left-aligned, kept `margin` inside the viewport; above the
+// button when there is no room below. anchor: the button's rect, pop: the popover's size.
+export function infoPopPosition(anchor, pop, viewport, margin = 8) {
+  const left = Math.max(margin, Math.min(anchor.left, viewport.width - pop.width - margin));
+  const fitsBelow = anchor.bottom + margin + pop.height <= viewport.height - margin;
+  return fitsBelow
+    ? { top: anchor.bottom + margin, left, above: false }
+    : { top: anchor.top - margin - pop.height, left, above: true };
+}
+
 // The info popovers of the attribute headers and panel labels.
 export const ATTRIBUTE_INFO_FIELDS = Object.freeze(['department', 'discipline', 'family', 'seniority']);
 export const ATTRIBUTE_LABELS = Object.freeze({ department: 'Department', discipline: 'Discipline', family: 'Family', seniority: 'Seniority' });
@@ -169,6 +179,6 @@ if (typeof window !== 'undefined') {
   Object.assign(window, {
     extractTeam, isMissingRate, rateColumns, filterRoles, groupRoles, fallbackRate, splitCode, joinCode, teamOptions,
     valueOptions, familyForDiscipline, disciplineMoveCount, roleAttributesError, familyToFill, moveMessage,
-    GROUP_BY_FIELDS, GROUP_BY_LABELS, readGroupBy, ATTRIBUTE_INFO_FIELDS, ATTRIBUTE_LABELS, attributeInfo,
+    GROUP_BY_FIELDS, GROUP_BY_LABELS, readGroupBy, ATTRIBUTE_INFO_FIELDS, ATTRIBUTE_LABELS, attributeInfo, infoPopPosition,
   });
 }
