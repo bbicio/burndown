@@ -6,8 +6,8 @@
 //                          roles: [{ code, label, department, family }], matchCtx }.
 // Every tool returns a serialisable object and never throws for an input of the LLM.
 const { computePlanningModel } = require('./planning-compute');
-const { getCalendarWeeks, isoDate, mondayOnOrBefore, addDays, dateKey } = require('./planning-calendar');
-const { loadByResource, availabilityForWindow, WEEKLY_TARGET_HOURS } = require('./team-load');
+const { getCalendarWeeks, isoDate, mondayOnOrBefore, addDays, dateKey, parseTaskDate } = require('./planning-calendar');
+const { loadByResource, availabilityForWindow, capWindow, WEEKLY_TARGET_HOURS } = require('./team-load');
 const { normalizeName, matchOwner } = require('./match-resource');
 const { PLACEHOLDER } = require('./planning-model');
 
@@ -18,6 +18,9 @@ const MAX_CANDIDATES = 10;
 const PERSON_PROJECTS = 5;
 const PERSON_TASKS = 5;
 const OVERVIEW_LIMIT = { def: 10, max: 30 };
+const PROJECT_TASKS = 15;
+const MAX_ROLES = 20;
+const ROLE_PROJECTS = 5;
 
 const lc = s => String(s == null ? '' : s).trim().toLowerCase();
 const r1 = x => Math.round((x + Number.EPSILON) * 10) / 10;
@@ -246,8 +249,153 @@ function loadOverview(ctx, input, { asOf }) {
   };
 }
 
+// ── By Project ──────────────────────────────────────────────────────────────────────────────
+
+// A stored date (project YYYYMM, task YYYYMMDD; CHAR columns may be padded) → ISO, or null.
+function isoOf(str, isEnd) {
+  const s = typeof str === 'string' ? str.trim() : '';
+  return s ? dateKey(parseTaskDate(s, isEnd)) : null;
+}
+
+// Earliest start and latest end of the project, the task dates when the project has none.
+function projectSpan(project) {
+  let start = isoOf(project.startDate, false), end = isoOf(project.endDate, true);
+  for (const t of project.tasks || []) {
+    const s = isoOf(t.startDate, false), e = isoOf(t.endDate, true);
+    if (!project.startDate && s && (!start || s < start)) start = s;
+    if (!project.endDate && e && (!end || e > end)) end = e;
+  }
+  return start && end ? { start, end } : null;
+}
+
+function roleLabelOf(code, roles) {
+  const r = (roles || []).find(x => lc(x.code) === lc(code));
+  return (r && r.label) || code;
+}
+
+function projectPlan(ctx, input, { asOf }) {
+  const text = input && input.project;
+  if (typeof text !== 'string' || !text.trim()) return invalid({ project: 'is required' });
+  const found = resolveProject(text, [...ctx.data.projects.values()]);
+  if (!found.project) return found;
+  const proj = found.project;
+  const span = projectSpan(proj);
+  if (!span) return { error: 'no-dates' };
+
+  const startD = isoDate(span.start), asOfD = isoDate(asOf);
+  const win = capWindow({ from: startD < asOfD ? startD : asOfD, to: isoDate(span.end) });
+  const period = { from: dateKey(win.from), to: dateKey(win.to < win.from ? win.from : win.to) };
+  const model = computePlanningModel(ctx.data, null, {
+    view: 'project', projectIds: [proj.id], teams: [], from: win.from, to: isoDate(period.to), asOf: asOfD, pulse: false,
+  });
+  const node = model.projects.find(p => p.id === proj.id);
+  const tasks = node ? node.tasks : [];
+  return {
+    project: { code: proj.code || null, name: proj.name || null, status: proj.status || null, pipeline: proj.pipeline || null, start: span.start, end: span.end },
+    basis: basisOf('By Project', period, asOf),
+    totals: node ? { sold: r1(node.sold), actuals: r1(node.actuals), tbp: r1(node.tbp) } : { sold: 0, actuals: 0, tbp: 0 },
+    tasks: tasks.slice(0, PROJECT_TASKS).map(t => ({
+      name: t.name, start: isoOf(t.startDate, false), end: isoOf(t.endDate, true),
+      sold: r1(t.sold), actuals: r1(t.actuals), tbp: r1(t.tbp),
+      roles: t.roles.map(ro => ({
+        roleLabel: roleLabelOf(ro.role, ctx.roles), sold: r1(ro.sold), consumed: r1(ro.consumed), tbp: r1(ro.tbp),
+        owners: ro.owners.filter(o => !o.isPlaceholder).map(o => ({ name: o.name, actuals: r1(o.actuals), tbp: r1(o.tbp) })),
+        unassignedTbp: r1(ro.owners.filter(o => o.isPlaceholder).reduce((s, o) => s + o.tbp, 0)),
+      })),
+    })),
+    moreTasks: Math.max(0, tasks.length - PROJECT_TASKS),
+  };
+}
+
+// ── By Role + By Project ────────────────────────────────────────────────────────────────────
+
+function roleDemand(ctx, input, { asOf }) {
+  const inp = input || {};
+  const fields = {};
+  const asked = stringList(inp.roles);
+  let wanted = null;   // Set of lower-case role codes, or null for every role
+  if (!asked) fields.roles = 'must be a list of strings';
+  else if (asked.length) {
+    const unknown = [];
+    wanted = new Set();
+    for (const a of asked) {
+      const r = (ctx.roles || []).find(x => lc(x.code) === lc(a) || (x.label && lc(x.label) === lc(a)));
+      if (r) wanted.add(lc(r.code)); else unknown.push(a);
+    }
+    if (unknown.length) {
+      const valid = (ctx.roles || []).map(r => r.label || r.code).sort((a, b) => a.localeCompare(b));
+      fields.roles = `Unknown role ${unknown.map(v => `"${v}"`).join(', ')}. Valid values: ${valid.join(', ') || 'none'}`;
+    }
+  }
+  if (inp.unplannedOnly != null && typeof inp.unplannedOnly !== 'boolean') fields.unplannedOnly = 'must be true or false';
+  if (Object.keys(fields).length) return invalid(fields);
+  const period = resolvePeriod(inp, asOf);
+  if (period.error) return period;
+
+  const call = view => computePlanningModel(ctx.data, null, {
+    view, projectIds: [...ctx.data.projects.keys()], teams: [],
+    from: isoDate(period.from), to: isoDate(period.to), asOf: isoDate(asOf), pulse: false,
+  });
+  const inPeriod = new Set(period.weeks.map(w => w.key));
+  const future = new Set(period.weeks.filter(w => !w.isPast).map(w => w.key));
+  const projectByLabel = new Map();
+  for (const p of ctx.data.projects.values()) if (!projectByLabel.has(p.name || p.id)) projectByLabel.set(p.name || p.id, p);
+
+  const byRole = new Map();   // lower-case code → { code, hours, unplanned, projects: Map id → { code, name, hours, unplanned } }
+  const entry = code => {
+    if (!byRole.has(lc(code))) byRole.set(lc(code), { code, hours: 0, unplanned: 0, projects: new Map() });
+    return byRole.get(lc(code));
+  };
+  const projEntry = (role, p) => {
+    if (!role.projects.has(p.id)) role.projects.set(p.id, { code: p.code || null, name: p.name || null, hours: 0, unplanned: 0 });
+    return role.projects.get(p.id);
+  };
+  // Hours: the role projection, cell by cell, attributed to projects through the cell breakdown.
+  for (const row of call('role').roles) {
+    const e = entry(row.role);
+    for (const [key, cell] of Object.entries(row.cells)) {
+      if (!inPeriod.has(key)) continue;
+      e.hours += cell.hours;
+      for (const b of cell.breakdown) {
+        const p = projectByLabel.get(b.project);
+        if (p) projEntry(e, p).hours += b.hours;
+      }
+    }
+  }
+  // Unplanned: the future '—' share of each (task, role) of the project projection.
+  for (const pn of call('project').projects) {
+    const p = ctx.data.projects.get(pn.id);
+    for (const t of pn.tasks) for (const ro of t.roles) {
+      let h = 0;
+      for (const [key, d] of Object.entries(ro.weekData)) if (future.has(key)) h += d.byOwner[PLACEHOLDER] || 0;
+      if (h <= 0) continue;
+      const e = entry(ro.role);
+      e.unplanned += h;
+      projEntry(e, p).unplanned += h;
+    }
+  }
+  if (wanted) for (const code of wanted) entry((ctx.roles.find(r => lc(r.code) === code) || {}).code || code);
+
+  let rows = [...byRole.entries()]
+    .filter(([key, e]) => (wanted ? wanted.has(key) : r1(e.hours) > 0 || r1(e.unplanned) > 0))
+    .map(([, e]) => {
+      const projects = [...e.projects.values()].filter(p => r1(p.hours) > 0 || r1(p.unplanned) > 0).sort((a, b) => b.hours - a.hours || b.unplanned - a.unplanned);
+      return {
+        roleLabel: roleLabelOf(e.code, ctx.roles), hours: r1(e.hours), unplannedHours: r1(e.unplanned),
+        projects: projects.slice(0, ROLE_PROJECTS).map(p => ({ code: p.code, name: p.name, hours: r1(p.hours), unplanned: r1(p.unplanned) })),
+        moreProjects: Math.max(0, projects.length - ROLE_PROJECTS),
+      };
+    });
+  const byLabel = (a, b) => a.roleLabel.localeCompare(b.roleLabel);
+  if (inp.unplannedOnly) rows = rows.filter(r => r.unplannedHours > 0).sort((a, b) => (b.unplannedHours - a.unplannedHours) || byLabel(a, b));
+  else rows.sort((a, b) => (b.hours - a.hours) || byLabel(a, b));
+  return {
+    basis: basisOf('By Role + By Project', period, asOf),
+    rows: rows.slice(0, MAX_ROLES),
+    moreRoles: Math.max(0, rows.length - MAX_ROLES),
+  };
+}
+
 module.exports = {
-  resolvePeriod, resolvePerson, resolveProject, personLoad, loadOverview,
-  // shared with the other tools of this module
-  periodBuckets, valuesOf, unknownValues, basisOf, r1, invalid, lc,
+  resolvePeriod, resolvePerson, resolveProject, personLoad, loadOverview, projectPlan, roleDemand,
 };
