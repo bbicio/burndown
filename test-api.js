@@ -68,10 +68,7 @@ async function api(method, path, body, cookie, extraHeaders) {
   }
 }
 
-// A throw-away role for resource tests. Registered for cleanup; because cleanup runs in reverse,
-// call this BEFORE creating the resources that use it so they are deleted first (roles that a
-// resource references cannot be deleted).
-// TW-06 (spec 2026-12-17-team-assistant-alternatives-window §6): a change of the window reaches the next /rank
+// TW-06 (spec 2026-12-17-team-assistant-alternatives-window §8, criterion 2): a change of the window reaches the next /rank
 // without a restart. Lives here, with the planning assistant's project setup, instead of in
 // testTeamAssistantSettings (plan decision 1).
 async function testAlternativesWindowLive({ ts, role, rank, mkProject, task, person }) {
@@ -158,6 +155,9 @@ async function testTeamAssistantSettings() {
   }
 }
 
+// A throw-away role for resource tests. Registered for cleanup; because cleanup runs in reverse,
+// call this BEFORE creating the resources that use it so they are deleted first (roles that a
+// resource references cannot be deleted).
 async function makeTestRole(tag) {
   const code = `TESTROLE${tag}`;
   const label = `__test_role_${tag}__`;

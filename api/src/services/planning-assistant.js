@@ -14,7 +14,7 @@ const { resolveExcluded, checkTags } = require('../lib/team-params');
 const { buildRequirement } = require('../lib/team-requirement');
 const { loadWindow, unionWindow, loadByResource } = require('../lib/team-load');
 const { rankTeam, explainResource } = require('../lib/team-ranking');
-const { seniorityWindowOf } = require('../lib/role-attributes');
+const { loadSeniorityWindow } = require('../lib/role-attributes');
 
 const fail = (status, message, fields) => Object.assign(new Error(message), { status, fields });
 const lc = s => String(s || '').trim().toLowerCase();
@@ -59,7 +59,7 @@ async function prepare({ projectId }) {
            FROM attribute_lists al LEFT JOIN attribute_list_items ali ON ali.list_id = al.id
            ORDER BY al.name, ali.label`),
     query('SELECT code, label, department, discipline, family, seniority FROM roles'),
-    query('SELECT seniority_below, seniority_above FROM team_assistant_settings WHERE id = 1'),
+    loadSeniorityWindow(query),
   ]);
   // Keyed by the lower-case code: role codes are compared case-insensitively everywhere.
   const roleInfo = new Map(rolesRes.rows.map(r => [lc(r.code), {
@@ -95,7 +95,7 @@ async function prepare({ projectId }) {
   return {
     data, project, projectId,
     tags: tagsRes.rows.map(t => ({ slug: t.slug, listName: t.list_name, itemId: t.item_id, label: t.label })),
-    projectTopics, taskTopics, resources, attributeLists: [...listMap.values()], roleInfo, valuesInUse, seniorityWindow: seniorityWindowOf(windowRes.rows[0]),
+    projectTopics, taskTopics, resources, attributeLists: [...listMap.values()], roleInfo, valuesInUse, seniorityWindow: { below: windowRes.below, above: windowRes.above },
     matchCtx: buildMatchContext(data.resources, data.aliases),
     actuals: data.actuals.get(projectId) || [],
   };

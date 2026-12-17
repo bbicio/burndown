@@ -95,7 +95,20 @@ function seniorityWindowOf(row) {
   return { below: row.seniority_below, above: row.seniority_above };
 }
 
+// The stored window with its version, read through `query` (the db client's). A missing row or a missing table
+// (a stack where migration 040 is not applied yet) gives the default with version 0; any other error is thrown.
+async function loadSeniorityWindow(query) {
+  let row;
+  try {
+    ({ rows: [row] } = await query('SELECT seniority_below, seniority_above, version FROM team_assistant_settings WHERE id = 1'));
+  } catch (err) {
+    if (err && err.code === '42P01') row = undefined;
+    else throw err;
+  }
+  return { ...seniorityWindowOf(row), version: row ? row.version : 0 };
+}
+
 module.exports = {
   normalizeRoleAttributes, rolesToMove, alternativeAllowed, DEFAULT_SENIORITY_WINDOW,
-  normalizeSeniorityWindow, seniorityDistance, seniorityWindowOf,
+  normalizeSeniorityWindow, seniorityDistance, seniorityWindowOf, loadSeniorityWindow,
 };

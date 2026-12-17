@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   normalizeRoleAttributes, rolesToMove, alternativeAllowed, DEFAULT_SENIORITY_WINDOW,
-  normalizeSeniorityWindow, seniorityDistance, seniorityWindowOf,
+  normalizeSeniorityWindow, seniorityDistance, seniorityWindowOf, loadSeniorityWindow,
 } = require('./role-attributes');
 
 test('empty strings become null', () => {
@@ -98,6 +98,15 @@ test('seniorityDistance', () => {
 test('seniorityWindowOf falls back to the default', () => {
   assert.deepEqual(seniorityWindowOf(undefined), { below: 2, above: 1 });
   assert.deepEqual(seniorityWindowOf({ seniority_below: 0, seniority_above: 3 }), { below: 0, above: 3 });
+});
+test('loadSeniorityWindow: the stored row, the default without it or without the table, other errors thrown', async () => {
+  const q = rows => async () => ({ rows });
+  assert.deepEqual(await loadSeniorityWindow(q([{ seniority_below: 0, seniority_above: 3, version: 4 }])), { below: 0, above: 3, version: 4 });
+  assert.deepEqual(await loadSeniorityWindow(q([])), { below: 2, above: 1, version: 0 });
+  const noTable = async () => { throw Object.assign(new Error('relation "team_assistant_settings" does not exist'), { code: '42P01' }); };
+  assert.deepEqual(await loadSeniorityWindow(noTable), { below: 2, above: 1, version: 0 });
+  const down = async () => { throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }); };
+  await assert.rejects(loadSeniorityWindow(down), /connection refused/);
 });
 test('alternativeAllowed — other family and missing data', () => {
   const req = { family: 'Medical', seniority: 4 };

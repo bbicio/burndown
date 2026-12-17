@@ -192,6 +192,15 @@ describe('team assistant alternatives', () => {
     expect(save).toContain("res.kind === 'conflict'");
     expect(save).toContain('reloadable');
   });
+  it('an answer lost or a missing row offers Reload too, like the role panel', () => {
+    const save = between('async saveTeamAssistant()', 'reloadTeamAssistant(');
+    expect(save).toContain("this.ta.reloadable = res.kind === 'conflict' || res.kind === 'unknown' || res.status === 404;");
+  });
+  it('a reload of the roles keeps unsaved window edits, and a failed read of the window does not block the page', () => {
+    const load = between('async loadAll()', 'adoptTeamAssistant(s) {');
+    expect(load).toContain('if (!this.taDirty) this.adoptTeamAssistant(ta);');
+    expect(load).toContain('Api.appSettings.teamAssistant().catch(');
+  });
   it('the panel hint reads the window in use', () => {
     expect(html).toContain('{{ taHint }}');
     expect(html).not.toContain('only roles of the same family with a near seniority');

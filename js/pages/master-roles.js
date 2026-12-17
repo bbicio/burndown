@@ -110,11 +110,14 @@ window.__cfgApp = Vue.createApp({
         const [roles, currencies, ta] = await Promise.all([
           Api.roles.list(),
           Api.currencies.list(),
-          Api.appSettings.teamAssistant(),
+          // a failed read of the window leaves the roles usable: the section says so instead
+          Api.appSettings.teamAssistant().catch(e => ({ error: e.message || 'Failed to load the Team assistant settings.' })),
         ]);
         this.roles    = roles.map(r => this.fromApi(r));
         this.currencies    = currencies;
-        this.adoptTeamAssistant(ta);
+        // a reload after a role save keeps the window edits not saved yet, and a conflict shown on them
+        if (ta.error) this.ta.error = ta.error;
+        else if (!this.taDirty) this.adoptTeamAssistant(ta);
         return true;
       } catch (e) {
         this.loadError = e.message || 'Failed to load data.';
@@ -134,10 +137,10 @@ window.__cfgApp = Vue.createApp({
       try {
         const res = await window.apiSave('PUT', '/app-settings/team-assistant', { seniorityBelow: this.ta.below, seniorityAbove: this.ta.above, version: this.ta.version });
         if (res.kind === 'ok') this.adoptTeamAssistant(res.data);
-        else if (res.kind === 'conflict') {
-          this.ta.error = TA_CONFLICT;
-          this.ta.reloadable = true;
-        } else this.ta.error = res.message;
+        else {
+          this.ta.error = res.kind === 'conflict' ? TA_CONFLICT : res.message;
+          this.ta.reloadable = res.kind === 'conflict' || res.kind === 'unknown' || res.status === 404;
+        }
       } finally { this.ta.saving = false; }
     },
     async reloadTeamAssistant() {

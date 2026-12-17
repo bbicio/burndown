@@ -3,7 +3,7 @@ const { query, pool } = require('../db/client');
 const { withTransaction } = require('../db/transaction');
 const { requireAuth, requireAdmin, requireSysAdmin } = require('../middleware/auth');
 const { versionedWrite, respondSaveError } = require('../services/versioned-write');
-const { normalizeSeniorityWindow, seniorityWindowOf } = require('../lib/role-attributes');
+const { normalizeSeniorityWindow, loadSeniorityWindow } = require('../lib/role-attributes');
 
 const SETTING_RULE_CODE = 'SETTING_RULE';
 
@@ -185,12 +185,11 @@ router.put('/terms', requireSysAdmin, async (req, res, next) => {
 });
 
 // GET /api/app-settings/team-assistant — the seniority window of the Team assistant's alternatives
-// (admin or sysadmin). A missing row answers the default with version 0.
+// (admin or sysadmin). A missing row, or a missing table before migration 040, answers the default with version 0.
 router.get('/team-assistant', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const { rows } = await query('SELECT seniority_below, seniority_above, version FROM team_assistant_settings WHERE id = 1');
-    const w = seniorityWindowOf(rows[0]);
-    res.json({ seniorityBelow: w.below, seniorityAbove: w.above, version: rows[0]?.version ?? 0 });
+    const w = await loadSeniorityWindow(query);
+    res.json({ seniorityBelow: w.below, seniorityAbove: w.above, version: w.version });
   } catch (err) { next(err); }
 });
 

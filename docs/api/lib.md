@@ -131,6 +131,7 @@ The attributes of a role (`department`, `discipline`, `family`, `seniority`, `de
 - `normalizeSeniorityWindow(input)` → `{ value: { below, above } | null, error }`: reads `seniorityBelow` and `seniorityAbove`, each a JS number, whole, 0-8 (a string is an error).
 - `seniorityDistance(candidateInfo, requiredInfo, sameRole)` → `0` for the same job title, `|c − r|`, or `Infinity` when unknown: the last ranking criterion before the name.
 - `seniorityWindowOf(row)` → `{ below, above }` of a `team_assistant_settings` row, the default when the row is missing.
+- `loadSeniorityWindow(query)` → `{ below, above, version }`: the stored row read through the given `query`; a missing row, or a missing table (`42P01`, a stack where migration `040` is not applied yet), gives the default with `version: 0`, any other error is thrown. Used by `GET /api/app-settings/team-assistant` and by the Team assistant's `prepare`, so a stack without the migration keeps `/rank` and `/chat` working.
 
 ## dates.js (2026-10-24, dates C1)
 
