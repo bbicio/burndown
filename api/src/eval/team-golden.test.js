@@ -29,6 +29,15 @@ test('summarize counts only unmarked assertions and lists known ones that now pa
   assert.deepEqual(s.known, { total: 1, nowPassing: ['G'] });
 });
 
+test('proposed: the assigned person is the only row; a not covered role has none', () => {
+  const r = { proposed: [{ role: 'R', status: 'assigned', person: { name: 'A' } }, { role: 'Q', status: 'not-covered' }] };
+  const [a, b, c] = evaluateCase({ id: 'x', assertions: [
+    { type: 'expect', table: 'proposed', role: 'R', name: 'A', within: 1 },
+    { type: 'forbid', table: 'proposed', role: 'Q', name: 'A' },
+    { type: 'expect', table: 'proposed', role: 'Q', name: 'A', within: 1 }] }, r);
+  assert.deepEqual([a.ok, b.ok, c.ok], [true, true, false]);
+});
+
 // ── the golden set on the synthetic world ────────────────────────────────────
 const { CASES } = require('./team-golden.fixtures');
 const { buildWorld, rankInput } = require('./golden-world');

@@ -1,8 +1,9 @@
 'use strict';
 // The three team tables (best / alternative / available) and the per-row rationale
 // (spec 2026-09-29-planning-team-assistant §7, §11). Pure: everything it needs is passed in.
-const { getCalendarWeeks } = require('./planning-calendar');
+const { getCalendarWeeks, dateKey } = require('./planning-calendar');
 const { availabilityForWindow, currentLoad } = require('./team-load');
+const { proposeTeam } = require('./team-proposal');
 const { scoreResource, matchedTagHours, MIN_ALT_SCORE, LOW_SCORE } = require('./team-scoring');
 const { normalizeName } = require('./match-resource');
 const { slugify } = require('./slugify');
@@ -77,6 +78,7 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
   const pool = resources.filter(r => !poolReason(r, inPool));
 
   const out = { best: [], alternative: [], available: [] };
+  const proposalRoles = [];
   for (const role of roles) {
     const weeks = role.window ? getCalendarWeeks(role.window.from, role.window.to, asOf) : [];
     const futureWeeks = weeks.filter(w => !w.isPast).length;
@@ -127,6 +129,7 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
 
     // 3. available: same-role (with a profile) ∪ qualifying alternatives, ordered by score × availability factor
     const candidates = [...sameScored.filter(x => !x.sc.noProfile), ...(params.includeAlternatives === false ? [] : altScored)];
+    const tableOf = new Map(sameScored.map(x => [x.r.id, 'best']));
     let availRows = candidates.map(x => {
       const av = availabilityForWindow(loads.get(x.r.id), weeks);
       const factor = neededPerWeek <= 0.01 || !av ? 1 : Math.min(1, av.freeAvg / neededPerWeek);
@@ -135,10 +138,19 @@ function rankTeam({ requirement, resources, loads, asOf, params, excludedIds, pr
     if (typeof params.minFreeHoursPerWeek === 'number') {
       availRows = availRows.filter(r => r.freeAvg != null && r.freeAvg >= params.minFreeHoursPerWeek);
     }
+    // The joint proposal draws on the same candidates as Available (filters included), without the topN cut.
+    proposalRoles.push({
+      code: role.code, label: labelOf(role.code), neededHours: role.neededHours,
+      window: role.window ? { from: dateKey(role.window.from), to: dateKey(role.window.to) } : null,
+      weeks: weeks.filter(w => !w.isPast).map(w => w.key),
+      candidates: availRows.map(r => ({ resourceId: r.resourceId, name: r.name, roleCode: r.roleCode, roleLabel: r.roleLabel,
+        score: r.score, table: tableOf.get(r.resourceId) || 'alternative', rationale: r.rationale })),
+    });
     availRows.sort((a, b) => b.rank - a.rank || (b.freeAvg ?? -1) - (a.freeAvg ?? -1) || byName(a, b));
     out.available.push({ role: role.code, roleLabel: labelOf(role.code), rows: availRows.slice(0, topN),
       note: availRows.length ? null : 'Nobody matches these constraints.' });
   }
+  out.proposed = proposeTeam({ roles: proposalRoles, loads });
   return out;
 }
 

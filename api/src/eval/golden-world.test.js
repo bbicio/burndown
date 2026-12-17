@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const { buildWorld, rankInput } = require('./golden-world');
 const { rankTeam, explainResource } = require('../lib/team-ranking');
 
-test('the world has the two projects and the people the cases need', () => {
+test('the world has the three projects and the people the cases need', () => {
   const w = buildWorld();
-  assert.deepEqual(Object.keys(w.projects).sort(), ['kestrel', 'orion']);
+  assert.deepEqual(Object.keys(w.projects).sort(), ['kestrel', 'lyra', 'orion']);
   assert.deepEqual(w.projects.kestrel.requirement.tags, []);
   assert.ok(w.projects.orion.requirement.tags.some(t => t.label === 'Oncology'));
   for (const n of ['Wendy Writer', 'Dario Director', 'Abe Light', 'Zoe Deep', 'Paolo Project', 'Olivia Other',
-                   'Ben Busy', 'Fay Free', 'Olga Onco', 'Nina Notag', 'Carla Copy', 'Arturo Account', 'Stella Strategist'])
+                   'Ben Busy', 'Fay Free', 'Olga Onco', 'Nina Notag', 'Carla Copy', 'Arturo Account', 'Stella Strategist', 'Mara Multi', 'Lena Lead'])
     assert.ok(w.resources.some(r => `${r.firstName} ${r.lastName}` === n), n);
 });
 

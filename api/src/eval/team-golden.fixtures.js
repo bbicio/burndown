@@ -48,6 +48,13 @@ const CASES = [
     id: 'G-10', title: 'Medical Writer: a Medical Strategist with relevant hours is an alternative', project: 'kestrel', params: {},
     assertions: [{ type: 'expect', table: 'alternative', role: 'MED - WRITER', name: 'Stella Strategist', within: 3 }],
   },
+  {
+    id: 'G-11', title: 'Proposed team: the strongest designer is not also proposed as the Lead when her hours cover one role', project: 'lyra', params: {},
+    assertions: [
+      { type: 'expect', table: 'proposed', role: 'LRN - DESIGNER', name: 'Mara Multi', within: 1 },
+      { type: 'forbid', table: 'proposed', role: 'LRN - LEAD', name: 'Mara Multi' },
+    ],
+  },
 ];
 
 module.exports = { CASES };
