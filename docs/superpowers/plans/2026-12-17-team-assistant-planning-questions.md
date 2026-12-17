@@ -312,4 +312,4 @@
 1. **`SYSTEM_PROMPT` e `TOOLS` restano esportati come alias** dell'insieme con progetto. Alternativa scartata: rimuoverli. Perché: i test esistenti di `assistant-chat.test.js` li usano, e un alias evita di riscriverli in questo ciclo.
 2. **Il cambio di progetto passa da `@change` a un watcher di `taProjectId`.** Alternativa scartata: `@change` con il valore precedente salvato a mano. Perché: un watcher riceve `prev`/`next` e copre anche l'azzeramento fatto dal watcher dei filtri.
 3. **Il contesto degli strumenti si carica pigramente**, alla prima chiamata di uno strumento di pianificazione. Alternativa scartata: caricarlo sempre. Perché: con un progetto, la maggior parte delle chat usa solo `rank_team`.
-4. **`PA-18` estende lo stub esistente con `state.toolName`** invece di crearne un secondo. Perché: lo stub ha già i modi `tool`/`text`/`http500`.
+4. **`PA-18` estende lo stub esistente con `state.toolName`.** Alternativa scartata: un secondo stub dedicato. Perché: lo stub ha già i modi `tool`/`text`/`http500`.
