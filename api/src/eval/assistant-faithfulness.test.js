@@ -154,3 +154,27 @@ test('the Kestrel conversation is flagged on the three known defects', () => {
 test('faithful replies are clean', () => {
   for (const id of ['F-clean-summary', 'F-clean-explain', 'F-clean-negation']) assert.deepEqual(FIXTURES.find(f => f.id === id).expectedIssues, []);
 });
+
+// ── cycle 3: the proposed team ───────────────────────────────────────────────
+const proposedCall = {
+  ...rankCall,
+  result: { ...rankCall.result, proposed: [
+    { role: 'MED - WRITER', roleLabel: 'Medical Writer', status: 'assigned', neededHours: 100, reasonText: null,
+      name: 'Wendy Writer', personRoleLabel: 'Medical Writer', table: 'best', score: 82.2, freeBefore: 96, freeAfter: 0, rationale: '1500 h as MED - WRITER' },
+    { role: 'ACC - DIRECTOR', roleLabel: 'Account Director', status: 'assigned', neededHours: 40, reasonText: null,
+      name: 'Nina Notag', personRoleLabel: 'Copywriter', table: 'alternative', score: 51.5, freeBefore: 64, freeAfter: 24, rationale: '40 h already on this project' },
+  ] },
+};
+const proposedIssues = reply => checkReply({ ...base, toolCalls: [proposedCall, explainCall], reply }).issues.map(i => ({ kind: i.kind, text: i.text }));
+
+test('a reply that tells the proposed team is faithful', () => {
+  assert.deepEqual(proposedIssues('Wendy Writer is proposed for the Medical Writer role with a score of 82.2.'), []);
+});
+test('a reply that invents an assignment is flagged', () => {
+  assert.deepEqual(proposedIssues('Dario Director is proposed for the Account Director role with a score of 90.'), [{ kind: 'wrong-score', text: '90' }]);
+});
+test('a proposed person outside the top rows is supported', () => {
+  // Nina Notag appears in no table, only in the proposed team: her name and score are still supported.
+  assert.deepEqual(proposedIssues('Nina Notag is proposed for the Account Director role with a score of 51.5.'), []);
+  assert.deepEqual(proposedIssues('Nina Notag is proposed for the Account Director role with a score of 70.'), [{ kind: 'wrong-score', text: '70' }]);
+});
