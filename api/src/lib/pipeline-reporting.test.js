@@ -56,3 +56,12 @@ test('validateWeights refuses out-of-range and non-integer values', () => {
   assert.equal(validateWeights({ ...W, sip: 1.5 }).field, 'sip');
   assert.equal(validateWeights({ ...W, expected: '70' }).field, 'expected');
 });
+
+test('targetAmountError accepts a positive EUR amount and refuses the rest', () => {
+  const { targetAmountError } = require('./pipeline-reporting');
+  assert.equal(targetAmountError(12000000), null);
+  assert.equal(targetAmountError(0.01), null);
+  for (const bad of [undefined, null, '1000', 0, -1, 100.123, 1e15, NaN, Infinity]) {
+    assert.equal(typeof targetAmountError(bad), 'string', String(bad));
+  }
+});

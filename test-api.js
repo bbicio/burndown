@@ -1059,7 +1059,7 @@ async function testPipelineYears() {
   ok(r1.status === 200 && Array.isArray(r1.data), 'PY-01 GET list → 200 array');
 
   // Create
-  const r2 = await api('POST', '/api/pipeline-years', { year: TEST_YEAR }, adminCookie);
+  const r2 = await api('POST', '/api/pipeline-years', { year: TEST_YEAR, target: 1000000 }, adminCookie);
   ok(r2.status === 201, `PY-02 POST year ${TEST_YEAR} → 201`);
   const pyId = r2.data?.id;
   ok(!!pyId,                    'PY-02 response has id');
@@ -1067,11 +1067,11 @@ async function testPipelineYears() {
   if (pyId) later('DELETE', `/api/pipeline-years/${pyId}`);
 
   // Duplicate → 409
-  ok((await api('POST', '/api/pipeline-years', { year: TEST_YEAR }, adminCookie)).status === 409,
+  ok((await api('POST', '/api/pipeline-years', { year: TEST_YEAR, target: 1000000 }, adminCookie)).status === 409,
     'PY-03 duplicate year → 409');
 
   // Invalid year → 400
-  ok((await api('POST', '/api/pipeline-years', { year: 1800 }, adminCookie)).status === 400,
+  ok((await api('POST', '/api/pipeline-years', { year: 1800, target: 1000000 }, adminCookie)).status === 400,
     'PY-04 year < 2000 → 400');
 
   if (!pyId) return;
@@ -1104,7 +1104,7 @@ async function testPipelineYears() {
   // publish always stamps the current calendar year, so that is the year the fixtures land in.
   const offYear = new Date().getFullYear();
   if (!rowsAll.find(r => r.year === offYear)) {
-    const ry = await api('POST', '/api/pipeline-years', { year: offYear }, adminCookie);
+    const ry = await api('POST', '/api/pipeline-years', { year: offYear, target: 1000000 }, adminCookie);
     if (ry.data?.id) later('DELETE', `/api/pipeline-years/${ry.data.id}`);
   }
   const offersFor = async (cookie, year) =>
@@ -1145,9 +1145,95 @@ async function testPipelineYears() {
     'PY-13 plain user offers delta = 1 after the proposal is shared with them');
 
   const emptyYear = 2096;   // unused elsewhere (2097 is TEST_YEAR_C)
-  const re = await api('POST', '/api/pipeline-years', { year: emptyYear }, adminCookie);
+  const re = await api('POST', '/api/pipeline-years', { year: emptyYear, target: 1000000 }, adminCookie);
   if (re.data?.id) later('DELETE', `/api/pipeline-years/${re.data.id}`);
   ok((await offersFor(adminCookie, emptyYear)) === 0, 'PY-14 year with no proposals has offers = 0');
+}
+
+// ── Pipeline target revisions (PTR-01..PTR-17), pipeline reporting cycle 1 ──
+async function testPipelineTargets() {
+  section('Pipeline targets');
+  const year = 2094;   // unused elsewhere
+  const day = (offset) => { const d = new Date(Date.now() + offset * 86400000); return d.toISOString().slice(0, 10); };
+
+  // Creation needs a target.
+  const noTarget = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
+  ok(noTarget.status === 400 && noTarget.data?.code === 'MONEY_RULE', `PTR-01 POST without a target → 400 MONEY_RULE (got ${noTarget.status})`);
+  for (const bad of [1e15, 100.123, 0, -5, '1000']) {
+    const r = await api('POST', '/api/pipeline-years', { year, target: bad }, adminCookie);
+    ok(r.status === 400 && r.data?.code === 'MONEY_RULE', `PTR-02 POST target ${JSON.stringify(bad)} → 400 MONEY_RULE (got ${r.status})`);
+  }
+  ok(!(await sql('SELECT 1 FROM pipeline_years WHERE year = $1', [year]))?.length, 'PTR-02 a refused target leaves no year behind');
+
+  const created = await api('POST', '/api/pipeline-years', { year, target: 12000000 }, adminCookie);
+  const id = created.data?.id;
+  ok(created.status === 201 && !!id, `PTR-03 POST with a target → 201 (got ${created.status})`);
+  if (id) later('DELETE', `/api/pipeline-years/${id}`);
+  if (!id) return;
+
+  const list0 = await api('GET', `/api/pipeline-years/${id}/targets`, null, adminCookie);
+  ok(list0.status === 200 && Array.isArray(list0.data) && list0.data.length === 1
+    && list0.data[0].amount === 12000000 && list0.data[0].reason === null
+    && list0.data[0].status === 'inForce' && list0.data[0].change === null,
+    `PTR-04 the first revision: amount, no reason, in force, no change (got ${JSON.stringify(list0.data)})`);
+  const row = ((await api('GET', '/api/pipeline-years', null, adminCookie)).data || []).find(r => r.id === id);
+  ok(row?.target?.amount === 12000000 && row?.scheduledTarget === null, `PTR-05 GET list: target in force and no scheduled one (got ${JSON.stringify(row?.target)})`);
+
+  // Revisions.
+  const past = await api('POST', `/api/pipeline-years/${id}/targets`, { amount: 13000000, reason: 'x', effectiveDate: day(-2) }, adminCookie);
+  ok(past.status === 400 && past.data?.code === 'DATE_RULE', `PTR-06 a past effective date → 400 DATE_RULE (got ${past.status})`);
+  const blank = await api('POST', `/api/pipeline-years/${id}/targets`, { amount: 13000000, reason: '   ', effectiveDate: day(2) }, adminCookie);
+  ok(blank.status === 400, `PTR-07 a blank reason → 400 (got ${blank.status})`);
+  const bigRev = await api('POST', `/api/pipeline-years/${id}/targets`, { amount: 1e15, reason: 'x', effectiveDate: day(2) }, adminCookie);
+  ok(bigRev.status === 400 && bigRev.data?.code === 'MONEY_RULE', `PTR-07 a revision of 1e15 → 400 MONEY_RULE, not 500 (got ${bigRev.status})`);
+  const sched = await api('POST', `/api/pipeline-years/${id}/targets`, { amount: 14000000, reason: '  Budget review ', effectiveDate: day(30) }, adminCookie);
+  ok(sched.status === 201 && Array.isArray(sched.data) && sched.data.length === 2
+    && sched.data[0].status === 'scheduled' && sched.data[0].reason === 'Budget review' && sched.data[0].change === 2000000
+    && sched.data[1].status === 'inForce',
+    `PTR-08 a future revision is scheduled, newest first, with its change (got ${JSON.stringify(sched.data)})`);
+  const row2 = ((await api('GET', '/api/pipeline-years', null, adminCookie)).data || []).find(r => r.id === id);
+  ok(row2?.target?.amount === 12000000 && row2?.scheduledTarget?.amount === 14000000 && row2?.scheduledTarget?.effectiveDate === day(30),
+    `PTR-09 GET list: the scheduled revision is not in force (got ${JSON.stringify([row2?.target, row2?.scheduledTarget])})`);
+  const sameDay = await api('POST', `/api/pipeline-years/${id}/targets`, { amount: 15000000, reason: 'Corrected', effectiveDate: day(30) }, adminCookie);
+  const row3 = ((await api('GET', '/api/pipeline-years', null, adminCookie)).data || []).find(r => r.id === id);
+  ok(sameDay.status === 201 && row3?.scheduledTarget?.amount === 15000000, `PTR-10 on the same date the revision entered last wins (got ${JSON.stringify(row3?.scheduledTarget)})`);
+  ok(sameDay.data?.length === 3 && sameDay.data.filter(r => r.status === 'scheduled').length === 1 && sameDay.data.filter(r => r.status === 'past').length === 1,
+    `PTR-10 the superseded same-day revision is listed as past (got ${JSON.stringify(sameDay.data?.map(r => r.status))})`);
+  ok((await sql('SELECT count(*)::int AS n FROM pipeline_year_targets WHERE pipeline_year_id = $1', [id]))?.[0]?.n === 3, 'PTR-11 revisions are appended, never replaced');
+
+  // A legacy year (no revisions) and unknown ids.
+  const legacyYear = 2093;
+  const ins = await sql('INSERT INTO pipeline_years (year, active) VALUES ($1, false) RETURNING id', [legacyYear]);
+  const legacyId = ins?.[0]?.id;
+  if (legacyId) {
+    later('DELETE', `/api/pipeline-years/${legacyId}`);
+    const lrow = ((await api('GET', '/api/pipeline-years', null, adminCookie)).data || []).find(r => r.id === legacyId);
+    ok(lrow && lrow.target === null && lrow.scheduledTarget === null, `PTR-12 a legacy year lists target null (got ${JSON.stringify(lrow)})`);
+    const ll = await api('GET', `/api/pipeline-years/${legacyId}/targets`, null, adminCookie);
+    ok(ll.status === 200 && Array.isArray(ll.data) && ll.data.length === 0, `PTR-12 a legacy year has an empty history (got ${ll.status})`);
+    const set = await api('POST', `/api/pipeline-years/${legacyId}/targets`, { amount: 5000000, reason: 'First target', effectiveDate: day(0) }, adminCookie);
+    ok(set.status === 201 && set.data?.[0]?.status === 'inForce' && set.data?.[0]?.change === null, `PTR-13 Set target on a legacy year → 201, in force (got ${set.status})`);
+  }
+  const unknown = '00000000-0000-4000-8000-000000000000';
+  ok((await api('GET', `/api/pipeline-years/${unknown}/targets`, null, adminCookie)).status === 404, 'PTR-14 GET targets of an unknown year → 404');
+  ok((await api('POST', `/api/pipeline-years/${unknown}/targets`, { amount: 1, reason: 'x', effectiveDate: day(1) }, adminCookie)).status === 404, 'PTR-14 POST targets of an unknown year → 404');
+
+  // Deleting a year that only has its initial revision still works (and removes the revisions).
+  const delYear = 2092;
+  const dy = await api('POST', '/api/pipeline-years', { year: delYear, target: 1000000 }, adminCookie);
+  if (dy.data?.id) later('DELETE', `/api/pipeline-years/${dy.data.id}`);
+  const dd = await api('DELETE', `/api/pipeline-years/${dy.data?.id}`, null, adminCookie);
+  ok(dd.status === 200, `PTR-15 DELETE of a year with only its initial revision → 200 (got ${dd.status})`);
+  ok(!(await sql('SELECT 1 FROM pipeline_year_targets WHERE pipeline_year_id = $1', [dy.data?.id]))?.length, 'PTR-15 its revisions are gone with it');
+
+  // A plain user.
+  const plain = await getPlainUserCookie();
+  if (ok(!!plain, 'PTR-16 setup: a plain-user session was obtained')) {
+    const prow = ((await api('GET', '/api/pipeline-years', null, plain)).data || []);
+    ok(prow.every(r => !('target' in r) && !('scheduledTarget' in r)), 'PTR-16 a plain user GET list has no target or scheduledTarget');
+    ok((await api('POST', `/api/pipeline-years/${id}/targets`, { amount: 1, reason: 'x', effectiveDate: day(1) }, plain)).status === 403, 'PTR-17 a plain user POST targets → 403');
+    ok((await api('GET', `/api/pipeline-years/${id}/targets`, null, plain)).status === 403, 'PTR-17 a plain user GET targets → 403');
+  }
 }
 
 // ── Clients ───────────────────────────────────────────────────────────────────
@@ -1210,7 +1296,7 @@ async function testClientGroups() {
 
   // CG-POT — a group with a POT cannot be deleted; GET lists its POT years
   const potYear = 2089;   // its own year: deleting a year with a POT is refused, so the year is queued for cleanup before the POT
-  const rpgy = await api('POST', '/api/pipeline-years', { year: potYear }, adminCookie);
+  const rpgy = await api('POST', '/api/pipeline-years', { year: potYear, target: 1000000 }, adminCookie);
   if (rpgy.data?.id) later('DELETE', `/api/pipeline-years/${rpgy.data.id}`);
   const rpg = await api('POST', '/api/client-groups', { name: `__test_cg_pot_group_${Date.now()}__` }, adminCookie);
   const pgid = rpg.data?.id;
@@ -1972,7 +2058,7 @@ async function testServerValidation() {
 
   // Pipeline years: admins see the proposals that use a year, Drafts included (B-297)
   const hidYear = 2093;
-  const hidPy = await api('POST', '/api/pipeline-years', { year: hidYear }, adminCookie);
+  const hidPy = await api('POST', '/api/pipeline-years', { year: hidYear, target: 1000000 }, adminCookie);
   if (hidPy.data?.id) later('DELETE', `/api/pipeline-years/${hidPy.data.id}`);
   const hidCg = await api('POST', '/api/cost-grids', { name: '__test_sv_hidden_proposal__' }, adminCookie);
   if (hidCg.data?.id) later('POST', `/api/admin/reset/cost-grid/${hidCg.data.id}`);
@@ -2118,7 +2204,7 @@ async function testPots() {
   section('POT Targets');
 
   // Setup: pipeline year + client (use TEST_YEAR_B to avoid conflicts with PY tests)
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_B }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_B, target: 1000000 }, adminCookie);
   const pyId = rpy.data?.id;
   if (pyId) later('DELETE', `/api/pipeline-years/${pyId}`);
 
@@ -2215,7 +2301,7 @@ async function testPotSummaryExtended() {
   const year = new Date().getFullYear();   // publish stamps the current calendar year
 
   const role = await makeTestRole(`PS${Date.now()}`);
-  const rpy = await api('POST', '/api/pipeline-years', { year }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
   if (rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
   const rc = await api('POST', '/api/clients', { name: CLIENT_NAME }, adminCookie);
   const clientId = rc.data?.id;
@@ -2321,7 +2407,7 @@ async function testPotMasterDataFields() {
   const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 0.01;
 
   const role = await makeTestRole(`PMD${Date.now()}`);
-  const rpy = await api('POST', '/api/pipeline-years', { year }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
   if (rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
   const rc = await api('POST', '/api/clients', { name: `__test_pot_md_client_${Date.now()}__` }, adminCookie);
   const clientId = rc.data?.id;
@@ -2408,7 +2494,7 @@ async function testMoneyRules() {
   const rr = await api('POST', '/api/roles', { label: `__test_role_mr_${Date.now()}__`, code, hourlyRate: 100 }, adminCookie);
   const mrRole = { id: rr.data?.id, code };
   if (mrRole.id) later('DELETE', `/api/roles/${mrRole.id}`);
-  const rpy = await api('POST', '/api/pipeline-years', { year }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
   if (rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
   const g = await api('POST', '/api/cost-grids', { name: '__test_mr_cg__' }, adminCookie);
   const cgId = g.data?.id;
@@ -2639,7 +2725,7 @@ async function testPotReferenceVersion() {
   const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 0.01;
 
   const role = await makeTestRole(`PRV${Date.now()}`);
-  const rpy = await api('POST', '/api/pipeline-years', { year }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
   if (rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
   const rc = await api('POST', '/api/clients', { name: `__test_pot_ref_client_${Date.now()}__` }, adminCookie);
   const clientId = rc.data?.id;
@@ -3041,7 +3127,7 @@ async function testAdminResetProposal() {
   const FAKE_UUID = '00000000-0000-0000-0000-000000000000';
 
   // Setup: pipeline year + cost grid to delete
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   const pyId = rpy.data?.id;
   if (pyId) later('DELETE', `/api/pipeline-years/${pyId}`);
 
@@ -3090,7 +3176,7 @@ async function testAdminChangeOwner() {
   const adminId = me.data?.id;
 
   // Setup: reuse TEST_YEAR_C (already created by testAdminResetProposal; skip if 409)
-  const rpy2 = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy2 = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   const pyId2 = rpy2.data?.id;
   if (pyId2) later('DELETE', `/api/pipeline-years/${pyId2}`);
   const havePy = [201, 409].includes(rpy2.status);   // 409 = year exists from previous test
@@ -3179,7 +3265,7 @@ async function testCostGridReassignOwner() {
   const sysadminId = meSys.data?.id;
 
   // Setup: pipeline year + cost grid (owned by admin) + a version + a project linked to it
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   const pyId = rpy.data?.id;
   if (pyId) later('DELETE', `/api/pipeline-years/${pyId}`);
   const havePy = [201, 409].includes(rpy.status);
@@ -3445,7 +3531,7 @@ async function testResourcesAndAttributeLists() {
 async function testTagLinking() {
   section('Tag Linking');
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   const havePy = [201, 409].includes(rpy.status);
 
   let cgId = null, vId = null, itemId = null;
@@ -5005,7 +5091,7 @@ async function testVersionScope() {
   section('Version scope');
   const FAKE = '00000000-0000-0000-0000-000000000000';
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'VS-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -5122,7 +5208,7 @@ async function testTimesheetsNoActuals() {
 async function testStructureRule() {
   section('Structure rule (linked tasks)');
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'SR-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -5185,7 +5271,7 @@ async function testStructureRule() {
 async function testDateRule() {
   section('Date rule (periods and task dates)');
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'DT-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -5312,7 +5398,7 @@ async function testDateRule() {
 async function testTaskPeriod() {
   section('Task dates inside the period');
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'TD-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -5398,7 +5484,7 @@ async function testTaskPeriod() {
 async function testDateRulesC3() {
   section('Date and period rules (cycle 3)');
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'DR-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -5513,7 +5599,7 @@ async function testDateRulesC3() {
 async function testPeriodWithTasks() {
   section('Period saved together with the tasks');
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'PS-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -5862,7 +5948,7 @@ async function testProjectCurrencyLock() {
   section('Project currency lock');
   if (!sysadminCookie) { ok(false, 'PR-setup sysadmin account unavailable'); return; }
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'PR-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -6019,7 +6105,7 @@ async function testProjectCurrencyLock() {
 async function testVersionRule() {
   section('Version rule (no new version once published)');
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'VR-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -6069,7 +6155,7 @@ async function testRateIsCustom() {
   const year = new Date().getFullYear();
   const A = await makeTestRole('RCA');
   const B = await makeTestRole('RCB');
-  const rpy = await api('POST', '/api/pipeline-years', { year }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
   if (rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
   const g = await api('POST', '/api/cost-grids', { name: '__test_rc_cg__' }, adminCookie);
   const cgId = g.data?.id;
@@ -6120,7 +6206,7 @@ async function testRateIsCustom() {
 async function testVersionDuplicate() {
   section('Version duplicate (full copy)');
 
-  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C }, adminCookie);
+  const rpy = await api('POST', '/api/pipeline-years', { year: TEST_YEAR_C, target: 1000000 }, adminCookie);
   if (![201, 409].includes(rpy.status)) { ok(false, 'ND-setup pipeline year unavailable'); return; }
   if (rpy.status === 201 && rpy.data?.id) later('DELETE', `/api/pipeline-years/${rpy.data.id}`);
 
@@ -6210,7 +6296,7 @@ async function testPipelineYearDraft() {
   section('Pipeline year on the Draft');
 
   const mkYear = async (year, active) => {
-    const r = await api('POST', '/api/pipeline-years', { year }, adminCookie);
+    const r = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
     if (![201, 409].includes(r.status)) return false;
     // 409: left over by an earlier run — reuse it, but force the wanted state and clean it up too.
     let id = r.data?.id;
@@ -7061,7 +7147,7 @@ async function testMasterDataRules() {
 
   // Pipeline year with a POT
   const potYear = 2094;
-  const py = await api('POST', '/api/pipeline-years', { year: potYear, active: false }, adminCookie);
+  const py = await api('POST', '/api/pipeline-years', { year: potYear, active: false, target: 1000000 }, adminCookie);
   if (py.data?.id) later('DELETE', `/api/pipeline-years/${py.data.id}`);
   const pot = await api('POST', '/api/pots', { specialLabel: 'New Biz', year: potYear, amount: 100 }, adminCookie);
   if (pot.data?.id) later('DELETE', `/api/pots/${pot.data.id}`);
@@ -7074,7 +7160,7 @@ async function testMasterDataRules() {
 
   // Pipeline year used by a version
   const useYear = 2090;
-  const uy = await api('POST', '/api/pipeline-years', { year: useYear }, adminCookie);
+  const uy = await api('POST', '/api/pipeline-years', { year: useYear, target: 1000000 }, adminCookie);
   if (uy.data?.id) later('DELETE', `/api/pipeline-years/${uy.data.id}`);
   const g = await api('POST', '/api/cost-grids', { name: `__test_mdr_${ts}__` }, adminCookie);
   if (g.data?.id) later('POST', `/api/admin/reset/cost-grid/${g.data.id}`);
@@ -7111,6 +7197,7 @@ async function main() {
     await ensureTestCurrencies();
     await testSecurity();
     await testPipelineYears();
+    await testPipelineTargets();
     await testClients();
     await testClientGroups();
     await testMasterDataRules();

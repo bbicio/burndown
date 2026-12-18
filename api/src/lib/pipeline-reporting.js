@@ -1,6 +1,7 @@
 // Pipeline reporting rules, pure (no DB, no Express): the target in force, the weighted amount, the
 // "to be identified" gap, the coverage ratio and the stage-weights validation.
 
+const { amountError, MAX_NUMERIC_14_2 } = require('./money-rules');
 const STAGE_LABELS = { sip: 'SIP', expected: 'Expected', anticipated: 'Anticipated', committed: 'Committed' };
 const STAGE_KEYS = ['sip', 'expected', 'anticipated', 'committed'];
 
@@ -45,4 +46,10 @@ function validateWeights(w) {
   return null;
 }
 
-module.exports = { STAGE_KEYS, targetInForce, weightedAmount, toBeIdentified, coverage, validateWeights };
+// A pipeline target is a positive EUR amount that fits NUMERIC(14,2); null when allowed, else the message.
+function targetAmountError(value) {
+  const err = amountError(value, 'EUR', 'Pipeline target', { max: MAX_NUMERIC_14_2 });
+  if (err) return err;
+  return value > 0 ? null : 'Pipeline target must be greater than 0.';
+}
+module.exports = { STAGE_KEYS, targetAmountError, targetInForce, weightedAmount, toBeIdentified, coverage, validateWeights };

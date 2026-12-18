@@ -1111,8 +1111,10 @@ No `DELETE` exists for lists or items — see `resources` vs `attribute_lists`/`
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| GET | /api/pipeline-years | ✅ | List years (admin: all; user: active only); (2026-11-11) admin and sysadmin also get `proposals` = cost grids with any version in that year, Drafts and Canceled included (`master-pipelines.html`'s Delete check); each row has `offers` (2026-10-06) = proposals the caller would see in that year's SIP…Committed board columns (board visibility, display version not Canceled); (2026-10-29) the display version is the shared reference-version rule (`referenceVersionsCte`, projects through either link) and each proposal counts only in its year |
-| POST | /api/pipeline-years | admin | Create year (2000–2100) |
+| GET | /api/pipeline-years | ✅ | List years (admin: all; user: active only); (2026-12-18) admin and sysadmin also get `target` (`{ amount, effectiveDate }` in force today, `null` for a year without revisions) and `scheduledTarget`; (2026-11-11) admin and sysadmin also get `proposals` = cost grids with any version in that year, Drafts and Canceled included (`master-pipelines.html`'s Delete check); each row has `offers` (2026-10-06) = proposals the caller would see in that year's SIP…Committed board columns (board visibility, display version not Canceled); (2026-10-29) the display version is the shared reference-version rule (`referenceVersionsCte`, projects through either link) and each proposal counts only in its year |
+| POST | /api/pipeline-years | admin | Create year (2000–2100) with its required `target` (EUR, `> 0`, `400 MONEY_RULE` otherwise); the year and its first target revision (today in `Europe/Rome`, no reason) are one transaction. (2026-12-18) |
+| GET | /api/pipeline-years/:id/targets | admin | Target history of a year, newest first: `{ id, amount, change, effectiveDate, reason, enteredAt, enteredBy, status }`, `status` `inForce`/`scheduled`/`past`; `404` unknown year (2026-12-18) |
+| POST | /api/pipeline-years/:id/targets | admin | Append a revision `{ amount, reason, effectiveDate }` (append-only; amount `MONEY_RULE`, date today-or-later `DATE_RULE`, non-blank reason); `201` with the updated history, year row locked (2026-12-18) |
 | PATCH | /api/pipeline-years/:id | admin | Toggle active/inactive |
 | DELETE | /api/pipeline-years/:id | admin | Delete; refused with 409 `YEAR_IN_USE` when versions reference it, `YEAR_HAS_POTS` when POTs are set for it (one transaction, year row locked) |
 

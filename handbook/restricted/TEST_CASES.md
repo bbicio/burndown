@@ -544,6 +544,18 @@
 | TW-05 | A stale window save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
 | TW-06 | A new window applies without a restart | Role of seniority 4 required; a family-mate of seniority 5 with history; `PUT` 0/0 then 0/1, `POST /api/planning-assistant/rank` after each | With 0/0 the person is not in `alternative`; with 0/1 the next `/rank` lists them | ✓ |
 
+| PTR-01 | A pipeline year needs a target (2026-12-18) | `POST /api/pipeline-years` `{ year }` as admin | 400 `MONEY_RULE`; no year is created | ✓ |
+| PTR-02 | Invalid targets are refused | `POST` with `1e15`, `100.123`, `0`, `-5`, `"1000"` | Each 400 `MONEY_RULE` (never 500); no year is created | ✓ |
+| PTR-03 | A year is created with its first revision | `POST` `{ year, target: 12000000 }` | 201; `GET …/targets` lists one revision, amount 12000000, `reason` null, `status` `inForce`, `change` null | ✓ |
+| PTR-04 | The list shows the target in force | `GET /api/pipeline-years` as admin | The year has `target` `{ amount, effectiveDate }` and `scheduledTarget` null | ✓ |
+| PTR-05 | A past effective date is refused | `POST …/targets` with yesterday | 400 `DATE_RULE` | ✓ |
+| PTR-06 | A revision needs a reason and a valid amount | `POST …/targets` with `reason: "  "`, and with `amount: 1e15` | 400, and 400 `MONEY_RULE` | ✓ |
+| PTR-07 | A future revision is scheduled | `POST …/targets` dated in 30 days with a padded reason | 201; history newest first, the new one `scheduled` with its trimmed reason and `change` from the revision before; the list shows it as `scheduledTarget`, `target` unchanged | ✓ |
+| PTR-08 | On the same date the last entered wins | Two revisions for the same future date | The second is `scheduledTarget`; the first is listed `past`; both rows exist (append-only) | ✓ |
+| PTR-09 | A year without revisions | A legacy year (row without revisions) | `target` null in the list, `GET …/targets` is `[]`, and `POST …/targets` sets its first target | ✓ |
+| PTR-10 | Unknown year | `GET` and `POST …/targets` of an unknown id | 404 | ✓ |
+| PTR-11 | A year with only its initial revision can be deleted | `DELETE /api/pipeline-years/:id` of a fresh year | 200; its revisions are removed with it | ✓ |
+| PTR-12 | Only admins see and write targets | `GET` list, `GET`/`POST …/targets` as a plain user | The list has no `target`/`scheduledTarget`; the other two answer 403 | ✓ |
 ---
 
 ## 7a. Configuration (`config.html`) — Navigation
