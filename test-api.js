@@ -1296,6 +1296,219 @@ async function testPipelineTargets() {
   }
 }
 
+// ── Pipeline snapshots (pipeline reporting cycle 2) ──────────────────────────
+// SNP-01..12 (spec 2026-12-18-pipeline-reporting-c2-snapshot-engine §8). Proposals live in their own
+// pipeline year; the snapshot rows stay after cleanup, which is their contract.
+async function testPipelineSnapshots() {
+  section('Pipeline snapshots');
+  const year = 2081, emptyYear = 2082;   // unused elsewhere
+  const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 0.01;
+  const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  const q = (path) => api('GET', path, null, adminCookie);
+  const STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled'];
+
+  const plain = await getPlainUserCookie();
+  if (ok(!!plain, 'SNP-01 setup: a plain-user session was obtained')) {
+    const calls = [
+      ['GET', `/api/pipeline-snapshots?year=${year}`], ['POST', '/api/pipeline-snapshots'], ['POST', '/api/pipeline-snapshots/retry'],
+      ['GET', `/api/pipeline-reporting/reading?year=${year}&asOf=today`], ['GET', `/api/pipeline-reporting/deals?year=${year}&asOf=today`],
+    ];
+    for (const [m, p] of calls) {
+      const r = await api(m, p, m === 'POST' ? {} : null, plain);
+      ok(r.status === 403, `SNP-01 a plain user ${m} ${p.split('?')[0]} → 403 (got ${r.status})`);
+    }
+  }
+
+  // Setup: the year with a target in force and a scheduled revision, a role, a client, the proposals.
+  const py = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
+  if (py.data?.id) later('DELETE', `/api/pipeline-years/${py.data.id}`);
+  const sched = py.data?.id
+    ? await api('POST', `/api/pipeline-years/${py.data.id}/targets`, { amount: 2000000, reason: 'Later', effectiveDate: day(30) }, adminCookie)
+    : null;
+  const role = await makeTestRole(`SNP${Date.now()}`);
+  const rc = await api('POST', '/api/clients', { name: `__test_snp_client_${Date.now()}__` }, adminCookie);
+  const clientId = rc.data?.id;
+  if (clientId) later('DELETE', `/api/clients/${clientId}`);
+  if (!ok(py.status === 201 && sched?.status === 201 && !!role.id && !!clientId, 'SNP setup: year, scheduled target, role and client')) return;
+
+  async function addVersion(cgId, days, { currency = 'EUR', client = clientId, publish = true } = {}) {
+    const v = await api('POST', `/api/cost-grids/${cgId}/versions`, { label: `v${days}`, clientId: client, currency, pipelineYear: year }, adminCookie);
+    const vId = v.data?.id;
+    if (!vId) return null;
+    await putStructure(`/api/cost-grids/${cgId}/versions/${vId}/structure`, {
+      phases: [{ title: 'P1', tasks: [{ title: 'T1', roles: [{ roleId: role.id, days, rateOverride: 100 }] }] }],
+    }, adminCookie);
+    if (publish) await api('POST', `/api/cost-grids/${cgId}/versions/${vId}/publish`, null, adminCookie);
+    return vId;
+  }
+  async function makeProposal(name, stage, days, opts = {}) {
+    const g = await api('POST', '/api/cost-grids', { name: `__test_snp_${name}_${Date.now()}__` }, adminCookie);
+    const cgId = g.data?.id;
+    if (!cgId) return null;
+    later('POST', `/api/admin/reset/cost-grid/${cgId}`);
+    const vId = await addVersion(cgId, days, { ...opts, publish: stage !== 'Draft' });
+    if (!vId) return null;
+    if (!['Draft', 'SIP'].includes(stage)) await patchVersion(`/api/cost-grids/${cgId}/versions/${vId}`, { pipeline: stage }, adminCookie);
+    return { cgId, vId };
+  }
+  const sip = await makeProposal('sip', 'SIP', 10);
+  const exp = await makeProposal('exp', 'Expected', 20);
+  const com = await makeProposal('com', 'Committed', 30);
+  const can = await makeProposal('can', 'Canceled', 5);
+  const draft = await makeProposal('draft', 'Draft', 7);
+  const two = await makeProposal('two', 'SIP', 1);
+  const twoV2 = two ? await addVersion(two.cgId, 3) : null;
+  const zero = await makeProposal('zero', 'Anticipated', 4, { currency: 'USD' });
+  const noClient = await makeProposal('noclient', 'SIP', 2, { client: null });
+  if (!ok([sip, exp, com, can, draft, two, twoV2, zero, noClient].every(Boolean), 'SNP setup: proposals created')) return;
+  await sql('UPDATE cost_grid_versions SET currency_rate = 0 WHERE id = $1', [zero.vId]);
+
+  // SNP-02 an on-request snapshot.
+  const weightsNow = (await q('/api/app-settings/stage-weights')).data;
+  const today = (await q(`/api/pipeline-reporting/reading?year=${year}&asOf=today`)).data?.asOf;
+  const snap = await api('POST', '/api/pipeline-snapshots', { label: '  Forecast call ' }, adminCookie);
+  const s = snap.data;
+  ok(snap.status === 201 && s?.kind === 'on_request' && s?.asOf === today && s?.label === 'Forecast call'
+    && s?.phasingRecorded === false && s?.late === false && s?.takenBy?.id
+    && ['sip', 'expected', 'anticipated', 'committed'].every(k => s?.weights?.[k] === weightsNow?.[k]),
+    `SNP-02 POST snapshot → 201 on_request as of today, label trimmed, current weights (got ${snap.status} ${JSON.stringify(s)})`);
+  if (!s?.id) return;
+  const sid = s.id;
+  const listed = (await q(`/api/pipeline-snapshots?year=${year}`)).data;
+  const item = listed?.snapshots?.find(x => x.id === sid);
+  ok(item && item.deals === 6 && near(item.total, s.total) && Array.isArray(listed.snapshots),
+    `SNP-02 the list carries it with the year's four-stage deal count (got ${JSON.stringify(item)})`);
+
+  // SNP-03 parity with pipeline-summary.
+  const summary = (await q(`/api/pots/pipeline-summary?year=${year}`)).data || [];
+  const readSnap = (await q(`/api/pipeline-reporting/reading?year=${year}&asOf=${sid}`)).data;
+  const readToday = (await q(`/api/pipeline-reporting/reading?year=${year}&asOf=today`)).data;
+  for (const [name, r] of [['snapshot', readSnap], ['today', readToday]]) {
+    const same = STAGES.every(st => {
+      const sm = summary.find(x => x.pipeline === st);
+      return r?.stages?.[st]?.count === sm?.count && near(r?.stages?.[st]?.total, sm?.total);
+    });
+    ok(same, `SNP-03 reading ${name}: per-stage count/total equal to pipeline-summary (got ${JSON.stringify(r?.stages)} vs ${JSON.stringify(summary)})`);
+    const four = ['SIP', 'Expected', 'Anticipated', 'Committed'].reduce((a, st) => a + (r?.stages?.[st]?.total || 0), 0);
+    ok(near(r?.total, four) && r?.stages?.Canceled?.count === 1 && r?.stages?.Canceled?.total > 0,
+      `SNP-03 reading ${name}: total is the four stages, Canceled outside (got ${r?.total})`);
+  }
+  ok(readSnap?.snapshotId === sid && readSnap?.kind === 'on_request' && readToday?.snapshotId === null && readToday?.kind === null,
+    'SNP-03 snapshotId/kind of the two readings');
+
+  // SNP-04 content of the snapshot rows.
+  const dealsSnap = (await q(`/api/pipeline-reporting/deals?year=${year}&asOf=${sid}`)).data;
+  const rows = dealsSnap?.deals || [];
+  const rowOf = p => rows.filter(r => r.costGridId === p.cgId);
+  ok(dealsSnap?.asOf === today && dealsSnap?.snapshotId === sid && rows.length === 7, `SNP-04 deals: 7 rows as of the snapshot (got ${rows.length})`);
+  ok(rowOf(draft).length === 0, 'SNP-04 no row for the Draft proposal');
+  ok(rowOf(can).length === 1 && rowOf(can)[0].stage === 'Canceled' && near(rowOf(can)[0].feeEur, 500), 'SNP-04 one row for the Canceled proposal');
+  ok(rowOf(two).length === 1 && rowOf(two)[0].versionId === twoV2 && near(rowOf(two)[0].feeEur, 300),
+    `SNP-04 one row for a proposal with two non-Draft versions: its reference version (got ${JSON.stringify(rowOf(two))})`);
+  const sipRow = rowOf(sip)[0];
+  ok(sipRow?.clientId === clientId && typeof sipRow?.clientName === 'string' && sipRow?.currency === 'EUR'
+    && near(sipRow?.feeOriginal, 1000) && typeof sipRow?.ownerName === 'string' && sipRow?.ownerId,
+    `SNP-04 a row carries client, owner, currency and fees (got ${JSON.stringify(sipRow)})`);
+
+  // SNP-10 a zero rate and a missing client.
+  const zr = rowOf(zero)[0], nc = rowOf(noClient)[0];
+  ok(zr && zr.currency === 'USD' && zr.currencyRate === 0 && near(zr.feeOriginal, 400) && zr.feeEur === zr.feeOriginal,
+    `SNP-10 a version with currency_rate 0: feeEur === feeOriginal (got ${JSON.stringify(zr)})`);
+  ok(nc && nc.clientId === null && nc.clientName === null, `SNP-10 a proposal without a client: clientName null (got ${JSON.stringify(nc)})`);
+
+  // SNP-05 the snapshot does not move.
+  const wPath = '/api/app-settings/stage-weights';
+  try {
+    await patchVersion(`/api/cost-grids/${exp.cgId}/versions/${exp.vId}`, { pipeline: 'Committed' }, adminCookie);
+    const w = (await q(wPath)).data;
+    const wPut = await api('PUT', wPath, { sip: 5, expected: 50, anticipated: 80, committed: 100, version: w?.version }, adminCookie);
+    const del = await api('DELETE', `/api/cost-grids/${sip.cgId}`, null, adminCookie);
+    ok(wPut.status === 200 && [200, 204].includes(del.status), `SNP-05 setup: stage, weights and deletion applied (got ${wPut.status}, ${del.status})`);
+    const after = (await q(`/api/pipeline-reporting/reading?year=${year}&asOf=${sid}`)).data;
+    const afterDeals = (await q(`/api/pipeline-reporting/deals?year=${year}&asOf=${sid}`)).data;
+    const todayAfter = (await q(`/api/pipeline-reporting/reading?year=${year}&asOf=today`)).data;
+    const todayDeals = (await q(`/api/pipeline-reporting/deals?year=${year}&asOf=today`)).data;
+    ok(JSON.stringify(after?.stages) === JSON.stringify(readSnap?.stages) && after?.total === readSnap?.total
+      && after?.weighted === readSnap?.weighted && JSON.stringify(after?.weights) === JSON.stringify(readSnap?.weights),
+      `SNP-05 the snapshot reading is identical after the changes (got ${JSON.stringify(after)})`);
+    ok(JSON.stringify(afterDeals?.deals) === JSON.stringify(rows), 'SNP-05 the snapshot rows are identical, the deleted proposal included');
+    ok(todayAfter?.stages?.Expected?.count === readToday.stages.Expected.count - 1
+      && todayAfter?.stages?.Committed?.count === readToday.stages.Committed.count + 1
+      && todayAfter?.weights?.sip === 5 && !(todayDeals?.deals || []).some(d => d.costGridId === sip.cgId),
+      `SNP-05 today moved: stage change, new weights, the deleted proposal is gone (got ${JSON.stringify(todayAfter?.stages)})`);
+  } finally {
+    const w = (await q(wPath)).data;
+    await api('PUT', wPath, { sip: weightsNow.sip, expected: weightsNow.expected, anticipated: weightsNow.anticipated, committed: weightsNow.committed, version: w?.version }, adminCookie);
+  }
+
+  // SNP-06 input.
+  const long = await api('POST', '/api/pipeline-snapshots', { label: 'x'.repeat(81) }, adminCookie);
+  const num = await api('POST', '/api/pipeline-snapshots', { label: 42 }, adminCookie);
+  ok(long.status === 400 && long.data?.code === 'SNAPSHOT_RULE' && num.status === 400 && num.data?.code === 'SNAPSHOT_RULE',
+    `SNP-06 a label of 81 characters or not text → 400 SNAPSHOT_RULE (got ${long.status}, ${num.status})`);
+  ok((await q('/api/pipeline-snapshots?year=27')).status === 400 && (await q('/api/pipeline-reporting/reading?year=27&asOf=today')).status === 400,
+    'SNP-06 year=27 → 400');
+  const unknown = '00000000-0000-4000-8000-000000000000';
+  ok((await q(`/api/pipeline-reporting/reading?year=${year}&asOf=${unknown}`)).status === 404
+    && (await q(`/api/pipeline-reporting/deals?year=${year}&asOf=${unknown}`)).status === 404
+    && (await q(`/api/pipeline-reporting/reading?year=${year}&asOf=abc`)).status === 404,
+    'SNP-06 an unknown snapshot or asOf=abc → 404');
+
+  // SNP-07 retry of the last month end.
+  const monthEnd = (await q(`/api/pipeline-snapshots?year=${year}`)).data?.snapshots?.find(x => x.kind === 'month_end')?.asOf;
+  const r1 = await api('POST', '/api/pipeline-snapshots/retry', null, adminCookie);
+  if (r1.status === 201) {
+    ok(r1.data?.kind === 'month_end' && r1.data?.takenBy?.id && r1.data?.asOf < today && r1.data?.asOf.slice(8) >= '28',
+      `SNP-07 retry → 201 month_end of the last month end, taken by the admin (got ${JSON.stringify(r1.data)})`);
+  } else {
+    ok(r1.status === 409 && r1.data?.code === 'SNAPSHOT_EXISTS' && !!monthEnd, `SNP-07 the month end already had its snapshot → 409 (got ${r1.status})`);
+  }
+  const r2 = await api('POST', '/api/pipeline-snapshots/retry', null, adminCookie);
+  ok(r2.status === 409 && r2.data?.code === 'SNAPSHOT_EXISTS', `SNP-07 a second retry → 409 SNAPSHOT_EXISTS (got ${r2.status})`);
+  ok((await q(`/api/pipeline-snapshots?year=${year}`)).data?.failedMonthEnd === null, 'SNP-07 failedMonthEnd is null');
+
+  // SNP-08 the target in force at asOf.
+  const t = readSnap?.target;
+  ok(t?.amount === 1000000 && t?.effectiveDate <= today && readSnap?.coverage === Math.round(readSnap.total / 1000000 * 100) / 100
+    && near(readSnap?.toBeIdentified?.total?.gap, Math.max(0, 1000000 - readSnap.total))
+    && near(readSnap?.toBeIdentified?.weighted?.gap, Math.max(0, 1000000 - readSnap.weighted)),
+    `SNP-08 reading: the target in force at asOf (not the scheduled one), coverage and to-be-identified (got ${JSON.stringify([t, readSnap?.coverage, readSnap?.toBeIdentified])})`);
+
+  // SNP-09 no update or delete route.
+  for (const m of ['PUT', 'PATCH', 'DELETE']) {
+    ok((await api(m, `/api/pipeline-snapshots/${sid}`, m === 'DELETE' ? null : {}, adminCookie)).status === 404, `SNP-09 ${m} /api/pipeline-snapshots/:id → 404`);
+  }
+
+  // SNP-11 a year without proposals.
+  const emptyList = await q(`/api/pipeline-snapshots?year=${emptyYear}`);
+  const emptyItem = emptyList.data?.snapshots?.find(x => x.id === sid);
+  const emptyRead = await q(`/api/pipeline-reporting/reading?year=${emptyYear}&asOf=${sid}`);
+  ok(emptyList.status === 200 && emptyItem?.deals === 0 && emptyItem?.total === 0 && emptyItem?.weighted === 0,
+    `SNP-11 list for a year without proposals: zeros (got ${JSON.stringify(emptyItem)})`);
+  ok(emptyRead.status === 200 && STAGES.every(st => emptyRead.data?.stages?.[st]?.count === 0) && emptyRead.data?.total === 0
+    && emptyRead.data?.target === null && emptyRead.data?.coverage === null,
+    `SNP-11 reading for a year without proposals: zeros, no target (got ${JSON.stringify(emptyRead.data)})`);
+
+  // SNP-10 (owner) a row whose owner no longer exists answers ownerName null. Test-only write.
+  const ghost = '00000000-0000-4000-8000-0000000000aa';
+  await sql('UPDATE pipeline_snapshot_deals SET owner_id = $1 WHERE snapshot_id = $2 AND cost_grid_id = $3', [ghost, sid, noClient.cgId]);
+  const ghostRow = ((await q(`/api/pipeline-reporting/deals?year=${year}&asOf=${sid}`)).data?.deals || []).find(d => d.costGridId === noClient.cgId);
+  ok(ghostRow?.ownerId === ghost && ghostRow?.ownerName === null, `SNP-10 an owner that no longer exists: ownerName null (got ${JSON.stringify(ghostRow)})`);
+
+  // SNP-12 two retries at once on a month end without snapshot: one 201, one 409, one month_end. Test-only DELETE.
+  const me = (await q(`/api/pipeline-snapshots?year=${year}`)).data?.snapshots?.find(x => x.kind === 'month_end')?.asOf;
+  if (ok(!!me, 'SNP-12 setup: the month end is known')) {
+    await sql("DELETE FROM pipeline_snapshots WHERE kind = 'month_end' AND as_of = $1", [me]);
+    const both = await Promise.all([1, 2].map(() => api('POST', '/api/pipeline-snapshots/retry', null, adminCookie)));
+    const statuses = both.map(b => b.status).sort();
+    const loser = both.find(b => b.status === 409);
+    ok(statuses[0] === 201 && statuses[1] === 409 && ['SNAPSHOT_EXISTS', 'SNAPSHOT_BUSY'].includes(loser?.data?.code),
+      `SNP-12 concurrent retries → one 201, one 409 EXISTS/BUSY (got ${JSON.stringify(both.map(b => [b.status, b.data?.code]))})`);
+    const n = await sql("SELECT count(*)::int AS n FROM pipeline_snapshots WHERE kind = 'month_end' AND as_of = $1", [me]);
+    ok(n?.[0]?.n === 1, `SNP-12 exactly one month_end for ${me} (got ${n?.[0]?.n})`);
+  }
+}
+
 // ── Clients ───────────────────────────────────────────────────────────────────
 
 async function testClients() {
@@ -7258,6 +7471,7 @@ async function main() {
     await testSecurity();
     await testPipelineYears();
     await testPipelineTargets();
+    await testPipelineSnapshots();
     await testStageWeights();
     await testClients();
     await testClientGroups();
