@@ -1378,8 +1378,9 @@ async function testPipelineSnapshots() {
   const sid = s.id;
   const listed = (await q(`/api/pipeline-snapshots?year=${year}`)).data;
   const item = listed?.snapshots?.find(x => x.id === sid);
-  ok(item && item.deals === 6 && near(item.total, s.total) && Array.isArray(listed.snapshots),
-    `SNP-02 the list carries it with the year's four-stage deal count (got ${JSON.stringify(item)})`);
+  ok(item && item.deals === 6 && near(item.total, 6900)
+    && near(item.weighted, (1500 * s.weights.sip + 2000 * s.weights.expected + 400 * s.weights.anticipated + 3000 * s.weights.committed) / 100),
+    `SNP-02 the list carries it with the year's four-stage deal count, total and weighted (got ${JSON.stringify(item)})`);
 
   // SNP-03 parity with pipeline-summary.
   const summary = (await q(`/api/pots/pipeline-summary?year=${year}`)).data || [];
@@ -1424,7 +1425,8 @@ async function testPipelineSnapshots() {
     await patchVersion(`/api/cost-grids/${exp.cgId}/versions/${exp.vId}`, { pipeline: 'Committed' }, adminCookie);
     const w = (await q(wPath)).data;
     const wPut = await api('PUT', wPath, { sip: 5, expected: 50, anticipated: 80, committed: 100, version: w?.version }, adminCookie);
-    const del = await api('DELETE', `/api/cost-grids/${sip.cgId}`, null, adminCookie);
+    // A published proposal is deleted only by the sysadmin's single-proposal delete.
+    const del = await api('POST', `/api/admin/reset/cost-grid/${sip.cgId}`, null, sysadminCookie);
     ok(wPut.status === 200 && [200, 204].includes(del.status), `SNP-05 setup: stage, weights and deletion applied (got ${wPut.status}, ${del.status})`);
     const after = (await q(`/api/pipeline-reporting/reading?year=${year}&asOf=${sid}`)).data;
     const afterDeals = (await q(`/api/pipeline-reporting/deals?year=${year}&asOf=${sid}`)).data;
