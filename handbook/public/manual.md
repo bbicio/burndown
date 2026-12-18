@@ -587,6 +587,10 @@ Each client's **Rate card** holds the rate for each role: the agency default, sh
 
 The page lists the pipeline years. A new year starts Hidden; the Visible switch decides whether the year appears on the Pipeline board, and a year can only be deleted while it has no offers or targets. From a year you can open its POT targets, its Proposal Phasing and its Project Phasing, each with an XLS export for the proposals.
 
+Each year also has a **pipeline target**: the orders expected for the year, in EUR. It is required when a year is created and shown in the list with the date since which it is in force. To change it, use the pencil on the year's row: enter the new amount, the reason and the effective date (today or later). A date in the future is saved as scheduled and the current target stays in force until then. The calendar icon shows the history of the target: every change with its reason and who made it. A year created before targets existed shows "Set a target to see the gap" until you set one.
+
+Under the list, **Stage weights** sets how much of each stage counts in a weighted reading (by default SIP 1%, Expected 70%, Anticipated 90%, Committed 100%). A stage cannot weigh less than the one before it. The weights apply to every pipeline; Draft and Canceled always count 0.
+
 A POT is the total revenue target for a client, a client group or one of two general scopes, "Unassigned / To be Identified" and "New Biz", in a year. The year page shows the total target with the share reached by Committed plus Anticipated, a summary card per stage, and a table of the POTs. **+ New POT** asks for the target and the amount; editing a target needs a reason, and every change is recorded in the history.
 
 <details>

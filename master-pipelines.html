@@ -40,6 +40,8 @@
     .mdp-pct + .mdp-muted { margin-left: 6px; }
     .mdp-link { font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--brand-navy); text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; margin-right: var(--space-2); white-space: nowrap; }
     .mdp-link:hover { color: var(--brand-magenta); }
+    .mdp-link:disabled, .mdp-link:disabled:hover { color: var(--text-muted); cursor: not-allowed; }
+    .mdp-pot-inline, .mdp-menu-narrow { display: none; }
     .mdp-actions { text-align: right; white-space: nowrap; }
     .mdp-icon-btn {
       width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
@@ -225,10 +227,46 @@
     .mdp-pcard.is-hidden .mdp-pcard-name { color: var(--text-muted); }
     .mdp-pcard-top { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
     .mdp-pcard-name { flex: 1 1 auto; font-size: 15px; font-weight: var(--weight-bold); color: var(--brand-navy); }
+    .mdp-inline-row > td { background: var(--surface-light); padding: 0; }
+    .mdp-tpanel { padding: var(--space-4); display: grid; gap: var(--space-3); border-top: 1px solid var(--border-light); }
+    .mdp-tform { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+    .mdp-field-wide { flex: 1 1 260px; }
+    .mdp-field-wide .mdp-text-input { width: 100%; }
+    .mdp-tform-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+    .mdp-thead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+    .mdp-hist-table { width: 100%; }
+    .mdp-pill.is-scheduled { background: var(--surface-subtle); color: var(--text-secondary); }
+    .mdp-weights { margin-top: var(--space-4); padding: var(--space-4); display: grid; gap: var(--space-3); }
+    .mdp-weights-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+    .mdp-wtiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
+    .mdp-wtile { display: grid; gap: 2px; align-content: start; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-subtle); color: var(--text-primary); }
+    .mdp-wtile.is-sip { background: var(--pipeline-sip-bg); color: var(--pipeline-sip-color); }
+    .mdp-wtile.is-expected { background: var(--pipeline-expected-bg); color: var(--pipeline-expected-color); }
+    .mdp-wtile.is-anticipated { background: var(--pipeline-anticipated-bg); color: var(--pipeline-anticipated-color); }
+    .mdp-wtile.is-committed { background: var(--pipeline-committed-bg); color: var(--pipeline-committed-color); }
+    .mdp-wtile.is-canceled { background: var(--pipeline-canceled-bg); color: var(--pipeline-canceled-color); }
+    .mdp-wtile-label { font-size: 11px; font-weight: var(--weight-bold); text-transform: uppercase; letter-spacing: .04em; }
+    .mdp-wtile-value { font-size: 20px; font-weight: var(--weight-bold); }
+    .mdp-wtile-fixed { font-size: 11px; color: var(--text-muted); }
+    .mdp-wtile-edit { display: inline-flex; align-items: center; gap: 4px; }
+    .mdp-wtile-input { width: 72px; height: 34px; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--brand-navy); background: var(--surface-white); }
+    .mdp-wtile-input:focus { outline: 0; border-color: var(--brand-magenta); box-shadow: 0 0 0 3px var(--focus-ring); }
+    .mdp-wtile-input[aria-invalid="true"] { border-color: var(--color-danger-text); }
+    .mdp-wtile-pct { font-size: var(--text-sm); color: var(--text-muted); }
+    .mdp-wtile-err { padding: 0; background: transparent; }
+    .mdp-weights-note { padding: 0; margin: 0; }
+    @media (max-width: 1023.98px) { .mdp-wtiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .mdp-pcard-target { display: grid; gap: 2px; padding: var(--space-2) var(--space-4) 0; }
     .mdp-pcard-body { padding: var(--space-2) var(--space-4) var(--space-3); }
     .mdp-pcard-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-4); border-top: 1px solid var(--border-light); }
     .mdp-pot-card-m { padding: var(--space-3) var(--space-4); }
     .mdp-pot-card-m .mdp-pcard-top, .mdp-pot-card-m .mdp-pcard-body { padding-left: 0; padding-right: 0; }
+    @media (max-width: 1279.98px) {
+      .mdp-col-pot, .mdp-act-wide { display: none; }
+      .mdp-pot-inline { display: block; }
+      .mdp-menu-narrow { display: list-item; }
+    }
+    .mdp-act-wide { display: inline-flex; }
     @media (min-width: 1024px) and (max-width: 1279.98px) {
       .mdp-col-pots, .mdp-col-ca { display: none; }
       .mdp-sum-grid { grid-template-columns: 1fr; gap: var(--space-3); }
@@ -263,6 +301,9 @@
       .mdp-head .btn { min-height: 44px; width: 100%; }
       .mdp-icon-btn { min-height: 44px; min-width: 44px; }
       .mdp-list-table thead, .mdp-list-table .mdp-row { display: none; }
+      .mdp-list-table .mdp-inline-row { display: none; }
+      .mdp-pcard-panels .mdp-tform-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-modal); max-height: 90vh; overflow-y: auto; background: var(--surface-white); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg); box-shadow: 0 -8px 24px rgba(11, 24, 64, .2); }
+      .mdp-pcard-panels .mdp-tform .mdp-amount, .mdp-pcard-panels .mdp-tform .mdp-amount-input, .mdp-pcard-panels .mdp-tform .mdp-text-input { width: 100%; }
       .mdp-cards { display: grid; gap: var(--space-3); padding: var(--space-3) 0; }
       .mdp-list-note { display: none; }
       .mdp-pcard-foot { min-height: 44px; }
@@ -345,14 +386,16 @@
               <tr>
                 <th>Pipeline</th>
                 <th>Visibility</th>
-                <th class="is-num">POT target</th>
+                <th class="is-num">Pipeline target</th>
+                <th class="is-num mdp-col-pot">POT target</th>
                 <th>Achievement · C + A</th>
                 <th class="is-num mdp-col-pots">POTs</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="py in sortedYears" :key="py.id" class="mdp-row" :class="{ 'is-hidden': !py.active }">
+              <template v-for="py in sortedYears" :key="py.id">
+              <tr class="mdp-row" :class="{ 'is-hidden': !py.active }">
                 <td>
                   <button type="button" class="mdp-year" @click="go({ year: py.year })">Pipeline {{ py.year }}</button>
                   <span class="mdp-sub">{{ py.offers || 0 }} {{ py.offers === 1 ? 'proposal' : 'proposals' }}</span>
@@ -364,7 +407,17 @@
                     <span>{{ py.active ? 'Visible' : 'Hidden' }}</span>
                   </label>
                 </td>
-                <td class="is-num fw-semibold">
+                <td class="is-num mdp-col-target">
+                  <template v-if="py.target">
+                    <span class="fw-semibold">{{ formatMoney(py.target.amount, 'EUR', activeCurrencies) }}</span>
+                    <span class="mdp-sub">{{ sinceLabel(py.target) }}</span>
+                  </template>
+                  <template v-else><span class="mdp-muted">Set a target to see the gap</span>
+                    <button type="button" class="mdp-link" @click="openTargetForm(py)">Set target</button></template>
+                  <span v-if="py.scheduledTarget" class="mdp-sub">Scheduled {{ fmtDate(py.scheduledTarget.effectiveDate) }}</span>
+                  <span class="mdp-sub mdp-pot-inline">POT {{ +(yearTotals[py.year] || {}).pot_total > 0 ? formatMoney(yearTotals[py.year].pot_total, 'EUR', activeCurrencies) : '—' }}</span>
+                </td>
+                <td class="is-num fw-semibold mdp-col-pot">
                   {{ +(yearTotals[py.year] || {}).pot_total > 0 ? formatMoney(yearTotals[py.year].pot_total, 'EUR', activeCurrencies) : '—' }}
                 </td>
                 <td>
@@ -384,10 +437,15 @@
                 <td class="is-num mdp-col-pots">{{ potCounts[py.year] || '—' }}</td>
                 <td class="mdp-actions">
                   <button type="button" class="mdp-link" @click="go({ year: py.year })">POT targets →</button>
+                  <button type="button" class="mdp-icon-btn mdp-act-wide" :aria-label="'Edit pipeline target, Pipeline ' + py.year" title="Edit pipeline target" @click="openTargetForm(py)"><ph-icon name="pencil" :size="16"></ph-icon></button>
+                  <button type="button" class="mdp-icon-btn mdp-act-wide" :aria-label="'Target history, Pipeline ' + py.year" title="Target history" @click="toggleHistory(py)"><ph-icon name="calendar" :size="16"></ph-icon></button>
                   <span class="dropdown d-inline-block">
                     <button type="button" class="mdp-icon-btn" :aria-label="'More actions for Pipeline ' + py.year"
                             data-bs-toggle="dropdown" aria-expanded="false"><ph-icon name="more" :size="16"></ph-icon></button>
                     <ul class="dropdown-menu dropdown-menu-end">
+                      <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
+                      <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
+                      <li><button type="button" class="dropdown-item mdp-menu-item" disabled aria-disabled="true"><span>Open in Pipeline reporting <span class="mdp-menu-hint">Not available yet.</span></span></button></li>
                       <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
                       <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
                       <li><hr class="dropdown-divider"></li>
@@ -400,6 +458,66 @@
                   </span>
                 </td>
               </tr>
+              <tr class="mdp-inline-row" v-if="(tf.show && tf.yearId === py.id) || hist.yearId === py.id"><td colspan="7">
+<div class="mdp-tpanel mdp-tform-panel" v-if="tf.show && tf.yearId === py.id" role="group" :aria-label="'Edit pipeline target, Pipeline ' + py.year">
+  <div class="mdp-tform">
+    <label class="mdp-field">
+      <span class="mdp-field-label">{{ py.target ? 'New target (' + currencyInfo('EUR', activeCurrencies).symbol + ')' : 'Target (' + currencyInfo('EUR', activeCurrencies).symbol + ')' }} <span class="mdp-req">*</span></span>
+      <span class="mdp-amount">
+        <span class="mdp-amount-sym">{{ currencyInfo('EUR', activeCurrencies).symbol }}</span>
+        <input type="text" inputmode="decimal" class="mdp-amount-input" v-model="tf.amountText"
+               @focus="onTfAmountFocus" @blur="onTfAmountBlur" @input="tf.error = null" @keydown.enter="saveTarget"
+               :placeholder="'Target, e.g. ' + moneyExample" aria-label="New pipeline target">
+      </span>
+      <span class="mdp-hint" v-if="py.target">Current {{ formatMoney(py.target.amount, 'EUR', activeCurrencies) }}</span>
+    </label>
+    <label class="mdp-field mdp-field-wide">
+      <span class="mdp-field-label">Reason <span class="mdp-req">*</span> <span class="mdp-muted">· saved in the target history</span></span>
+      <input type="text" class="mdp-text-input" v-model="tf.reason" @input="tf.error = null" @keydown.enter="saveTarget"
+             placeholder="Explain why the target is set or changing" aria-label="Reason">
+    </label>
+    <div class="mdp-field">
+      <span class="mdp-field-label">Effective date <span class="mdp-req">*</span></span>
+      <cg-date-picker mode="day" inline-popover :model-value="tf.effectiveDate" :min="todayLocal"
+                      @update:model-value="v => { tf.effectiveDate = v; tf.error = null; }" aria-label="Effective date"></cg-date-picker>
+    </div>
+  </div>
+  <div class="mdp-hint">Today or later. Earlier dates can't be chosen, so the target in force on a past date never changes.</div>
+  <div class="mdp-hint" v-if="tfScheduled && py.target">With a future date the change is saved as scheduled: {{ formatMoney(py.target.amount, 'EUR', activeCurrencies) }} stays in force until {{ fmtDate(tf.effectiveDate) }}.</div>
+  <div v-if="tf.error" class="mdp-err">{{ tf.error }}</div>
+  <div class="mdp-tform-actions">
+    <button type="button" class="btn btn-outline-secondary btn-sm" @click="closeTargetForm">Cancel</button>
+    <button type="button" class="btn btn-primary btn-sm" @click="saveTarget" :disabled="tf.loading || !tfCanSubmit">
+      <span v-if="tf.loading" class="spinner-border spinner-border-sm me-1"></span>{{ py.target ? 'Update target' : 'Set target' }}
+    </button>
+  </div>
+</div>
+<div class="mdp-tpanel" v-if="hist.yearId === py.id">
+  <div class="mdp-thead">
+    <h3 class="mdp-card-title">Target history · Pipeline {{ py.year }}</h3>
+    <button type="button" class="mdp-link" @click="closeHistory">Close</button>
+  </div>
+  <div v-if="hist.loading" class="mdp-muted"><span class="spinner-border spinner-border-sm me-1"></span>Loading…</div>
+  <div v-else-if="hist.error" class="mdp-err">{{ hist.error }}</div>
+  <div v-else-if="!hist.rows.length" class="mdp-empty">No target has been set for this pipeline yet.</div>
+  <table v-else class="mdp-table mdp-hist-table">
+    <thead><tr><th>Effective date</th><th class="is-num">Amount</th><th class="is-num">Change</th><th>Reason</th><th>Who</th></tr></thead>
+    <tbody>
+      <tr v-for="r in hist.rows" :key="r.id">
+        <td>{{ fmtDate(r.effectiveDate) }}
+          <span v-if="r.status === 'scheduled'" class="mdp-pill is-scheduled">Scheduled</span>
+          <span v-else-if="r.status === 'inForce'" class="mdp-pill is-visible">In force</span></td>
+        <td class="is-num fw-semibold">{{ formatMoney(r.amount, 'EUR', activeCurrencies) }}</td>
+        <td class="is-num"><template v-if="r.change === null"><span class="mdp-muted">initial</span></template>
+          <template v-else>{{ r.change > 0 ? '+' : r.change < 0 ? '−' : '' }} {{ formatMoney(Math.abs(r.change), 'EUR', activeCurrencies) }}</template></td>
+        <td>{{ r.reason || 'Initial target · set when the pipeline was created' }}</td>
+        <td><span>{{ (r.enteredBy && r.enteredBy.name) || '—' }}</span> <span class="mdp-muted">· entered {{ fmtDate(r.enteredAt) }}</span></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+              </td></tr>
+              </template>
             </tbody>
           </table>
           <div class="mdp-empty" v-else>No pipeline years yet. Use + Add year to create the first one.</div>
@@ -415,12 +533,26 @@
             <span class="dropdown">
               <button type="button" class="mdp-icon-btn" :aria-label="'More actions for Pipeline ' + py.year" data-bs-toggle="dropdown" aria-expanded="false"><ph-icon name="more" :size="16"></ph-icon></button>
               <ul class="dropdown-menu dropdown-menu-end">
+                <li><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
+                <li><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
+                <li><button type="button" class="dropdown-item mdp-menu-item" disabled aria-disabled="true"><span>Open in Pipeline reporting <span class="mdp-menu-hint">Not available yet.</span></span></button></li>
+                <li><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
                 <li><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" :disabled="!!deleteBlock(py) || py._loading" @click="deletePipelineYear(py)"><span>Delete pipeline <span class="mdp-menu-hint">{{ deleteBlock(py) || 'Removes the pipeline year.' }}</span></span></button></li>
               </ul>
             </span>
+          </div>
+          <div class="mdp-pcard-target">
+            <template v-if="py.target">
+              <span class="mdp-eyebrow">Pipeline target</span>
+              <span class="fw-semibold">{{ formatMoney(py.target.amount, 'EUR', activeCurrencies) }}</span>
+              <span class="mdp-sub">{{ sinceLabel(py.target) }}</span>
+            </template>
+            <template v-else><span class="mdp-muted">Set a target to see the gap</span>
+              <button type="button" class="mdp-link" @click="openTargetForm(py)">Set target</button></template>
+            <span v-if="py.scheduledTarget" class="mdp-sub">Scheduled {{ fmtDate(py.scheduledTarget.effectiveDate) }}</span>
           </div>
           <div class="mdp-pcard-body" @click="go({ year: py.year })">
             <template v-if="+(yearTotals[py.year] || {}).pot_total > 0">
@@ -432,6 +564,66 @@
               </div>
             </template>
             <span v-else class="mdp-muted">No POTs set</span>
+            <div class="mdp-sub">POT target {{ +(yearTotals[py.year] || {}).pot_total > 0 ? formatMoney(yearTotals[py.year].pot_total, 'EUR', activeCurrencies) : '—' }}<template v-if="+(yearTotals[py.year] || {}).pot_total > 0"> · C + A {{ formatMoney((+yearTotals[py.year].committed_total || 0) + (+yearTotals[py.year].anticipated_total || 0), 'EUR', activeCurrencies) }}</template></div>
+          </div>
+          <div class="mdp-pcard-panels">
+<div class="mdp-tpanel mdp-tform-panel" v-if="tf.show && tf.yearId === py.id" role="group" :aria-label="'Edit pipeline target, Pipeline ' + py.year">
+  <div class="mdp-tform">
+    <label class="mdp-field">
+      <span class="mdp-field-label">{{ py.target ? 'New target (' + currencyInfo('EUR', activeCurrencies).symbol + ')' : 'Target (' + currencyInfo('EUR', activeCurrencies).symbol + ')' }} <span class="mdp-req">*</span></span>
+      <span class="mdp-amount">
+        <span class="mdp-amount-sym">{{ currencyInfo('EUR', activeCurrencies).symbol }}</span>
+        <input type="text" inputmode="decimal" class="mdp-amount-input" v-model="tf.amountText"
+               @focus="onTfAmountFocus" @blur="onTfAmountBlur" @input="tf.error = null" @keydown.enter="saveTarget"
+               :placeholder="'Target, e.g. ' + moneyExample" aria-label="New pipeline target">
+      </span>
+      <span class="mdp-hint" v-if="py.target">Current {{ formatMoney(py.target.amount, 'EUR', activeCurrencies) }}</span>
+    </label>
+    <label class="mdp-field mdp-field-wide">
+      <span class="mdp-field-label">Reason <span class="mdp-req">*</span> <span class="mdp-muted">· saved in the target history</span></span>
+      <input type="text" class="mdp-text-input" v-model="tf.reason" @input="tf.error = null" @keydown.enter="saveTarget"
+             placeholder="Explain why the target is set or changing" aria-label="Reason">
+    </label>
+    <div class="mdp-field">
+      <span class="mdp-field-label">Effective date <span class="mdp-req">*</span></span>
+      <cg-date-picker mode="day" inline-popover :model-value="tf.effectiveDate" :min="todayLocal"
+                      @update:model-value="v => { tf.effectiveDate = v; tf.error = null; }" aria-label="Effective date"></cg-date-picker>
+    </div>
+  </div>
+  <div class="mdp-hint">Today or later. Earlier dates can't be chosen, so the target in force on a past date never changes.</div>
+  <div class="mdp-hint" v-if="tfScheduled && py.target">With a future date the change is saved as scheduled: {{ formatMoney(py.target.amount, 'EUR', activeCurrencies) }} stays in force until {{ fmtDate(tf.effectiveDate) }}.</div>
+  <div v-if="tf.error" class="mdp-err">{{ tf.error }}</div>
+  <div class="mdp-tform-actions">
+    <button type="button" class="btn btn-outline-secondary btn-sm" @click="closeTargetForm">Cancel</button>
+    <button type="button" class="btn btn-primary btn-sm" @click="saveTarget" :disabled="tf.loading || !tfCanSubmit">
+      <span v-if="tf.loading" class="spinner-border spinner-border-sm me-1"></span>{{ py.target ? 'Update target' : 'Set target' }}
+    </button>
+  </div>
+</div>
+<div class="mdp-tpanel" v-if="hist.yearId === py.id">
+  <div class="mdp-thead">
+    <h3 class="mdp-card-title">Target history · Pipeline {{ py.year }}</h3>
+    <button type="button" class="mdp-link" @click="closeHistory">Close</button>
+  </div>
+  <div v-if="hist.loading" class="mdp-muted"><span class="spinner-border spinner-border-sm me-1"></span>Loading…</div>
+  <div v-else-if="hist.error" class="mdp-err">{{ hist.error }}</div>
+  <div v-else-if="!hist.rows.length" class="mdp-empty">No target has been set for this pipeline yet.</div>
+  <table v-else class="mdp-table mdp-hist-table">
+    <thead><tr><th>Effective date</th><th class="is-num">Amount</th><th class="is-num">Change</th><th>Reason</th><th>Who</th></tr></thead>
+    <tbody>
+      <tr v-for="r in hist.rows" :key="r.id">
+        <td>{{ fmtDate(r.effectiveDate) }}
+          <span v-if="r.status === 'scheduled'" class="mdp-pill is-scheduled">Scheduled</span>
+          <span v-else-if="r.status === 'inForce'" class="mdp-pill is-visible">In force</span></td>
+        <td class="is-num fw-semibold">{{ formatMoney(r.amount, 'EUR', activeCurrencies) }}</td>
+        <td class="is-num"><template v-if="r.change === null"><span class="mdp-muted">initial</span></template>
+          <template v-else>{{ r.change > 0 ? '+' : r.change < 0 ? '−' : '' }} {{ formatMoney(Math.abs(r.change), 'EUR', activeCurrencies) }}</template></td>
+        <td>{{ r.reason || 'Initial target · set when the pipeline was created' }}</td>
+        <td><span>{{ (r.enteredBy && r.enteredBy.name) || '—' }}</span> <span class="mdp-muted">· entered {{ fmtDate(r.enteredAt) }}</span></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
           </div>
           <div class="mdp-pcard-foot">
             <label class="md-switch">
@@ -442,6 +634,42 @@
           </div>
         </article>
       </div>
+
+      <!-- Stage weights: one global setting, shown under the list -->
+      <section class="mdp-card mdp-weights" v-if="sw.stored || sw.error">
+        <div class="mdp-weights-head">
+          <div>
+            <h3 class="mdp-card-title">Stage weights</h3>
+            <p class="mdp-muted mb-0">Applies to every pipeline. Reports show a Weighted reading; snapshots keep the weights in force when they were taken.</p>
+          </div>
+          <button v-if="sw.stored && !sw.editing" type="button" class="btn btn-outline-secondary btn-sm" @click="startEditWeights">Edit weights</button>
+        </div>
+        <div v-if="sw.error" class="alert alert-danger alert-sm mb-2" role="alert">{{ sw.error }}</div>
+        <div v-if="sw.reloadable" class="mb-2"><button type="button" class="btn btn-outline-secondary btn-sm" :disabled="sw.saving" @click="reloadWeights">Reload</button></div>
+        <div class="mdp-wtiles" v-if="sw.stored">
+          <div v-for="t in STAGE_TILES" :key="t.key" class="mdp-wtile" :class="'is-' + t.key">
+            <span class="mdp-wtile-label">{{ t.label }}</span>
+            <template v-if="t.fixed"><span class="mdp-wtile-value">0%</span><span class="mdp-wtile-fixed">Fixed · outside every total</span></template>
+            <template v-else-if="sw.editing">
+              <span class="mdp-wtile-edit">
+                <input type="number" min="0" max="100" step="1" class="mdp-wtile-input" v-model.number="sw.draft[t.key]" :disabled="sw.saving"
+                       :aria-label="t.label + ' weight'" :aria-invalid="swError && swError.field === t.key ? 'true' : null" @keydown.enter="askSaveWeights">
+                <span class="mdp-wtile-pct">%</span>
+              </span>
+              <span v-if="swError && swError.field === t.key" class="mdp-err mdp-wtile-err">{{ swError.error }}</span>
+            </template>
+            <span v-else class="mdp-wtile-value">{{ sw.stored[t.key] }}%</span>
+          </div>
+        </div>
+        <p class="mdp-note mdp-weights-note" v-if="sw.stored">A stage cannot be lower than the one before it. Values from 0 to 100; all four at 100 cancels the weighting.
+          <template v-if="sw.stored.updatedAt">Last changed by {{ (sw.stored.updatedBy && sw.stored.updatedBy.name) || 'an administrator' }} on {{ fmtDate(sw.stored.updatedAt) }}.</template></p>
+        <div class="mdp-tform-actions" v-if="sw.editing">
+          <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="sw.saving" @click="cancelEditWeights">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="sw.saving || !swCanSave" @click="askSaveWeights">
+            <span v-if="sw.saving" class="spinner-border spinner-border-sm me-1"></span>Save weights
+          </button>
+        </div>
+      </section>
     </div><!-- /view A -->
 
     <!-- ── VIEW B: POTs for selected pipeline ────────────────── -->
@@ -453,6 +681,7 @@
         <h2 class="mdp-title">Pipeline {{ activePipeline.year }}</h2>
         <span class="mdp-pill" :class="activePipeline.active ? 'is-visible' : 'is-hidden'">{{ activePipeline.active ? 'Visible' : 'Hidden' }}</span>
         <span class="mdp-spacer"></span>
+        <button type="button" class="mdp-link" disabled aria-disabled="true" title="Not available yet.">Open in Pipeline reporting</button>
         <span class="dropdown mdp-phasing-menu">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false">Phasing <ph-icon name="chevron-down" :size="12"></ph-icon></button>
           <ul class="dropdown-menu dropdown-menu-end">
@@ -824,6 +1053,16 @@
                  v-model="pyf.year" @input="pyf.error = null" @keydown.enter="createPipelineYear">
         </label>
         <span class="mdp-hint" :class="{ 'is-error': pyfInvalid }">{{ pyfInvalid ? "Enter a year that doesn't exist yet." : 'Created hidden: show it when POTs are ready.' }}</span>
+        <label class="mdp-field">
+          <span class="mdp-field-label">Target (EUR) <span class="mdp-req">*</span></span>
+          <span class="mdp-amount">
+            <span class="mdp-amount-sym">{{ currencyInfo('EUR', activeCurrencies).symbol }}</span>
+            <input type="text" inputmode="decimal" class="mdp-amount-input" ref="pyfTarget"
+                   v-model="pyf.targetText" @focus="onPyfTargetFocus" @blur="onPyfTargetBlur" @input="pyf.error = null" @keydown.enter="createPipelineYear"
+                   :placeholder="'Target, e.g. ' + moneyExample" aria-label="Pipeline target">
+          </span>
+          <span class="mdp-hint" :class="{ 'is-error': pyfTargetEmpty }">{{ pyfTargetEmpty ? pyfTargetHint : 'Orders (fees) expected for the year. It becomes the first revision of the target, in force from today; later changes ask for a reason and a date.' }}</span>
+        </label>
         <div v-if="pyf.error" class="mdp-err">{{ pyf.error }}</div>
       </template>
       <template v-else>
@@ -861,7 +1100,7 @@
     </div>
     <footer v-if="drawerView !== 'details'" class="mdp-dr-foot-actions">
       <button type="button" class="btn btn-outline-secondary btn-sm" @click="dismissDrawer(false)">Cancel</button>
-      <button v-if="drawerView === 'year'" type="button" class="btn btn-primary btn-sm" @click="createPipelineYear" :disabled="pyf.loading">
+      <button v-if="drawerView === 'year'" type="button" class="btn btn-primary btn-sm" @click="createPipelineYear" :disabled="pyf.loading || pyfTargetEmpty">
         <span v-if="pyf.loading" class="spinner-border spinner-border-sm me-1"></span>Create
       </button>
       <button v-else-if="drawerView === 'newPot'" type="button" class="btn btn-primary btn-sm" @click="savePot"
@@ -902,12 +1141,13 @@
 
 <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script defer src="https://unpkg.com/vue@3.5.45/dist/vue.global.prod.js" integrity="sha384-K2FjvpG1y48yCE+7CBPhnKc16ShPmT3dlNwvoA3dhjV18+L5ugI0P8PWPvdjm/Fa" crossorigin="anonymous"></script>
-<script defer src="js/api.js?v=23"></script>
+<script defer src="js/api.js?v=24"></script>
 <script defer src="js/core.js?v=18"></script>
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
 <script type="module" src="js/lib/money.js?v=6"></script>
 <script type="module" src="js/lib/master-pipelines.js?v=2"></script>
+<script type="module" src="js/lib/pipeline-targets.js?v=1"></script>
 <script type="module" src="js/lib/dates.js?v=9"></script>
 <script type="module" src="js/lib/cg-controls-calc.js?v=2"></script>
 <script defer src="js/cg-controls.js?v=5"></script>
@@ -917,6 +1157,6 @@
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=25"></script>
 
-<script type="module" src="js/pages/master-pipelines.js?v=3"></script>
+<script type="module" src="js/pages/master-pipelines.js?v=4"></script>
 </body>
 </html>

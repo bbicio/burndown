@@ -279,6 +279,16 @@ Pure helpers of `master-pipelines.html` (`<script type="module">`, `window.*` br
 
 Page behaviour: `docs/pages/config.md` "Pipelines & POTs".
 
+## pipeline-targets.js (2026-12-18, pipeline reporting cycle 1)
+
+Pure helpers of the pipeline target and the stage weights on `master-pipelines.html` (`<script type="module">`, `window.*` bridge for each export). Imports `formatDayText`/`effectiveDateError` from `./dates.js` and `readMoneyInput` from `./money.js`.
+
+- `validateWeights(w)`: the client twin of `validateWeights` in `api/src/lib/pipeline-reporting.js` (same rule, same messages; `pipeline-targets.test.js` pins the parity). It is the only part of the server's calculation library with a client twin.
+- `weightsDiff(old, next)`, `canSaveWeights(draft, stored)`, `weightsLine(w)`: the changed stages, the Save-enabled rule and the "1 · 70 · 90 · 100" line of the confirmation; `STAGE_TILES`: the six tiles.
+- `targetChange(amount, previous)`, `sinceLabel(target)`, `isScheduled(date, today)`, `canSubmitTarget(form, today, currencies)`: the list and form rules of the pipeline target.
+
+Tests: `pipeline-targets.test.js`, `master-pipelines-target-ui.test.js`.
+
 ## master-roles.js (2026-11-04, Master Data Roles & rates)
 
 Pure helpers of `master-roles.html` (`<script type="module">`, `window.*` bridge for each export). Imports `resolveRoleRate` from `costgrid-calc.js`.

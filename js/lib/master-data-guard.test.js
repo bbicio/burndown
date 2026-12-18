@@ -86,7 +86,7 @@ const PAGES = [
     must: ['window.__cfgApp', 'window.__currencies = await Api.currencies.active()',
       'Api.clientGroups.list()', 'Api.ratecards.list()', 'readUrlState('] },
   { file: 'master-pipelines.html',     active: 'pipelines',  section: 'Pipelines & POTs',
-    api: ['clientGroups', 'clients', 'currencies', 'pipelineYears', 'pots', 'reporting'],
+    api: ['clientGroups', 'clients', 'currencies', 'pipelineYears', 'pots', 'reporting', 'stageWeights'],
     must: ['window.__cfgApp', 'parseMdpUrl(', 'popstate', 'this.yearTotals    = yearTotals;'] },
   { file: 'master-roles.html',         active: 'roles',      section: 'Roles & rates',
     api: ['appSettings', 'currencies', 'roles'],
