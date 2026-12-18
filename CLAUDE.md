@@ -187,10 +187,8 @@ api/src/lib/              — pure functions extracted for unit testing (node:te
                             from `api/`), mirroring the frontend's `js/lib/` convention. The module-by-module index
                             and history: [docs/api/lib.md](docs/api/lib.md). project-rules.js + version-lock.js have
                             their own section below ("Project currency lock").
-api/src/services/        — email (nodemailer) and jwt, plus resource-matching, profile-engine/worker, llm,
-                            planning-assistant, planning-data, planning-questions, topic-extraction, users, and versioned-write +
-                            saved-entities ("Save contract"). Index and detail:
-                            [docs/api/services.md](docs/api/services.md).
+api/src/services/        — the backend services (email, jwt, llm, planning-questions…), among them versioned-write +
+                            saved-entities ("Save contract"). Index and detail: [docs/api/services.md](docs/api/services.md).
 api/src/middleware/auth.js — `requireAuth` (JWT cookie → `req.user`; re-reads status, role and
                             `password_changed_at` from the DB on every request — `api/src/lib/session.js`),
                             `requireAdmin` (`role === 'admin' || role === 'sysadmin'`), `requireSysAdmin`
