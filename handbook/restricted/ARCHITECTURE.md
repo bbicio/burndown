@@ -1146,6 +1146,18 @@ No `DELETE` exists for lists or items — see `resources` vs `attribute_lists`/`
 | PATCH | /api/pipeline-years/:id | admin | Toggle active/inactive |
 | DELETE | /api/pipeline-years/:id | admin | Delete; refused with 409 `YEAR_IN_USE` when versions reference it, `YEAR_HAS_POTS` when POTs are set for it (one transaction, year row locked) |
 
+### Pipeline snapshots and readings (2026-12-18)
+
+Append-only, no `PUT`/`PATCH`/`DELETE`; detail in `docs/api/pipeline-snapshots.md`.
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| GET | /api/pipeline-snapshots?year= | admin | Snapshots newest first, each with the year's `deals`/`total`/`weighted`, `late`, `weights`; `failedMonthEnd` when the last month end failed and has no snapshot |
+| POST | /api/pipeline-snapshots | admin | On-request snapshot as of today in `Europe/Rome`, optional `label` (≤ 80, `400 SNAPSHOT_RULE`); `201` |
+| POST | /api/pipeline-snapshots/retry | admin | Month-end snapshot of the last month end; `201`, `409 SNAPSHOT_EXISTS`, `409 SNAPSHOT_BUSY` |
+| GET | /api/pipeline-reporting/reading?year=&asOf= | admin | Per-stage counts and totals, `total`, `weighted`, target in force at `asOf`, `coverage`, `toBeIdentified`; `asOf` = `today` or a snapshot id (`404` otherwise) |
+| GET | /api/pipeline-reporting/deals?year=&asOf= | admin | The deal rows of a snapshot or live, Canceled included |
+
 ### Client Groups
 
 | Method | Endpoint | Auth | Description |
@@ -1309,7 +1321,7 @@ volumes:
 burndown/
   api/                    ← Node.js + Express backend
     src/
-      routes/             ← app-settings, attribute-lists, auth, client-groups, config, cost-grids, currencies, exports, notifications, pipeline-years, planning, planning-assistant, pots, profile-jobs, projects, reporting, reset, resources, timesheets, topics, users
+      routes/             ← app-settings, attribute-lists, auth, client-groups, config, cost-grids, currencies, exports, notifications, pipeline-snapshots, pipeline-years, planning, planning-assistant, pots, profile-jobs, projects, reporting, reset, resources, timesheets, topics, users
       lib/                ← pure functions for unit testing (node:test), mirroring the frontend's js/lib/. Detail: docs/api/lib.md
       middleware/         ← auth guard: requireAuth, requireAdmin, requireSysAdmin (see §3.1), liveRole(userId), sessionRowError(claims)
       db/                 ← PostgreSQL pool client, migrations/

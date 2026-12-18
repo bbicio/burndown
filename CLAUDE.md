@@ -163,7 +163,8 @@ js/lib/                  — pure functions extracted for unit testing (vitest +
                             js/lib/handbook.js) are modules, so it has no `window.` bridge. save.js: see "Save contract".
 api/src/routes/          — Express routes (auth, users, config, cost-grids, projects, timesheets,
                             reporting, exports, notifications, pipeline-years, client-groups, pots, reset,
-                            app-settings, currencies, attribute-lists, resources, planning, planning-assistant).
+                            app-settings, currencies, attribute-lists, resources, planning, planning-assistant,
+                            pipeline-snapshots).
                             Several have a docs/api/<name>.md with the route-by-route detail — the entries below
                             link theirs. The rest (auth, client-groups, cost-grids, pots, projects, reporting,
                             pipeline-years) have no docs/api file: read the route itself — pipeline-years is
@@ -183,6 +184,7 @@ api/src/routes/profile-jobs.js — the profile queue console API (`requireAuth, 
 api/src/routes/topics.js — `/api/topics`, `requireAuth, requireAdmin`: the shared, admin-curated competence vocabulary extracted from project/task descriptions. Full narrative: [docs/api/topics.md](docs/api/topics.md).
 api/src/routes/planning.js       — `POST /api/planning/model`, `requireAuth`: the server-side calculation behind `planning.html`'s three views. Full narrative: [docs/api/planning-model.md](docs/api/planning-model.md).
 api/src/routes/planning-assistant.js — `POST /api/planning-assistant/rank` and `/chat`, `requireAuth, requireAdmin`: the Team assistant's three team tables and general planning questions; `projectId` optional on `/chat`. Full narrative: [docs/api/planning-assistant.md](docs/api/planning-assistant.md).
+api/src/routes/pipeline-snapshots.js — /api/pipeline-snapshots + /api/pipeline-reporting, requireAuth, requireAdmin: month-end and on-request deal snapshots, readings "as of". Full narrative: [docs/api/pipeline-snapshots.md](docs/api/pipeline-snapshots.md).
 api/src/lib/              — pure functions extracted for unit testing (node:test, run via `npm test`/`node --test`
                             from `api/`), mirroring the frontend's `js/lib/` convention. The module-by-module index
                             and history: [docs/api/lib.md](docs/api/lib.md). project-rules.js + version-lock.js have

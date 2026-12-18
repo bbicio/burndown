@@ -560,6 +560,18 @@
 | SW-03 | Invalid weights are refused | `PUT` with a decreasing pair, a value of 101, `-1`, `1.5`, `"60"`, and with `committed` missing | Each 400 `SETTING_RULE` naming the field; version and `change_log` unchanged | ✓ |
 | SW-04 | A stale weights save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
 | SW-05 | Only admins read or write the weights | `GET` and `PUT` as a plain user | 403 | ✓ |
+| SNP-01 | Only admins use snapshots and readings (2026-12-18) | As a plain user: `GET /api/pipeline-snapshots?year=`, `POST /api/pipeline-snapshots`, `POST …/retry`, `GET /api/pipeline-reporting/reading` and `…/deals` | 403 each | ✓ |
+| SNP-02 | An on-request snapshot | Proposals SIP, Expected, Committed, Canceled and a Draft in one year; `POST /api/pipeline-snapshots` `{ label: "  Forecast call " }` | 201, `kind` `on_request`, `asOf` today in Europe/Rome, label trimmed, `phasingRecorded` false, the current weights; the list carries it with the year's four-stage deal count | ✓ |
+| SNP-03 | Snapshot and today match the pipeline summary | `reading` of the snapshot and of `today`, `GET /api/pots/pipeline-summary` for the same year | Same `count`/`total` per stage; `total` is the four stages, Canceled outside | ✓ |
+| SNP-04 | What a snapshot holds | `deals` of the snapshot | No row for the Draft, one for the Canceled, one per proposal (its reference version) even with two non-Draft versions; client, owner, currency and fees on each row | ✓ |
+| SNP-05 | A snapshot never moves | After it: a stage change, new weights, a proposal deleted | `today` changes; the snapshot's rows, stages, `total`, `weighted` and weights are identical, the deleted proposal still in it | ✓ |
+| SNP-06 | Invalid input | Label of 81 characters, label `42`, `year=27`, `asOf` an unknown id or `abc` | 400 `SNAPSHOT_RULE`, 400 `SNAPSHOT_RULE`, 400, 404 | ✓ |
+| SNP-07 | Retry of the last month end | `POST /api/pipeline-snapshots/retry` twice | 201 `month_end` of the last month end taken by the admin (or 409 when it already existed), then 409 `SNAPSHOT_EXISTS`; `failedMonthEnd` null | ✓ |
+| SNP-08 | The target in force at asOf | A year with a target in force and one scheduled in 30 days; `reading` of the snapshot | `target` is the one in force, `coverage` and `toBeIdentified` follow `total`/`weighted` | ✓ |
+| SNP-09 | No update or delete | `PUT`, `PATCH`, `DELETE /api/pipeline-snapshots/:id` | 404 each | ✓ |
+| SNP-10 | Missing rate, client and owner | A version with `currency_rate` 0, a proposal without client, a row whose owner no longer exists | `feeEur` equals `feeOriginal`; `clientName` null; `ownerName` null | ✓ |
+| SNP-11 | A year without proposals | List and `reading` for such a year | 200; `deals`, `total`, `weighted` 0, stages at zero, `target` and `coverage` null | ✓ |
+| SNP-12 | Two retries at once | The month end without its snapshot; two `POST …/retry` together | One 201, one 409 `SNAPSHOT_EXISTS` or `SNAPSHOT_BUSY`; one `month_end` for that date | ✓ |
 
 ---
 
