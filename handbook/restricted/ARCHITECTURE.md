@@ -384,6 +384,34 @@ pipeline_stage_weights (              -- migration 041: single row (id = 1), a s
 )
 -- Seeded 1 / 70 / 90 / 100; Draft and Canceled have no column (0 by definition).
 
+pipeline_snapshots (                  -- migration 042: append-only snapshot header
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  as_of            DATE NOT NULL,
+  kind             TEXT NOT NULL,     -- 'month_end' | 'on_request'; one month_end per as_of (partial unique index)
+  label            TEXT,
+  taken_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  taken_by         UUID REFERENCES users(id) ON DELETE SET NULL,  -- null = automatic
+  w_sip SMALLINT, w_expected SMALLINT, w_anticipated SMALLINT, w_committed SMALLINT,  -- weights in force
+  phasing_recorded BOOLEAN NOT NULL DEFAULT false
+)
+
+pipeline_snapshot_deals (             -- migration 042: one row per proposal (reference version), no FK to deals
+  snapshot_id UUID NOT NULL REFERENCES pipeline_snapshots(id) ON DELETE CASCADE,
+  cost_grid_id UUID, version_id UUID, proposal_name TEXT, version_label TEXT,
+  pipeline_year INTEGER, stage TEXT,   -- Canceled included, Draft never
+  client_id UUID, client_name TEXT, client_group_id UUID, owner_id UUID,
+  currency TEXT, currency_rate NUMERIC, fee_original NUMERIC(14,2), fee_eur NUMERIC(14,2),
+  PRIMARY KEY (snapshot_id, cost_grid_id)
+)
+
+pipeline_snapshot_runs (              -- migration 042: failed month-end attempts only
+  id UUID PRIMARY KEY, as_of DATE NOT NULL, attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  trigger TEXT NOT NULL,              -- 'automatic' | 'retry'
+  error TEXT NOT NULL,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL
+)
+-- No route updates or deletes a row of the three snapshot tables.
+
 terms_versions (                      -- migration 019: immutable, append-only, never UPDATEd/DELETEd
   id           UUID PRIMARY KEY,
   version      INTEGER UNIQUE NOT NULL,
