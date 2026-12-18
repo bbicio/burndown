@@ -292,6 +292,9 @@ erDiagram
   trusted_devices }o--|| users : "user_id"
   app_settings }o--o| users : "updated_by"
   team_assistant_settings }o--o| users : "updated_by"
+  pipeline_year_targets }o--|| pipeline_years : "pipeline_year_id"
+  pipeline_year_targets }o--o| users : "entered_by"
+  pipeline_stage_weights }o--o| users : "updated_by"
   terms_versions }o--o| users : "published_by"
 ```
 
@@ -361,6 +364,25 @@ team_assistant_settings (             -- migration 040: single row (id = 1), a s
   updated_by      UUID REFERENCES users(id) ON DELETE SET NULL
 )
 -- The seniority window of the Team assistant's alternatives; seeded 2 below / 1 above.
+
+pipeline_year_targets (               -- migration 041: append-only target history per pipeline year
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  pipeline_year_id UUID NOT NULL REFERENCES pipeline_years(id) ON DELETE CASCADE,
+  amount           NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  effective_date   DATE NOT NULL,
+  reason           TEXT,              -- null only for the first revision
+  entered_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  entered_by       UUID REFERENCES users(id) ON DELETE SET NULL
+)
+
+pipeline_stage_weights (              -- migration 041: single row (id = 1), a save-contract entity
+  id SMALLINT PRIMARY KEY CHECK (id = 1),
+  sip SMALLINT, expected SMALLINT, anticipated SMALLINT, committed SMALLINT,  -- 0-100, non-decreasing
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL
+)
+-- Seeded 1 / 70 / 90 / 100; Draft and Canceled have no column (0 by definition).
 
 terms_versions (                      -- migration 019: immutable, append-only, never UPDATEd/DELETEd
   id           UUID PRIMARY KEY,
