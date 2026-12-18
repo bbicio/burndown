@@ -279,6 +279,17 @@ Pure helpers of `master-pipelines.html` (`<script type="module">`, `window.*` br
 
 Page behaviour: `docs/pages/config.md` "Pipelines & POTs".
 
+## pipeline-targets.js (2026-12-18, pipeline reporting cycle 1)
+
+Pure helpers of the pipeline target and the stage weights on `master-pipelines.html` (`<script type="module">`, `window.*` bridge for each export). Imports `formatDayText`/`effectiveDateError` from `./dates.js` and `readMoneyInput` from `./money.js`.
+
+- `validateWeights(w)`: the client twin of `validateWeights` in `api/src/lib/pipeline-reporting.js` (same rule, same messages; `pipeline-targets.test.js` pins the parity). It is the only part of the server's calculation library with a client twin.
+- `weightsDiff(old, next)`, `canSaveWeights(draft, stored)`, `weightsLine(w)`: the changed stages, the Save-enabled rule and the "1 · 70 · 90 · 100" line of the confirmation; `STAGE_TILES`: the six tiles.
+- `dayLabel(v)`: the page's date text, a `YYYY-MM-DD` day as it is and a timestamp as its local calendar day, not its UTC day.
+- `targetChange(amount, previous)`, `sinceLabel(target)`, `isScheduled(date, today)`, `canSubmitTarget(form, today, currencies)`: the list and form rules of the pipeline target.
+
+Tests: `pipeline-targets.test.js`, `master-pipelines-target-ui.test.js`.
+
 ## master-roles.js (2026-11-04, Master Data Roles & rates)
 
 Pure helpers of `master-roles.html` (`<script type="module">`, `window.*` bridge for each export). Imports `resolveRoleRate` from `costgrid-calc.js`.
@@ -320,7 +331,7 @@ The single implementation of date validation, ordering and typed-text parsing fo
 - (2026-10-26, dates C3) Browser only: `taskDateBounds(periodStart, periodEnd, twin, side)` returns the `{ min, max }` of a task date picker (the period, tightened by the task's other date); a twin that is itself outside the period does not narrow the picker, an inverted period still locks it. `periodBounds(taskDates, side, twin)` returns the `{ min, max }` of a period month picker (it must still contain every task date; the twin month bounds the other side). `outOfPeriodTasks(tasks, periodStart, periodEnd, parent)` returns `{ name, error }` for each `{ name, start, end }` task that leaves the period.
 
 - (2026-11-13, backlog cycle 3) Browser only: `outOfPeriodMessage({ list, start, end, noun })` builds the out-of-period banner of `costgrid.html` and `project-config.html` (`noun` is `'proposal'` or `'project'`; `''` for an empty list, the first error for an invalid or inverted period); `outOfPeriodTasks` returns each task's opaque `ref`, which the pages compare by identity; `periodState(periodStart, periodEnd)` returns `{ invalid, range }` (`invalid`: a side is not a month or the period is inverted; `range`: `2026-04 – 2026-12`, an empty side as `…`), the one place that derives them, read by `taskPeriodError`, `outOfPeriodMessage` and `cgOutOfPeriodNotice`; `taskDateBounds` takes the raw twin in either day format; `parseDayText` also reads `Dec 1,2025`, `Dec 1st, 2025`, `1 Dec, 2025` and `Sept`. Every `?v=` of `dates.js` is 8, including the relative imports of `master-currencies.js`, `planning-rows.js`, `profile-ui.js` and `team-ui.js`.
-
+- (2026-12-18, pipeline reporting cycle 1) `todayLocal(now)` (the local `YYYY-MM-DD` day, the `min` of an effective-date picker) and `effectiveDateError(date, today)`, both bridged to `window.*`; server twin: `docs/api/lib.md`'s `dates.js`.
 Server twin: `docs/api/lib.md`'s `dates.js`. Tests: `dates.test.js`, `dates-guard.test.js`.
 
 ## profile-ui.js (2026-11, My profile page)

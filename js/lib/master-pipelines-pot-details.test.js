@@ -20,7 +20,7 @@ describe('master-pipelines POT table and year row', () => {
   });
 
   it('Update target needs a reason', () => {
-    const i = page.indexOf('Update target');
+    const i = page.lastIndexOf('Update target');   // the POT form's button; the pipeline target form (earlier on the page) has its own
     const btn = page.slice(page.lastIndexOf('<button', i), i);
     expect(btn).toContain('potf.note.trim()');
   });
@@ -41,7 +41,7 @@ describe('master-pipelines POT table and year row', () => {
 
   it('creates a pipeline hidden', () => {
     const fn = page.slice(page.indexOf('async createPipelineYear('), page.indexOf('async togglePipelineYear('));
-    expect(fn).toContain("apiSave('POST', '/pipeline-years', { year, active: false })");
+    expect(fn).toContain("apiSave('POST', '/pipeline-years', { year, active: false, target })");
   });
 
   it('disables delete when the year has offers', () => {

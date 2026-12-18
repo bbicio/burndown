@@ -38,6 +38,14 @@ async function teamAssistantSettingsSnapshot(client, id) {
   return rows[0] || null;
 }
 
+async function pipelineStageWeightsSnapshot(client, id) {
+  const { rows } = await client.query(
+    `SELECT id, sip, expected, anticipated, committed, version,
+            updated_at AS "updatedAt", updated_by AS "updatedBy"
+     FROM pipeline_stage_weights WHERE id = $1`, [id]);
+  return rows[0] || null;
+}
+
 // The phases of a version, same shape as GET /api/cost-grids/:id/versions/:vId/structure.
 async function structureOf(client, vId) {
   const toInputDate = d => d && d.length === 8 ? `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}` : (d || '');
@@ -186,6 +194,12 @@ const entities = {
     staleMessage: 'These settings were changed by someone else since you opened them.',
     notFoundMessage: 'Team assistant settings not found',
     snapshot: teamAssistantSettingsSnapshot,
+  },
+  pipeline_stage_weights: {
+    table: 'pipeline_stage_weights',
+    staleMessage: 'These weights were changed by someone else since you opened them.',
+    notFoundMessage: 'Stage weights not found',
+    snapshot: pipelineStageWeightsSnapshot,
   },
 };
 

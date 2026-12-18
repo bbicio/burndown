@@ -202,6 +202,11 @@ const Api = {
 
   pipelineYears: {
     list:   ()            => apiFetch('/pipeline-years'),
+    targets: (id)         => apiFetch(`/pipeline-years/${id}/targets`),
+  },
+
+  stageWeights: {
+    get: () => apiFetch('/app-settings/stage-weights'),
   },
 
   pots: {

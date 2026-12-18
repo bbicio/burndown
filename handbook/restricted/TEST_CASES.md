@@ -543,6 +543,23 @@
 | TW-04 | Only admins read or write the window | `GET` and `PUT` as a plain user | 403 | ✓ |
 | TW-05 | A stale window save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
 | TW-06 | A new window applies without a restart | Role of seniority 4 required; a family-mate of seniority 5 with history; `PUT` 0/0 then 0/1, `POST /api/planning-assistant/rank` after each | With 0/0 the person is not in `alternative`; with 0/1 the next `/rank` lists them | ✓ |
+| PTR-01 | A pipeline year needs a target (2026-12-18) | `POST /api/pipeline-years` `{ year }` as admin | 400 `MONEY_RULE`; no year is created | ✓ |
+| PTR-02 | Invalid targets are refused | `POST` with `1e15`, `100.123`, `0`, `-5`, `"1000"` | Each 400 `MONEY_RULE` (never 500); no year is created | ✓ |
+| PTR-03 | A year is created with its first revision | `POST` `{ year, target: 12000000 }` | 201; `GET …/targets` lists one revision, amount 12000000, `reason` null, `status` `inForce`, `change` null | ✓ |
+| PTR-05 | The list shows the target in force | `GET /api/pipeline-years` as admin | The year has `target` `{ amount, effectiveDate }` and `scheduledTarget` null | ✓ |
+| PTR-06 | A past effective date is refused | `POST …/targets` with yesterday | 400 `DATE_RULE` | ✓ |
+| PTR-07 | A revision needs a reason and a valid amount | `POST …/targets` with `reason: "  "`, and with `amount: 1e15` | 400, and 400 `MONEY_RULE` | ✓ |
+| PTR-08 | A future revision is scheduled | `POST …/targets` dated in 30 days with a padded reason | 201; history newest first, the new one `scheduled` with its trimmed reason and `change` from the revision before; the list shows it as `scheduledTarget`, `target` unchanged | ✓ |
+| PTR-10 | On the same date the last entered wins | Two revisions for the same future date | The second is `scheduledTarget`; the first is listed `past`; both rows exist (append-only) | ✓ |
+| PTR-12 | A year without revisions | A legacy year (row without revisions) | `target` null in the list, `GET …/targets` is `[]`, and `POST …/targets` sets its first target | ✓ |
+| PTR-14 | Unknown year | `GET` and `POST …/targets` of an unknown id | 404 | ✓ |
+| PTR-15 | A year with only its initial revision can be deleted | `DELETE /api/pipeline-years/:id` of a fresh year | 200; its revisions are removed with it | ✓ |
+| PTR-16 | Only admins see and write targets | `GET` list, `GET`/`POST …/targets` as a plain user | The list has no `target`/`scheduledTarget`; the other two answer 403 | ✓ |
+| SW-01 | Stage weights are readable (2026-12-18) | `GET /api/app-settings/stage-weights` as admin | 200 with four whole weights and a `version`; an untouched row is 1 / 70 / 90 / 100 | ✓ |
+| SW-02 | Weights are saved through the save contract | `PUT` `{ sip: 2, expected: 60, anticipated: 80, committed: 95, version }` | 200 with the values and version +1; one `change_log` row; `GET` returns them | ✓ |
+| SW-03 | Invalid weights are refused | `PUT` with a decreasing pair, a value of 101, `-1`, `1.5`, `"60"`, and with `committed` missing | Each 400 `SETTING_RULE` naming the field; version and `change_log` unchanged | ✓ |
+| SW-04 | A stale weights save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
+| SW-05 | Only admins read or write the weights | `GET` and `PUT` as a plain user | 403 | ✓ |
 
 ---
 
@@ -680,6 +697,14 @@
 | PP-49 | View Details — inactive currency | View Details modal for a POT with a Committed proposal in a currency that is no longer active | The Value cell shows the amount with that currency's own locale and symbol (e.g. CHF in the de-CH format), below it "(€ …)"; totals unchanged | |
 | PP-50 | POT reference version and version rate | A proposal with v1 Expected and v2 Committed; one whose older v1 has a project; one Canceled; a version PATCHed with `currencyRate`, to EUR, to another active currency, to an inactive one | Each proposal counts once, through its reference version, in every POT route and in `offers`; a Canceled one is out of `/:id/details`; the version rate is set only by the server (EUR = 1, inactive currency → `400 CURRENCY_RULE`) (test-api POT-18..POT-28) | ✓ |
 | PP-51 | Invalid POT amount refused, not a 500 (2026-10-29, currency cycle 1) | `POST /api/pots` with `amount: -5` or `"abc"`; `PATCH /api/pots/:id` with `amount: "abc"` or `1.234` and a note | 400 `{ code: 'MONEY_RULE' }` (they used to answer 500); the stored amount and the POT history are unchanged (`MR-13`, `MR-14`) | ✓ |
+| PTU-01 | Pipeline target column (2026-12-18) | Open `/master-pipelines.html` as admin with a year that has a target and one without | The first shows the amount and "since <date>"; the legacy year shows "Set a target to see the gap" and a Set target link | |
+| PTU-02 | New year needs a target | + Add year: leave Target (EUR) empty, then type an amount | Create is disabled with the hint "Enter the <year> target to create the pipeline."; with an amount the year is created Hidden and the list shows its target "since" today | |
+| PTU-03 | Edit pipeline target | Pencil on a row: new amount, a reason, a future effective date → Update target | The note says the current target stays in force until that date; after saving the row shows "Scheduled <date>"; a blank reason or a past date keeps Update target disabled | |
+| PTU-04 | Target history | Calendar icon on a row | Revisions newest first with In force / Scheduled pills, change, reason (the first reads "Initial target · set when the pipeline was created") and who/when; closing and reopening shows the same list | |
+| PTU-05 | Stage weights card | Edit weights: set Anticipated below Expected | The field shows "Must be at least <Expected>%, the Expected weight." and Save weights stays disabled; with valid values Save asks "Save new stage weights?" with old → new and, on confirm, the card shows the saved values and "Last changed by" | |
+| PTU-06 | Stale weights | Open the card in two tabs, save in one, then save in the other | The second shows the conflict message with Reload; Reload shows the saved values | |
+| PTU-07 | Open in Pipeline reporting is not a link | Row "⋯" menu, phone card menu and a year's POT header | The entry is disabled and has no destination; the Proposal and Project phasing entries still work | |
+| PTU-08 | Small screens | Tablet (1024px) and phone (390px) | Tablet: one column for the two targets, the target actions in "⋯"; phone: cards show the pipeline target first and the POT target beneath, and Edit target opens as a bottom sheet | |
 
 ---
 

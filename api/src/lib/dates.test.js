@@ -194,3 +194,18 @@ test('monthKeysError still gives a valid month no limit when there is no usable 
   assert.equal(monthKeysError([{ key: '202601', label: 'P' }], { start: '', end: '' }, []), null);
   assert.equal(monthKeysError([{ key: '202601', label: 'P' }], { start: 'abc', end: '' }, []), null);
 });
+
+test('effectiveDateError accepts today and later, refuses the past and invalid days', () => {
+  const { effectiveDateError } = require('./dates');
+  assert.equal(effectiveDateError('2026-12-18', '2026-12-18'), null);
+  assert.equal(effectiveDateError('2027-01-01', '2026-12-18'), null);
+  assert.equal(effectiveDateError('2026-12-17', '2026-12-18'), 'Effective date must be today or later.');
+  assert.match(effectiveDateError('2026-02-30', '2026-12-18'), /not a valid date/);
+  assert.match(effectiveDateError('', '2026-12-18'), /not a valid date/);
+});
+
+test('todayInRome is the calendar day in Europe/Rome', () => {
+  const { todayInRome } = require('./dates');
+  assert.equal(todayInRome(new Date('2026-12-18T23:30:00Z')), '2026-12-19');
+  assert.equal(todayInRome(new Date('2026-12-18T22:30:00Z')), '2026-12-18');
+});

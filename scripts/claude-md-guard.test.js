@@ -116,7 +116,7 @@ describe('CLAUDE.md size (it is loaded in full every session)', () => {
       .toBeLessThanOrEqual(64_000);
   });
 
-  it('keeps the File structure block at exactly 15,275 LF bytes', () => {
+  it('keeps the File structure block at exactly 15,456 LF bytes', () => {
     // 12,538 at the phase-3 merge; raised to 12,758 by the same /sync-docs run,
     // for this file's own 2-line index entry. That is the allowed kind of growth
     // -- a new file needs an index line -- and it is why the pin is exact rather
@@ -170,11 +170,14 @@ describe('CLAUDE.md size (it is loaded in full every session)', () => {
     // questions on the routes/planning-assistant.js entry (team-assistant-planning-questions).
     // 15,275 on 2026-12-18: -146 B, the api/src/services/ entry is a two-line pointer to its index instead of a
     // list of names (team-assistant-planning-questions finish-cycle).
+    // 15,406 on 2026-12-18: +131 B, the target fields and the targets history on the routes/pipeline-years.js entry
+    // (pipeline-reporting-c1-target-weights).
+    // 15,456 on 2026-12-18: +50 B, the stage weights on the routes/app-settings.js entry (pipeline-reporting-c1-target-weights).
     const bytes = Buffer.byteLength(fileStructureBlock().join('\n'), 'utf8');
-    expect(bytes, `the File structure block is ${bytes} LF bytes, pinned at 15,275. It is an INDEX:
+    expect(bytes, `the File structure block is ${bytes} LF bytes, pinned at 15,456. It is an INDEX:
       one or two lines per entry, pointing at the docs/ file that holds the narrative.
       If you shrank it on purpose, lower this number in the same commit`)
-      .toBe(15_275);
+      .toBe(15_456);
   });
 
   it('keeps exactly 10 entries longer than two lines', () => {

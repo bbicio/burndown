@@ -292,6 +292,9 @@ erDiagram
   trusted_devices }o--|| users : "user_id"
   app_settings }o--o| users : "updated_by"
   team_assistant_settings }o--o| users : "updated_by"
+  pipeline_year_targets }o--|| pipeline_years : "pipeline_year_id"
+  pipeline_year_targets }o--o| users : "entered_by"
+  pipeline_stage_weights }o--o| users : "updated_by"
   terms_versions }o--o| users : "published_by"
 ```
 
@@ -361,6 +364,25 @@ team_assistant_settings (             -- migration 040: single row (id = 1), a s
   updated_by      UUID REFERENCES users(id) ON DELETE SET NULL
 )
 -- The seniority window of the Team assistant's alternatives; seeded 2 below / 1 above.
+
+pipeline_year_targets (               -- migration 041: append-only target history per pipeline year
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  pipeline_year_id UUID NOT NULL REFERENCES pipeline_years(id) ON DELETE CASCADE,
+  amount           NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  effective_date   DATE NOT NULL,
+  reason           TEXT,              -- null only for the first revision
+  entered_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  entered_by       UUID REFERENCES users(id) ON DELETE SET NULL
+)
+
+pipeline_stage_weights (              -- migration 041: single row (id = 1), a save-contract entity
+  id SMALLINT PRIMARY KEY CHECK (id = 1),
+  sip SMALLINT, expected SMALLINT, anticipated SMALLINT, committed SMALLINT,  -- 0-100, non-decreasing
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL
+)
+-- Seeded 1 / 70 / 90 / 100; Draft and Canceled have no column (0 by definition).
 
 terms_versions (                      -- migration 019: immutable, append-only, never UPDATEd/DELETEd
   id           UUID PRIMARY KEY,
@@ -1089,8 +1111,10 @@ No `DELETE` exists for lists or items — see `resources` vs `attribute_lists`/`
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| GET | /api/pipeline-years | ✅ | List years (admin: all; user: active only); (2026-11-11) admin and sysadmin also get `proposals` = cost grids with any version in that year, Drafts and Canceled included (`master-pipelines.html`'s Delete check); each row has `offers` (2026-10-06) = proposals the caller would see in that year's SIP…Committed board columns (board visibility, display version not Canceled); (2026-10-29) the display version is the shared reference-version rule (`referenceVersionsCte`, projects through either link) and each proposal counts only in its year |
-| POST | /api/pipeline-years | admin | Create year (2000–2100) |
+| GET | /api/pipeline-years | ✅ | List years (admin: all; user: active only); (2026-12-18) admin and sysadmin also get `target` (`{ amount, effectiveDate }` in force today, `null` for a year without revisions) and `scheduledTarget`; (2026-11-11) admin and sysadmin also get `proposals` = cost grids with any version in that year, Drafts and Canceled included (`master-pipelines.html`'s Delete check); each row has `offers` (2026-10-06) = proposals the caller would see in that year's SIP…Committed board columns (board visibility, display version not Canceled); (2026-10-29) the display version is the shared reference-version rule (`referenceVersionsCte`, projects through either link) and each proposal counts only in its year |
+| POST | /api/pipeline-years | admin | Create year (2000–2100) with its required `target` (EUR, `> 0`, `400 MONEY_RULE` otherwise); the year and its first target revision (today in `Europe/Rome`, no reason) are one transaction. (2026-12-18) |
+| GET | /api/pipeline-years/:id/targets | admin | Target history of a year, newest first: `{ id, amount, change, effectiveDate, reason, enteredAt, enteredBy, status }`, `status` `inForce`/`scheduled`/`past`; `404` unknown year (2026-12-18) |
+| POST | /api/pipeline-years/:id/targets | admin | Append a revision `{ amount, reason, effectiveDate }` (append-only; amount `MONEY_RULE`, date today-or-later `DATE_RULE`, non-blank reason); `201` with the updated history, year row locked (2026-12-18) |
 | PATCH | /api/pipeline-years/:id | admin | Toggle active/inactive |
 | DELETE | /api/pipeline-years/:id | admin | Delete; refused with 409 `YEAR_IN_USE` when versions reference it, `YEAR_HAS_POTS` when POTs are set for it (one transaction, year row locked) |
 
@@ -1141,6 +1165,8 @@ Every POT route counts a proposal once, through its reference version (`pot_v`, 
 | GET | /api/app-settings/privacy-contact | ✅ | `{ name, email }` from `PRIVACY_CONTACT_NAME`/`PRIVACY_CONTACT_EMAIL`; both `null` when the email is unset |
 | GET | /api/app-settings/team-assistant | admin | (2026-12-17) `{ seniorityBelow, seniorityAbove, version }`: the seniority window of the Team assistant's alternatives (default 2 below / 1 above, `version: 0` when the row is missing) — `docs/api/app-settings.md` |
 | PUT | /api/app-settings/team-assistant | admin | (2026-12-17) `{ seniorityBelow, seniorityAbove, version }`, whole numbers 0-8, through `versionedWrite`; **400 `{ code: 'SETTING_RULE' }`** for an invalid value, **409 `STALE`** for an old version |
+| GET | /api/app-settings/stage-weights | admin | (2026-12-18) `{ sip, expected, anticipated, committed, version, updatedAt, updatedBy }`: the pipeline stage weights in percent; a missing row answers 1 / 70 / 90 / 100 with `version: 0` |
+| PUT | /api/app-settings/stage-weights | admin | (2026-12-18) `{ sip, expected, anticipated, committed, version }`, whole numbers 0-100 and non-decreasing (`400 SETTING_RULE` with `field`); one `versionedWrite` on `pipeline_stage_weights`; `409 STALE` on an old `version` |
 | GET | /api/app-settings/terms | ✅ | Returns `{ version, content, updatedAt, updatedBy }` for the **latest published** version (from `terms_versions`) — used by `terms.html`'s acceptance gate. Response shape unchanged from before this feature |
 | GET | /api/app-settings/terms/draft | **sysadmin** | The in-progress draft (`app_settings.terms_content`/`terms_version`), same response shape as above — what `_terms-editor.html` loads into its textarea |
 | GET | /api/app-settings/terms/versions | **sysadmin** | List of published versions, no `content` field: `[{ version, publishedAt, publishedBy }, ...]` DESC by version |

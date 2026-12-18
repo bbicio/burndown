@@ -4,6 +4,7 @@ const { withTransaction } = require('../db/transaction');
 const { requireAuth, requireAdmin, requireSysAdmin } = require('../middleware/auth');
 const { versionedWrite, respondSaveError } = require('../services/versioned-write');
 const { normalizeSeniorityWindow, loadSeniorityWindow } = require('../lib/role-attributes');
+const { STAGE_KEYS, validateWeights } = require('../lib/pipeline-reporting');
 
 const SETTING_RULE_CODE = 'SETTING_RULE';
 
@@ -182,6 +183,43 @@ router.put('/terms', requireSysAdmin, async (req, res, next) => {
       updatedBy: formatFullName(draft.metaRow.rows[0]),
     });
   } catch (err) { next(err); }
+});
+
+async function readStageWeights() {
+  const { rows } = await query(
+    `SELECT w.sip, w.expected, w.anticipated, w.committed, w.version, w.updated_at, u.first_name, u.last_name
+     FROM pipeline_stage_weights w LEFT JOIN users u ON u.id = w.updated_by WHERE w.id = 1`);
+  const r = rows[0];
+  if (!r) return { sip: 1, expected: 70, anticipated: 90, committed: 100, version: 0, updatedAt: null, updatedBy: null };
+  const name = formatFullName(r);
+  return { sip: r.sip, expected: r.expected, anticipated: r.anticipated, committed: r.committed, version: r.version,
+    updatedAt: r.updated_at, updatedBy: name ? { name } : null };
+}
+
+// GET /api/app-settings/stage-weights — the pipeline stage weights (admin or sysadmin). A missing row answers the
+// defaults 1 / 70 / 90 / 100 with version 0.
+router.get('/stage-weights', requireAuth, requireAdmin, async (req, res, next) => {
+  try { res.json(await readStageWeights()); } catch (err) { next(err); }
+});
+
+// PUT /api/app-settings/stage-weights — { sip, expected, anticipated, committed, version }.
+// 400 SETTING_RULE with the offending field (nothing written), 409 STALE when the version is not the stored one.
+router.put('/stage-weights', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const bad = validateWeights(body);
+    if (bad) return res.status(400).json({ error: bad.error, field: bad.field, code: SETTING_RULE_CODE });
+    await versionedWrite(pool, {
+      type: 'pipeline_stage_weights', id: 1, expectedVersion: body.version, userId: req.user.id, action: 'update',
+      write: c => c.query(
+        'UPDATE pipeline_stage_weights SET sip = $1, expected = $2, anticipated = $3, committed = $4, updated_at = NOW(), updated_by = $5 WHERE id = 1',
+        [...STAGE_KEYS.map(k => body[k]), req.user.id]),
+    });
+    res.json(await readStageWeights());
+  } catch (err) {
+    if (respondSaveError(res, err)) return;
+    next(err);
+  }
 });
 
 // GET /api/app-settings/team-assistant — the seniority window of the Team assistant's alternatives

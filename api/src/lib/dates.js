@@ -220,8 +220,22 @@ function monthKeysError(keys, storedPeriod, storedKeys) {
   return null;
 }
 
+// The calendar day, YYYY-MM-DD, in Europe/Rome: "today" for the effective date of a pipeline target.
+function todayInRome(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+// An effective date must be a real YYYY-MM-DD day, today or later (a past target in force never changes).
+function effectiveDateError(date, today) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || toIso(date) === null) {
+    return 'Effective date is not a valid date (expected YYYY-MM-DD).';
+  }
+  return date < today ? 'Effective date must be today or later.' : null;
+}
 module.exports = {
   DATE_RULE,
+  todayInRome,
+  effectiveDateError,
   isLeapYear,
   isValidCalendarDate,
   isMonth,

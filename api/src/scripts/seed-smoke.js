@@ -99,7 +99,7 @@ async function main() {
   await must('POST', '/api/currencies/USD/activate', { rate: D.USD_RATE });
   // The migrations may already create the current year: read first, create or activate as needed.
   const py = (await must('GET', '/api/pipeline-years')).find((y) => y.year === year);
-  if (!py) await must('POST', '/api/pipeline-years', { year, active: true });
+  if (!py) await must('POST', '/api/pipeline-years', { year, active: true, target: 1000000 });
   else if (!py.active) await must('PATCH', `/api/pipeline-years/${py.id}`, { active: true });
   await must('POST', '/api/pots', { clientId: clientId[D.POT.client], year, amount: D.POT.amount });
   for (const p of D.TEAM) {

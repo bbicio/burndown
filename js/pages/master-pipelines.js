@@ -26,12 +26,18 @@ window.__cfgApp = Vue.createApp({
       phFilter:        { stages: [], clientId: '', potId: '' },
       phAmounts:       'eur',
       activeStages:    ['SIP', 'Expected', 'Anticipated', 'Committed'],
-      pyf: { show: false, year: new Date().getFullYear() + 1, error: null, loading: false },
+      pyf: { show: false, year: new Date().getFullYear() + 1, targetText: '', error: null, loading: false },
       pots:            [],
       potsYear:        new Date().getFullYear(),
       pipelineSummary: [],   // 5 stage cards: [{pipeline, count, total}]
       scrimOverPicker: false,
       potf: { show: false, id: null, targetType: 'client', targetId: '', year: new Date().getFullYear(), amountText: '', stored: null, targetLabel: '', error: null, loading: false },
+      tf: { show: false, yearId: null, amountText: '', stored: null, reason: '', effectiveDate: '', error: null, loading: false },   // the Edit pipeline target form, one at a time
+      hist: { yearId: null, loading: false, error: null, rows: [] },   // the Target history panel, one at a time
+      todayLocal: window.todayLocal(),
+      STAGE_TILES: window.STAGE_TILES,
+      // The Stage weights card: the saved weights, the draft being edited, and the last failure.
+      sw: { stored: null, draft: { sip: 1, expected: 70, anticipated: 90, committed: 100 }, editing: false, saving: false, error: '', reloadable: false },
       pipelineYears:   [],   // admin-managed pipeline years (all, active + inactive)
       yearTotals:      {},   // { year: { pot_total, achieved_total } }
 
@@ -100,6 +106,16 @@ window.__cfgApp = Vue.createApp({
     },
     activePipeline() {
       return this.level === 'list' ? null : (this.pipelineYears.find(py => py.year === this.year) || null);
+    },
+    swError() { return this.sw.editing ? window.validateWeights(this.sw.draft) : null; },
+    swCanSave() { return !!this.sw.stored && window.canSaveWeights(this.sw.draft, this.sw.stored); },
+    tfCanSubmit() { return window.canSubmitTarget(this.tf, window.todayLocal(), this.activeCurrencies); },
+    tfScheduled() { return window.isScheduled(this.tf.effectiveDate, window.todayLocal()); },
+    // The year being created needs a target: Create stays disabled while it is empty.
+    pyfTargetEmpty() { return !String(this.pyf.targetText ?? '').trim(); },
+    pyfTargetHint() {
+      const y = String(this.pyf.year ?? '').trim();
+      return `Enter the ${/^[0-9]{4}$/.test(y) ? y : 'year'} target to create the pipeline.`;
     },
     pyfInvalid() {
       const y = String(this.pyf.year ?? '').trim();
@@ -187,6 +203,7 @@ window.__cfgApp = Vue.createApp({
     // Money helper for the template (bridged on window by js/lib/money.js)
     currencyInfo: (...a) => window.currencyInfo(...a),
     achievement: (...a) => window.achievement(...a),
+    sinceLabel: t => window.sinceLabel(t),
 
     stageTotal(stage) {
       const row = this.pipelineSummary.find(r => r.pipeline === stage);
@@ -294,6 +311,7 @@ window.__cfgApp = Vue.createApp({
         this.groups   = groups.map(g => ({ ...g, _assignPick: '', _assignLoading: false }));
         this.pipelineYears = pipelineYears.map(py => ({ ...py, _toggling: false, _loading: false }));
         this.yearTotals    = yearTotals;
+        await this.loadWeights();
       } catch (e) {
         this.loadOk = false;
         this.globalError = e.message || 'Failed to load data.';
@@ -316,12 +334,125 @@ window.__cfgApp = Vue.createApp({
       }
     },
 
+    // ── Stage weights ──
+    // The server's answer (GET or the saved PUT) becomes both the shown and the edited values.
+    adoptWeights(w) {
+      this.sw.stored = w;
+      this.sw.draft = { sip: w.sip, expected: w.expected, anticipated: w.anticipated, committed: w.committed };
+      this.sw.editing = false; this.sw.error = ''; this.sw.reloadable = false;
+    },
+    // A failed read leaves the rest of the page usable: the card says so instead.
+    async loadWeights() {
+      try { this.adoptWeights(await Api.stageWeights.get()); }
+      catch (e) { this.sw.error = e.message || 'Failed to load the stage weights.'; this.sw.reloadable = true; }
+    },
+    async reloadWeights() { await this.loadWeights(); },
+    startEditWeights() { this.sw.editing = true; this.sw.error = ''; },
+    cancelEditWeights() { this.adoptWeights(this.sw.stored); },
+    askSaveWeights() {
+      if (!this.swCanSave || this.sw.saving) return;
+      const next = { ...this.sw.draft };
+      const old = this.sw.stored;
+      showConfirm(
+        'Every Weighted reading of every pipeline uses the new weights from now on. Existing snapshots keep the weights they were taken with.\n\n' +
+          'SIP · Expected · Anticipated · Committed\n' + window.weightsLine(old) + ' → ' + window.weightsLine(next),
+        () => this.saveWeights(next),
+        null,
+        'Save new stage weights?',
+      );
+    },
+    async saveWeights(next) {
+      this.sw.saving = true; this.sw.error = '';
+      try {
+        const res = await window.apiSave('PUT', '/app-settings/stage-weights', { ...next, version: this.sw.stored.version });
+        if (res.kind === 'ok') { this.adoptWeights(res.data); return; }
+        this.sw.error = res.kind === 'conflict'
+          ? 'These weights were changed by someone else since you opened them. Reload to see the current values — your edits will be discarded.'
+          : res.message;
+        this.sw.reloadable = res.kind === 'conflict' || res.kind === 'unknown';
+      } finally { this.sw.saving = false; }
+    },
+
+    // ── Pipeline target: Set / Edit form and history, inline under the row ──
+    openTargetForm(py) {
+      this.closeHistory();
+      this.todayLocal = window.todayLocal();
+      this.tf = { show: true, yearId: py.id, amountText: '', stored: null, reason: '', effectiveDate: this.todayLocal, error: null, loading: false };
+    },
+    closeTargetForm() { this.tf.show = false; this.tf.yearId = null; this.tf.error = null; },
+    onTfAmountFocus() {
+      const v = window.readMoneyInput(this.tf.amountText, 'EUR', window.__currencies);
+      if (typeof v !== 'number' || Number.isNaN(v)) return;
+      this.tf.amountText = window.formatMoneyInput(v, 'EUR', window.__currencies);
+    },
+    onTfAmountBlur() {
+      const v = window.readMoneyInput(this.tf.amountText, 'EUR', window.__currencies);
+      if (typeof v !== 'number' || Number.isNaN(v)) return;
+      this.tf.amountText = window.formatMoney(v, 'EUR', window.__currencies, { symbol: false }); // the input carries its own symbol span
+    },
+    async saveTarget() {
+      if (this.tf.loading || !this.tfCanSubmit) return;
+      const amount = window.readMoneyInput(this.tf.amountText, 'EUR', window.__currencies);
+      if (typeof amount !== 'number' || Number.isNaN(amount)) { this.tf.error = 'Enter a valid target in EUR, e.g. ' + window.moneyFormatExample('EUR', window.__currencies) + '.'; return; }
+      const yearId = this.tf.yearId;
+      this.tf.loading = true; this.tf.error = null;
+      try {
+        const res = await window.apiSave('POST', '/pipeline-years/' + yearId + '/targets',
+          { amount, reason: this.tf.reason.trim(), effectiveDate: this.tf.effectiveDate });
+        if (res.kind !== 'ok') {
+          this.tf.error = res.message || 'Save failed.';
+          if (res.kind === 'unknown') await this.reloadYears();   // the write may have happened
+          return;
+        }
+        // adopt the server's answer: the history of the year and the years as listed
+        if (this.hist.yearId === yearId) this.hist.rows = res.data;
+        await this.reloadYears();
+        this.closeTargetForm();
+      } finally {
+        this.tf.loading = false;
+      }
+    },
+    async toggleHistory(py) {
+      if (this.hist.yearId === py.id) { this.closeHistory(); return; }
+      this.closeTargetForm();
+      this.hist = { yearId: py.id, loading: true, error: null, rows: [] };
+      try {
+        const rows = await Api.pipelineYears.targets(py.id);
+        if (this.hist.yearId === py.id) this.hist.rows = rows;
+      } catch (e) {
+        if (this.hist.yearId === py.id) this.hist.error = e.message || 'Could not load the history.';
+      } finally {
+        if (this.hist.yearId === py.id) this.hist.loading = false;
+      }
+    },
+    closeHistory() { this.hist = { yearId: null, loading: false, error: null, rows: [] }; },
+    // The years as the server lists them now (target in force, scheduled target, offers).
+    async reloadYears() {
+      try {
+        this.pipelineYears = (await Api.pipelineYears.list()).map(py => ({ ...py, _toggling: false, _loading: false }));
+      } catch (e) {
+        this.globalError = e.message || 'Could not reload the pipelines.';
+      }
+    },
+
     openPyForm() {
       const nextYear = this.pipelineYears.length
         ? Math.max(...this.pipelineYears.map(py => py.year)) + 1
         : new Date().getFullYear() + 1;
-      this.pyf = { show: true, year: String(nextYear), error: null, loading: false };
+      this.pyf = { show: true, year: String(nextYear), targetText: '', error: null, loading: false };
       this.$nextTick(() => { const el = this.$refs.pyfInput; if (el) { el.focus(); el.select(); } });
+    },
+
+    // On focus the target is unformatted, on blur formatted; blank or invalid text stays as typed.
+    onPyfTargetFocus() {
+      const v = window.readMoneyInput(this.pyf.targetText, 'EUR', window.__currencies);
+      if (typeof v !== 'number' || Number.isNaN(v)) return;
+      this.pyf.targetText = window.formatMoneyInput(v, 'EUR', window.__currencies);
+    },
+    onPyfTargetBlur() {
+      const v = window.readMoneyInput(this.pyf.targetText, 'EUR', window.__currencies);
+      if (typeof v !== 'number' || Number.isNaN(v)) return;
+      this.pyf.targetText = window.formatMoney(v, 'EUR', window.__currencies, { symbol: false }); // the input carries its own symbol span
     },
 
     async createPipelineYear() {
@@ -329,16 +460,24 @@ window.__cfgApp = Vue.createApp({
       this.pyf.error = null;
       if (!year || year < 2000 || year > 2100) { this.pyf.error = 'Enter a valid year (2000–2100).'; return; }
       if (this.pipelineYears.find(py => py.year === year)) { this.pyf.error = `Pipeline ${year} already exists.`; return; }
+      const target = window.readMoneyInput(this.pyf.targetText, 'EUR', window.__currencies);
+      if (target == null || Number.isNaN(target)) { this.pyf.error = 'Enter a valid target in EUR, e.g. ' + window.moneyFormatExample('EUR', window.__currencies) + '.'; return; }
+      if (!(target > 0)) { this.pyf.error = 'The target must be greater than 0.'; return; }
       this.pyf.loading = true;
       try {
-        const res = await window.apiSave('POST', '/pipeline-years', { year, active: false });
+        const res = await window.apiSave('POST', '/pipeline-years', { year, active: false, target });
         if (res.kind !== 'ok') {
           this.pyf.error = res.message || 'Failed to create.';
           // the write may have happened: show what the server has
           if (res.kind === 'unknown') await this.loadAll();
           return;
         }
-        this.pipelineYears.push({ offers: 0, ...res.data, _toggling: false, _loading: false });
+        // adopt the server's answer: the year as listed, with the target in force
+        try {
+          this.pipelineYears = (await Api.pipelineYears.list()).map(py => ({ ...py, _toggling: false, _loading: false }));
+        } catch {
+          this.pipelineYears.push({ offers: 0, ...res.data, target: null, scheduledTarget: null, _toggling: false, _loading: false });
+        }
         this.pyf.show = false;
       } finally {
         this.pyf.loading = false;
@@ -625,7 +764,7 @@ window.__cfgApp = Vue.createApp({
     },
 
     fmtDate(iso) {
-      return (iso && window.formatDayText(String(iso).slice(0, 10))) || '—';
+      return window.dayLabel(iso);
     },
   },
-}).component('ph-icon', window.PhIcon).component('cg-select', window.CgSelect).mount('#app');
+}).component('ph-icon', window.PhIcon).component('cg-select', window.CgSelect).component('cg-date-picker', window.CgDatePicker).mount('#app');
