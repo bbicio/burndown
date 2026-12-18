@@ -1,0 +1,54 @@
+# Pipeline snapshots — `api/src/routes/pipeline-snapshots.js`
+
+Deal-level copies of the pipeline, taken at every month end by a job and on request, never changed afterwards, and the routes that read a pipeline year's totals "as of" a snapshot or today. Spec: `docs/superpowers/specs/2026-12-18-pipeline-reporting-c2-snapshot-engine-design.md`. No page reads them yet.
+
+## Data
+
+Migration `042_pipeline_snapshots.sql` ([docs/db/migrations.md](../db/migrations.md)): `pipeline_snapshots` (header, with the stage weights in force), `pipeline_snapshot_deals` (one row per proposal), `pipeline_snapshot_runs` (failed month-end attempts only). No route updates or deletes a row; snapshots are not in any `_db-reset` scope.
+
+A deal row is a proposal whose reference version (`potVersionsCte()`, `api/src/lib/pot-fee-sql.js`) is not Draft and has a `pipeline_year`, Canceled included, with the proposal name, the version label, the client (id, name, group), the owner id, currency, rate, `fee_original` and `fee_eur` rounded to cents (a rate of 0 counts as 1). The owner's name is not stored: it is read from `users` at read time, `null` when the user no longer exists. The client name is stored.
+
+## Service — `api/src/services/pipeline-snapshots.js`
+
+- `dealRowsSql()` is the one deal query. The capture inserts its rows with one `INSERT … SELECT`; the "today" reading selects the same rows live. Per stage, both match the counts of `GET /api/pots/pipeline-summary`, and its totals to the cent per deal: a deal's fees are rounded to cents before the sum, `pipeline-summary` sums them unrounded.
+- `takeSnapshot(client, { asOf, kind, label, userId })` runs in the caller's transaction: the weights from `pipeline_stage_weights` (1 / 70 / 90 / 100 when the row is missing), the header, the rows.
+- `takeMonthEnd({ asOf, trigger, userId })` takes `pg_try_advisory_xact_lock(hashtext('pipeline_snapshot'))`; without the lock it answers `{ skipped: true, reason: 'busy' }`, with a `month_end` already there (or a `23505` on `pipeline_snapshots_month_end_uq`) `{ skipped: true, reason: 'exists' }`. Any other error is rolled back, recorded in `pipeline_snapshot_runs` outside the failed transaction, and rethrown. The deal rows go in one statement, so one row the table refuses (a fee past `NUMERIC(14,2)`) fails the whole snapshot; the recorded error names the cause, and Retry succeeds only once that proposal is corrected.
+- `monthEndState(asOf)`, `listSnapshots(year)`, `snapshotItem(id, year)`, `snapshotHeader(id)`, `readDeals({ year, snapshotId })`, `readReading({ year, snapshotId })` — `snapshotId: null` is today.
+
+Totals come from `aggregateDeals` ([docs/api/lib.md](lib.md), `pipeline-reporting.js`): `total` and `weighted` over SIP, Expected, Anticipated and Committed; Canceled is counted in `stages` and stays out of both. A deal's weight is its stage's weight in the snapshot header.
+
+## Month-end job — `api/src/services/pipeline-snapshot-worker.js`
+
+Started by `api/src/index.js` after `app.listen`, next to the profile worker; `[pipeline-snapshot-worker] started (tick every 60 s)` in the API log.
+
+- Every 60 s, unless a tick is still running, `tickOnce()` takes the Rome day (`todayInRome`), its target month end (`lastMonthEnd`: the last day of the month before), reads `monthEndState` from the database and asks `monthEndDue`.
+- Due means: no `month_end` snapshot for that date, no recorded failure for it, and today at most 7 days after it. The first tick after midnight of the 1st in `Europe/Rome` takes it with `trigger = 'automatic'` and `taken_by` null.
+- After a stop longer than 7 days, or for any older month end, nothing is taken automatically; `POST /api/pipeline-snapshots/retry` takes the last month end on request, whatever its age.
+- A failure is recorded in `pipeline_snapshot_runs` by `takeMonthEnd` and never retried by the job. An error of a tick is logged as `[pipeline-snapshot-worker] tick: …` and the process goes on.
+
+Tests: `pipeline-snapshot-worker.test.js` (`tickOnce` with injected state and capture); the capture itself through `retry` (`SNP-07`, `SNP-12`).
+
+## Routes
+
+Every route is `requireAuth, requireAdmin`. The router is mounted once on `/api` with full paths, before `configRoutes`. `year` is a four-digit integer, otherwise `400`.
+
+| Route | Answer |
+|---|---|
+| `GET /api/pipeline-snapshots?year=Y` | `{ snapshots, failedMonthEnd }`. Each snapshot, newest `as_of` then `taken_at` first: `{ id, asOf, kind, label, takenAt, takenBy: { id, name } \| null, late, phasingRecorded, weights, deals, total, weighted }`; `deals` (four stages), `total` and `weighted` are those of year `Y`. `failedMonthEnd` = `{ asOf, attemptedAt, error }` of the last month end when it has a failure and no snapshot, else `null`. |
+| `POST /api/pipeline-snapshots` `{ label? }` | `201` with the item (current year in `Europe/Rome`) of a new `on_request` snapshot as of today in `Europe/Rome`, `takenBy` the caller. The label is trimmed, blank = `null`; not text or past 80 characters → `400 { error, code: 'SNAPSHOT_RULE' }`. Several on the same day are allowed. |
+| `POST /api/pipeline-snapshots/retry` | `201` with the item of the `month_end` snapshot of the last month end, `takenBy` the caller, also past the job's 7-day window. `409 SNAPSHOT_EXISTS` when it exists, `409 SNAPSHOT_BUSY` when the lock is held. |
+| `GET /api/pipeline-reporting/reading?year=Y&asOf=today\|<snapshotId>` | `{ asOf, snapshotId, kind, weights, stages: { SIP, Expected, Anticipated, Committed, Canceled: { count, total } }, total, weighted, target, coverage, toBeIdentified }`. `today` uses the live rows and current weights (`snapshotId`/`kind` `null`); a snapshot uses its rows and its weights. `target` = `{ amount, effectiveDate }` in force at `asOf`, or `null`; `coverage` and `toBeIdentified: { total, weighted }` (each `{ gap, over, surplus }`) are `null` without a target. |
+| `GET /api/pipeline-reporting/deals?year=Y&asOf=today\|<snapshotId>` | `{ asOf, snapshotId, deals: [{ costGridId, versionId, proposalName, versionLabel, stage, clientId, clientName, clientGroupId, ownerId, ownerName, currency, currencyRate, feeOriginal, feeEur }] }`, Canceled included, real values, no weights. |
+
+An `asOf` that is neither `today` nor the id of an existing snapshot answers `404`. There is no `PUT`, `PATCH` or `DELETE`.
+
+`late` is true when the Rome calendar day of `taken_at` is later than `as_of` + 1 day.
+
+The writes do not go through `versionedWrite`: the tables are append-only, as `pipeline_year_targets` is, and are not save-contract entities. They do not change planning inputs, so `PLANNING_WRITE_PREFIXES` does not list them.
+
+## Decisions fixed for the next cycles
+
+- **Stage history:** no event table. Who moved a deal, when, and the days in a stage are derived from `change_log` (`entity_type = 'cost_grid_version'`, `snapshot->>'pipeline'`, `user_id`, `at`) over the proposal's versions, plus the snapshot rows. The reader is built by the cycle that uses it; before migration 037 there is no history.
+- **Phasing in snapshots (cycle 3):** a `pipeline_snapshot_phasing` table keyed `(snapshot_id, kind 'proposal' | 'project', entity_id, month 'YYYY-MM')`. Proposals: hours, amount in the original currency and in EUR of the reference version only, over its whole span of months. Projects: the `projects.phasing` amount of the projects linked to the reference version. Kept forever. Cycle 3 sets `phasing_recorded = true`; earlier snapshots stay "phasing not recorded".
+
+Tests: `test-api.js` `SNP-01..SNP-12`; the rules in `api/src/lib/pipeline-reporting.test.js`.

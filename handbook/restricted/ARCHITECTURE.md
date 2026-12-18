@@ -384,6 +384,34 @@ pipeline_stage_weights (              -- migration 041: single row (id = 1), a s
 )
 -- Seeded 1 / 70 / 90 / 100; Draft and Canceled have no column (0 by definition).
 
+pipeline_snapshots (                  -- migration 042: append-only snapshot header
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  as_of            DATE NOT NULL,
+  kind             TEXT NOT NULL,     -- 'month_end' | 'on_request'; one month_end per as_of (partial unique index)
+  label            TEXT,
+  taken_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  taken_by         UUID REFERENCES users(id) ON DELETE SET NULL,  -- null = automatic
+  w_sip SMALLINT, w_expected SMALLINT, w_anticipated SMALLINT, w_committed SMALLINT,  -- weights in force
+  phasing_recorded BOOLEAN NOT NULL DEFAULT false
+)
+
+pipeline_snapshot_deals (             -- migration 042: one row per proposal (reference version), no FK to deals
+  snapshot_id UUID NOT NULL REFERENCES pipeline_snapshots(id) ON DELETE CASCADE,
+  cost_grid_id UUID, version_id UUID, proposal_name TEXT, version_label TEXT,
+  pipeline_year INTEGER, stage TEXT,   -- Canceled included, Draft never
+  client_id UUID, client_name TEXT, client_group_id UUID, owner_id UUID,
+  currency TEXT, currency_rate NUMERIC, fee_original NUMERIC(14,2), fee_eur NUMERIC(14,2),
+  PRIMARY KEY (snapshot_id, cost_grid_id)
+)
+
+pipeline_snapshot_runs (              -- migration 042: failed month-end attempts only
+  id UUID PRIMARY KEY, as_of DATE NOT NULL, attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  trigger TEXT NOT NULL,              -- 'automatic' | 'retry'
+  error TEXT NOT NULL,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL
+)
+-- No route updates or deletes a row of the three snapshot tables.
+
 terms_versions (                      -- migration 019: immutable, append-only, never UPDATEd/DELETEd
   id           UUID PRIMARY KEY,
   version      INTEGER UNIQUE NOT NULL,
@@ -1118,6 +1146,18 @@ No `DELETE` exists for lists or items — see `resources` vs `attribute_lists`/`
 | PATCH | /api/pipeline-years/:id | admin | Toggle active/inactive |
 | DELETE | /api/pipeline-years/:id | admin | Delete; refused with 409 `YEAR_IN_USE` when versions reference it, `YEAR_HAS_POTS` when POTs are set for it (one transaction, year row locked) |
 
+### Pipeline snapshots and readings (2026-12-18)
+
+Append-only, no `PUT`/`PATCH`/`DELETE`; detail in `docs/api/pipeline-snapshots.md`.
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| GET | /api/pipeline-snapshots?year= | admin | Snapshots newest first, each with the year's `deals`/`total`/`weighted`, `late`, `weights`; `failedMonthEnd` when the last month end failed and has no snapshot |
+| POST | /api/pipeline-snapshots | admin | On-request snapshot as of today in `Europe/Rome`, optional `label` (≤ 80, `400 SNAPSHOT_RULE`); `201` |
+| POST | /api/pipeline-snapshots/retry | admin | Month-end snapshot of the last month end; `201`, `409 SNAPSHOT_EXISTS`, `409 SNAPSHOT_BUSY` |
+| GET | /api/pipeline-reporting/reading?year=&asOf= | admin | Per-stage counts and totals, `total`, `weighted`, target in force at `asOf`, `coverage`, `toBeIdentified`; `asOf` = `today` or a snapshot id (`404` otherwise) |
+| GET | /api/pipeline-reporting/deals?year=&asOf= | admin | The deal rows of a snapshot or live, Canceled included |
+
 ### Client Groups
 
 | Method | Endpoint | Auth | Description |
@@ -1281,7 +1321,7 @@ volumes:
 burndown/
   api/                    ← Node.js + Express backend
     src/
-      routes/             ← app-settings, attribute-lists, auth, client-groups, config, cost-grids, currencies, exports, notifications, pipeline-years, planning, planning-assistant, pots, profile-jobs, projects, reporting, reset, resources, timesheets, topics, users
+      routes/             ← app-settings, attribute-lists, auth, client-groups, config, cost-grids, currencies, exports, notifications, pipeline-snapshots, pipeline-years, planning, planning-assistant, pots, profile-jobs, projects, reporting, reset, resources, timesheets, topics, users
       lib/                ← pure functions for unit testing (node:test), mirroring the frontend's js/lib/. Detail: docs/api/lib.md
       middleware/         ← auth guard: requireAuth, requireAdmin, requireSysAdmin (see §3.1), liveRole(userId), sessionRowError(claims)
       db/                 ← PostgreSQL pool client, migrations/

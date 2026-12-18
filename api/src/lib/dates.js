@@ -232,9 +232,26 @@ function effectiveDateError(date, today) {
   }
   return date < today ? 'Effective date must be today or later.' : null;
 }
+// The ISO day n days after (or before, n < 0) a valid 'YYYY-MM-DD' day; null for an invalid day.
+function addDays(iso, n) {
+  const p = typeof iso === 'string' ? iso.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (!p || !Number.isInteger(n)) return null;
+  const [y, m, d] = [Number(p[1]), Number(p[2]), Number(p[3])];
+  if (!isValidCalendarDate(y, m, d)) return null;
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+// The last day of the month before a valid 'YYYY-MM-DD' day; null for an invalid day.
+function previousMonthEnd(iso) {
+  if (addDays(iso, 0) === null) return null;
+  return addDays(`${iso.slice(0, 8)}01`, -1);
+}
+
 module.exports = {
   DATE_RULE,
   todayInRome,
+  addDays,
+  previousMonthEnd,
   effectiveDateError,
   isLeapYear,
   isValidCalendarDate,

@@ -25,6 +25,7 @@ const profileJobsRoutes = require('./routes/profile-jobs');
 const topicsRoutes = require('./routes/topics');
 const planningRoutes = require('./routes/planning');
 const planningAssistantRoutes = require('./routes/planning-assistant');
+const pipelineSnapshotsRoutes = require('./routes/pipeline-snapshots');
 const { invalidatePlanningData } = require('./services/planning-data');
 
 const app = express();
@@ -82,6 +83,7 @@ app.use('/api/profile-jobs',    profileJobsRoutes);
 app.use('/api/topics',           topicsRoutes);
 app.use('/api/planning',        planningRoutes);
 app.use('/api/planning-assistant', planningAssistantRoutes);
+app.use('/api',               pipelineSnapshotsRoutes);   // /api/pipeline-snapshots + /api/pipeline-reporting, full paths
 app.use('/api',               configRoutes);
 
 // 404
@@ -93,4 +95,5 @@ app.use(errorHandler);
 app.listen(PORT, () => {
   console.log(`PDash API running on port ${PORT}`);
   require('./services/profile-worker').start();
+  require('./services/pipeline-snapshot-worker').start();
 });

@@ -209,3 +209,20 @@ test('todayInRome is the calendar day in Europe/Rome', () => {
   assert.equal(todayInRome(new Date('2026-12-18T23:30:00Z')), '2026-12-19');
   assert.equal(todayInRome(new Date('2026-12-18T22:30:00Z')), '2026-12-18');
 });
+
+test('addDays crosses months and years, and refuses an invalid day', () => {
+  const { addDays } = require('./dates');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2028-02-28', 1), '2028-02-29');
+  assert.equal(addDays('2026-12-31', 7), '2027-01-07');
+  assert.equal(addDays('2026-02-30', 1), null);
+  assert.equal(addDays('nope', 1), null);
+});
+
+test('previousMonthEnd is the last day of the month before', () => {
+  const { previousMonthEnd } = require('./dates');
+  assert.equal(previousMonthEnd('2027-01-01'), '2026-12-31');
+  assert.equal(previousMonthEnd('2027-03-15'), '2027-02-28');
+  assert.equal(previousMonthEnd('2028-03-01'), '2028-02-29');
+  assert.equal(previousMonthEnd('2026-02-30'), null);
+});

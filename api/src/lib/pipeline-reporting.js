@@ -2,6 +2,7 @@
 // "to be identified" gap, the coverage ratio and the stage-weights validation.
 
 const { amountError, MAX_NUMERIC_14_2 } = require('./money-rules');
+const { addDays, previousMonthEnd, todayInRome } = require('./dates');
 const STAGE_LABELS = { sip: 'SIP', expected: 'Expected', anticipated: 'Anticipated', committed: 'Committed' };
 const STAGE_KEYS = ['sip', 'expected', 'anticipated', 'committed'];
 
@@ -52,4 +53,52 @@ function targetAmountError(value) {
   if (err) return err;
   return value > 0 ? null : 'Pipeline target must be greater than 0.';
 }
-module.exports = { STAGE_KEYS, targetAmountError, targetInForce, weightedAmount, toBeIdentified, coverage, validateWeights };
+// ---- Snapshots (cycle 2) ----
+const CATCH_UP_DAYS = 7;
+const LABEL_MAX = 80;
+const DEAL_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled'];
+
+const cents = (v) => Math.round(v * 100) / 100;
+
+// The month end a snapshot job targets on a given Rome day: the last day of the previous month.
+function lastMonthEnd(todayIso) {
+  return previousMonthEnd(todayIso);
+}
+
+// Due only without a snapshot, without a recorded failure, and at most CATCH_UP_DAYS after the month end.
+function monthEndDue({ today, hasSnapshot, hasFailure }) {
+  const asOf = lastMonthEnd(today);
+  const due = !hasSnapshot && !hasFailure && today <= addDays(asOf, CATCH_UP_DAYS);
+  return { due, asOf };
+}
+
+// True when the Rome calendar day of takenAt is later than the day after asOf.
+function isLate(asOf, takenAt) {
+  return todayInRome(new Date(takenAt)) > addDays(asOf, 1);
+}
+
+// Per-stage count and total (Canceled included), total and weighted over the four stages only.
+function aggregateDeals(rows, weights) {
+  const stages = Object.fromEntries(DEAL_STAGES.map((s) => [s, { count: 0, total: 0 }]));
+  for (const r of rows || []) {
+    const s = stages[r.stage];
+    if (!s) continue;
+    s.count += 1;
+    s.total = cents(s.total + (Number(r.feeEur) || 0));
+  }
+  const byKey = Object.fromEntries(STAGE_KEYS.map((k) => [k, stages[STAGE_LABELS[k]].total]));
+  const total = cents(STAGE_KEYS.reduce((sum, k) => sum + byKey[k], 0));
+  return { stages, total, weighted: cents(weightedAmount(byKey, weights)) };
+}
+
+// An optional label: absent or blank is fine, otherwise text of at most LABEL_MAX characters.
+function snapshotLabelError(label) {
+  if (label === undefined || label === null) return null;
+  if (typeof label !== 'string') return 'Label must be text.';
+  return label.trim().length > LABEL_MAX ? `Label must be at most ${LABEL_MAX} characters.` : null;
+}
+
+module.exports = {
+  STAGE_KEYS, targetAmountError, targetInForce, weightedAmount, toBeIdentified, coverage, validateWeights,
+  CATCH_UP_DAYS, LABEL_MAX, lastMonthEnd, monthEndDue, isLate, aggregateDeals, snapshotLabelError
+};
