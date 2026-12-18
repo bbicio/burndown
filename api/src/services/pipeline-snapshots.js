@@ -142,9 +142,8 @@ function dealOf(r) {
 }
 
 // The deal rows of one snapshot, or the live ones when snapshotId is null, for one pipeline year; the owner's
-// name is read now. Null when the snapshot does not exist.
+// name is read now. The caller checks that the snapshot exists (snapshotHeader); an unknown id reads no rows.
 async function readDeals({ year, snapshotId }) {
-  if (snapshotId && !(await snapshotHeader(snapshotId))) return null;
   const source = snapshotId
     ? 'SELECT * FROM pipeline_snapshot_deals WHERE snapshot_id = $2'
     : dealRowsSql();
