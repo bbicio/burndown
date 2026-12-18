@@ -1357,7 +1357,17 @@ async function testPipelineSnapshots() {
   const can = await makeProposal('can', 'Canceled', 5);
   const draft = await makeProposal('draft', 'Draft', 7);
   const two = await makeProposal('two', 'SIP', 1);
-  const twoV2 = two ? await addVersion(two.cgId, 3) : null;
+  // A second non-Draft version: an admin adds one to a published proposal only by duplicating, and the copy of a
+  // published version carries no pipeline year, so the test gives it back before publishing.
+  const dup = two ? await api('POST', `/api/cost-grids/${two.cgId}/versions/${two.vId}/duplicate`, { label: 'v3' }, adminCookie) : null;
+  const twoV2 = dup?.data?.id || null;
+  if (twoV2) {
+    await sql('UPDATE cost_grid_versions SET pipeline_year = $1 WHERE id = $2', [year, twoV2]);
+    await putStructure(`/api/cost-grids/${two.cgId}/versions/${twoV2}/structure`, {
+      phases: [{ title: 'P1', tasks: [{ title: 'T1', roles: [{ roleId: role.id, days: 3, rateOverride: 100 }] }] }],
+    }, adminCookie);
+    await api('POST', `/api/cost-grids/${two.cgId}/versions/${twoV2}/publish`, null, adminCookie);
+  }
   const zero = await makeProposal('zero', 'Anticipated', 4, { currency: 'USD' });
   const noClient = await makeProposal('noclient', 'SIP', 2, { client: null });
   if (!ok([sip, exp, com, can, draft, two, twoV2, zero, noClient].every(Boolean), 'SNP setup: proposals created')) return;
