@@ -1331,14 +1331,15 @@ async function testPipelineSnapshots() {
   if (clientId) later('DELETE', `/api/clients/${clientId}`);
   if (!ok(py.status === 201 && sched?.status === 201 && !!role.id && !!clientId, 'SNP setup: year, scheduled target, role and client')) return;
 
-  async function addVersion(cgId, days, { currency = 'EUR', client = clientId, publish = true } = {}) {
-    const v = await api('POST', `/api/cost-grids/${cgId}/versions`, { label: `v${days}`, clientId: client, currency, pipelineYear: year }, adminCookie);
+  const setupErrors = [];
+  async function addVersion(cgId, days, { currency = 'EUR', client = clientId, publish = true, cookie = adminCookie } = {}) {
+    const v = await api('POST', `/api/cost-grids/${cgId}/versions`, { label: `v${days}`, clientId: client, currency, pipelineYear: year }, cookie);
     const vId = v.data?.id;
-    if (!vId) return null;
+    if (!vId) { setupErrors.push(`version ${v.status} ${v.data?.error}`); return null; }
     await putStructure(`/api/cost-grids/${cgId}/versions/${vId}/structure`, {
       phases: [{ title: 'P1', tasks: [{ title: 'T1', roles: [{ roleId: role.id, days, rateOverride: 100 }] }] }],
-    }, adminCookie);
-    if (publish) await api('POST', `/api/cost-grids/${cgId}/versions/${vId}/publish`, null, adminCookie);
+    }, cookie);
+    if (publish) await api('POST', `/api/cost-grids/${cgId}/versions/${vId}/publish`, null, cookie);
     return vId;
   }
   async function makeProposal(name, stage, days, opts = {}) {
@@ -1357,20 +1358,11 @@ async function testPipelineSnapshots() {
   const can = await makeProposal('can', 'Canceled', 5);
   const draft = await makeProposal('draft', 'Draft', 7);
   const two = await makeProposal('two', 'SIP', 1);
-  // A second non-Draft version: an admin adds one to a published proposal only by duplicating, and the copy of a
-  // published version carries no pipeline year, so the test gives it back before publishing.
-  const dup = two ? await api('POST', `/api/cost-grids/${two.cgId}/versions/${two.vId}/duplicate`, { label: 'v3' }, adminCookie) : null;
-  const twoV2 = dup?.data?.id || null;
-  if (twoV2) {
-    await sql('UPDATE cost_grid_versions SET pipeline_year = $1 WHERE id = $2', [year, twoV2]);
-    await putStructure(`/api/cost-grids/${two.cgId}/versions/${twoV2}/structure`, {
-      phases: [{ title: 'P1', tasks: [{ title: 'T1', roles: [{ roleId: role.id, days: 3, rateOverride: 100 }] }] }],
-    }, adminCookie);
-    await api('POST', `/api/cost-grids/${two.cgId}/versions/${twoV2}/publish`, null, adminCookie);
-  }
+  // A second non-Draft version: only a sysadmin may add a version to a published proposal (project rules).
+  const twoV2 = two ? await addVersion(two.cgId, 3, { cookie: sysadminCookie }) : null;
   const zero = await makeProposal('zero', 'Anticipated', 4, { currency: 'USD' });
   const noClient = await makeProposal('noclient', 'SIP', 2, { client: null });
-  if (!ok([sip, exp, com, can, draft, two, twoV2, zero, noClient].every(Boolean), 'SNP setup: proposals created')) return;
+  if (!ok([sip, exp, com, can, draft, two, twoV2, zero, noClient].every(Boolean), `SNP setup: proposals created (errors: ${JSON.stringify(setupErrors)})`)) return;
   await sql('UPDATE cost_grid_versions SET currency_rate = 0 WHERE id = $1', [zero.vId]);
 
   // SNP-02 an on-request snapshot.
