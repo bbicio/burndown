@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
-import { validateWeights, targetChange, sinceLabel, STAGE_TILES, canSubmitTarget, isScheduled, weightsDiff, canSaveWeights, weightsLine } from './pipeline-targets.js';
+import { validateWeights, targetChange, sinceLabel, STAGE_TILES, canSubmitTarget, isScheduled, weightsDiff, canSaveWeights, weightsLine, dayLabel } from './pipeline-targets.js';
 
 const server = createRequire(import.meta.url)('../../api/src/lib/pipeline-reporting.js');
 
@@ -103,5 +103,19 @@ describe("canSaveWeights", () => {
 describe("weightsLine", () => {
   it("joins the four weights", () => {
     expect(weightsLine(W)).toBe("1 · 70 · 90 · 100");
+  });
+});
+
+describe('dayLabel', () => {
+  it('reads a calendar day as that day', () => {
+    expect(dayLabel('2026-12-19')).toBe('Dec 19, 2026');
+  });
+  it('reads a timestamp as its local calendar day, not its UTC day', () => {
+    const ts = new Date(2026, 11, 19, 0, 30).toISOString();
+    expect(dayLabel(ts)).toBe('Dec 19, 2026');
+  });
+  it('gives a dash for an empty value', () => {
+    expect(dayLabel(null)).toBe('—');
+    expect(dayLabel('')).toBe('—');
   });
 });

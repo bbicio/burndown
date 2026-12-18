@@ -764,7 +764,7 @@ window.__cfgApp = Vue.createApp({
     },
 
     fmtDate(iso) {
-      return (iso && window.formatDayText(String(iso).slice(0, 10))) || '—';
+      return window.dayLabel(iso);
     },
   },
 }).component('ph-icon', window.PhIcon).component('cg-select', window.CgSelect).component('cg-date-picker', window.CgDatePicker).mount('#app');

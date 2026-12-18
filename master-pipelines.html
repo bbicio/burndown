@@ -237,8 +237,11 @@
     .mdp-hist-table { width: 100%; }
     .mdp-pill.is-scheduled { background: var(--surface-subtle); color: var(--text-secondary); }
     .mdp-list-table .is-num { white-space: nowrap; }
-    .mdp-gap-pill { display: inline-block; padding: 3px 7px; border-radius: var(--radius-sm); background: var(--pipeline-anticipated-bg); color: var(--pipeline-anticipated-color); font-size: 11.5px; line-height: 1.35; white-space: normal; max-width: 150px; text-align: right; }
-    .mdp-col-target .mdp-gap-link { display: block; margin: 2px 0 0 auto; font-size: 11.5px; font-weight: var(--weight-bold); text-decoration: underline; }
+    .mdp-gap-pill { display: inline-block; padding: 3px 7px; border-radius: var(--radius-sm); background: var(--pipeline-anticipated-bg); color: var(--pipeline-anticipated-color); font-size: 11.5px; line-height: 1.35; white-space: normal; max-width: 150px; }
+    .mdp-col-target .mdp-gap-pill { text-align: right; }
+    .mdp-pcard-target .mdp-gap-pill { justify-self: start; }
+    .mdp-gap-link { justify-self: start; font-size: 11.5px; font-weight: var(--weight-bold); text-decoration: underline; }
+    .mdp-col-target .mdp-gap-link { display: block; margin: 2px 0 0 auto; }
     .mdp-weights-head .btn { white-space: nowrap; flex-shrink: 0; }
     .mdp-weights { margin-top: var(--space-4); padding: var(--space-4); display: grid; gap: var(--space-3); }
     .mdp-weights-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
@@ -265,12 +268,12 @@
     .mdp-pcard-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-4); border-top: 1px solid var(--border-light); }
     .mdp-pot-card-m { padding: var(--space-3) var(--space-4); }
     .mdp-pot-card-m .mdp-pcard-top, .mdp-pot-card-m .mdp-pcard-body { padding-left: 0; padding-right: 0; }
+    .mdp-act-wide { display: inline-flex; }
     @media (max-width: 1279.98px) {
       .mdp-col-pot, .mdp-act-wide { display: none; }
       .mdp-pot-inline { display: block; }
       .mdp-menu-narrow { display: list-item; }
     }
-    .mdp-act-wide { display: inline-flex; }
     @media (min-width: 1024px) and (max-width: 1279.98px) {
       .mdp-col-pots, .mdp-col-ca { display: none; }
       .mdp-sum-grid { grid-template-columns: 1fr; gap: var(--space-3); }

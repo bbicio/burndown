@@ -285,6 +285,7 @@ Pure helpers of the pipeline target and the stage weights on `master-pipelines.h
 
 - `validateWeights(w)`: the client twin of `validateWeights` in `api/src/lib/pipeline-reporting.js` (same rule, same messages; `pipeline-targets.test.js` pins the parity). It is the only part of the server's calculation library with a client twin.
 - `weightsDiff(old, next)`, `canSaveWeights(draft, stored)`, `weightsLine(w)`: the changed stages, the Save-enabled rule and the "1 · 70 · 90 · 100" line of the confirmation; `STAGE_TILES`: the six tiles.
+- `dayLabel(v)`: the page's date text, a `YYYY-MM-DD` day as it is and a timestamp as its local calendar day, not its UTC day.
 - `targetChange(amount, previous)`, `sinceLabel(target)`, `isScheduled(date, today)`, `canSubmitTarget(form, today, currencies)`: the list and form rules of the pipeline target.
 
 Tests: `pipeline-targets.test.js`, `master-pipelines-target-ui.test.js`.

@@ -1,7 +1,7 @@
 // Pure helpers of the pipeline target and stage weights on master-pipelines.html. ES module with a window.* bridge.
 // validateWeights mirrors api/src/lib/pipeline-reporting.js (same rule, same messages; js/lib/pipeline-targets.test.js
 // pins the parity). No other part of the server's calculation library has a client twin.
-import { formatDayText, effectiveDateError } from './dates.js?v=9';
+import { formatDayText, effectiveDateError, todayLocal } from './dates.js?v=9';
 import { readMoneyInput } from './money.js?v=6';
 
 const WEIGHT_KEYS = ['sip', 'expected', 'anticipated', 'committed'];
@@ -70,6 +70,15 @@ export function weightsLine(w) {
   return WEIGHT_KEYS.map(k => w[k]).join(' · ');
 }
 
+// "Dec 19, 2026": a YYYY-MM-DD day as it is; a timestamp as its local calendar day, not its UTC day.
+export function dayLabel(v) {
+  if (!v) return '—';
+  const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return formatDayText(s) || '—';
+  const d = new Date(s);
+  return (Number.isNaN(d.getTime()) ? formatDayText(s.slice(0, 10)) : formatDayText(todayLocal(d))) || '—';
+}
+
 if (typeof window !== 'undefined') {
   window.validateWeights = validateWeights;
   window.targetChange = targetChange;
@@ -80,4 +89,5 @@ if (typeof window !== 'undefined') {
   window.weightsDiff = weightsDiff;
   window.canSaveWeights = canSaveWeights;
   window.weightsLine = weightsLine;
+  window.dayLabel = dayLabel;
 }
