@@ -1213,11 +1213,11 @@ async function testStageWeights() {
 // ── Pipeline target revisions (PTR-01..PTR-17), pipeline reporting cycle 1 ──
 async function testPipelineTargets() {
   section('Pipeline targets');
-  const year = 2094;   // unused elsewhere
+  const year = 2085;   // unused elsewhere
   const day = (offset) => { const d = new Date(Date.now() + offset * 86400000); return d.toISOString().slice(0, 10); };
 
   // Creation needs a target.
-  const noTarget = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
+  const noTarget = await api('POST', '/api/pipeline-years', { year }, adminCookie);
   ok(noTarget.status === 400 && noTarget.data?.code === 'MONEY_RULE', `PTR-01 POST without a target → 400 MONEY_RULE (got ${noTarget.status})`);
   for (const bad of [1e15, 100.123, 0, -5, '1000']) {
     const r = await api('POST', '/api/pipeline-years', { year, target: bad }, adminCookie);
@@ -1262,7 +1262,7 @@ async function testPipelineTargets() {
   ok((await sql('SELECT count(*)::int AS n FROM pipeline_year_targets WHERE pipeline_year_id = $1', [id]))?.[0]?.n === 3, 'PTR-11 revisions are appended, never replaced');
 
   // A legacy year (no revisions) and unknown ids.
-  const legacyYear = 2093;
+  const legacyYear = 2084;
   const ins = await sql('INSERT INTO pipeline_years (year, active) VALUES ($1, false) RETURNING id', [legacyYear]);
   const legacyId = ins?.[0]?.id;
   if (legacyId) {
@@ -1279,7 +1279,7 @@ async function testPipelineTargets() {
   ok((await api('POST', `/api/pipeline-years/${unknown}/targets`, { amount: 1, reason: 'x', effectiveDate: day(1) }, adminCookie)).status === 404, 'PTR-14 POST targets of an unknown year → 404');
 
   // Deleting a year that only has its initial revision still works (and removes the revisions).
-  const delYear = 2092;
+  const delYear = 2083;
   const dy = await api('POST', '/api/pipeline-years', { year: delYear, target: 1000000 }, adminCookie);
   if (dy.data?.id) later('DELETE', `/api/pipeline-years/${dy.data.id}`);
   const dd = await api('DELETE', `/api/pipeline-years/${dy.data?.id}`, null, adminCookie);
