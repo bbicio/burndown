@@ -236,6 +236,10 @@
     .mdp-thead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
     .mdp-hist-table { width: 100%; }
     .mdp-pill.is-scheduled { background: var(--surface-subtle); color: var(--text-secondary); }
+    .mdp-list-table .is-num { white-space: nowrap; }
+    .mdp-gap-pill { display: inline-block; padding: 3px 7px; border-radius: var(--radius-sm); background: var(--pipeline-anticipated-bg); color: var(--pipeline-anticipated-color); font-size: 11.5px; line-height: 1.35; white-space: normal; max-width: 150px; text-align: right; }
+    .mdp-col-target .mdp-gap-link { display: block; margin: 2px 0 0 auto; font-size: 11.5px; font-weight: var(--weight-bold); text-decoration: underline; }
+    .mdp-weights-head .btn { white-space: nowrap; flex-shrink: 0; }
     .mdp-weights { margin-top: var(--space-4); padding: var(--space-4); display: grid; gap: var(--space-3); }
     .mdp-weights-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
     .mdp-wtiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
@@ -412,8 +416,8 @@
                     <span class="fw-semibold">{{ formatMoney(py.target.amount, 'EUR', activeCurrencies) }}</span>
                     <span class="mdp-sub">{{ sinceLabel(py.target) }}</span>
                   </template>
-                  <template v-else><span class="mdp-muted">Set a target to see the gap</span>
-                    <button type="button" class="mdp-link" @click="openTargetForm(py)">Set target</button></template>
+                  <template v-else><span class="mdp-gap-pill">Set a target to see the gap</span>
+                    <button type="button" class="mdp-link mdp-gap-link" @click="openTargetForm(py)">Set target</button></template>
                   <span v-if="py.scheduledTarget" class="mdp-sub">Scheduled {{ fmtDate(py.scheduledTarget.effectiveDate) }}</span>
                   <span class="mdp-sub mdp-pot-inline">POT {{ +(yearTotals[py.year] || {}).pot_total > 0 ? formatMoney(yearTotals[py.year].pot_total, 'EUR', activeCurrencies) : '—' }}</span>
                 </td>
@@ -550,8 +554,8 @@
               <span class="fw-semibold">{{ formatMoney(py.target.amount, 'EUR', activeCurrencies) }}</span>
               <span class="mdp-sub">{{ sinceLabel(py.target) }}</span>
             </template>
-            <template v-else><span class="mdp-muted">Set a target to see the gap</span>
-              <button type="button" class="mdp-link" @click="openTargetForm(py)">Set target</button></template>
+            <template v-else><span class="mdp-gap-pill">Set a target to see the gap</span>
+              <button type="button" class="mdp-link mdp-gap-link" @click="openTargetForm(py)">Set target</button></template>
             <span v-if="py.scheduledTarget" class="mdp-sub">Scheduled {{ fmtDate(py.scheduledTarget.effectiveDate) }}</span>
           </div>
           <div class="mdp-pcard-body" @click="go({ year: py.year })">
@@ -640,7 +644,7 @@
         <div class="mdp-weights-head">
           <div>
             <h3 class="mdp-card-title">Stage weights</h3>
-            <p class="mdp-muted mb-0">Applies to every pipeline. Reports show a Weighted reading; snapshots keep the weights in force when they were taken.</p>
+            <p class="md-card-desc mb-0">Applies to every pipeline. Reports show a Weighted reading; snapshots keep the weights in force when they were taken.</p>
           </div>
           <button v-if="sw.stored && !sw.editing" type="button" class="btn btn-outline-secondary btn-sm" @click="startEditWeights">Edit weights</button>
         </div>
