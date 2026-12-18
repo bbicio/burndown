@@ -17,6 +17,17 @@ A deal row is a proposal whose reference version (`potVersionsCte()`, `api/src/l
 
 Totals come from `aggregateDeals` ([docs/api/lib.md](lib.md), `pipeline-reporting.js`): `total` and `weighted` over SIP, Expected, Anticipated and Committed; Canceled is counted in `stages` and stays out of both. A deal's weight is its stage's weight in the snapshot header.
 
+## Month-end job — `api/src/services/pipeline-snapshot-worker.js`
+
+Started by `api/src/index.js` after `app.listen`, next to the profile worker; `[pipeline-snapshot-worker] started (tick every 60 s)` in the API log.
+
+- Every 60 s, unless a tick is still running, `tickOnce()` takes the Rome day (`todayInRome`), its target month end (`lastMonthEnd`: the last day of the month before), reads `monthEndState` from the database and asks `monthEndDue`.
+- Due means: no `month_end` snapshot for that date, no recorded failure for it, and today at most 7 days after it. The first tick after midnight of the 1st in `Europe/Rome` takes it with `trigger = 'automatic'` and `taken_by` null.
+- After a stop longer than 7 days, or for any older month end, nothing is taken automatically; `POST /api/pipeline-snapshots/retry` takes the last month end on request, whatever its age.
+- A failure is recorded in `pipeline_snapshot_runs` by `takeMonthEnd` and never retried by the job. An error of a tick is logged as `[pipeline-snapshot-worker] tick: …` and the process goes on.
+
+Tests: `pipeline-snapshot-worker.test.js` (`tickOnce` with injected state and capture); the capture itself through `retry` (`SNP-07`, `SNP-12`).
+
 ## Routes
 
 Every route is `requireAuth, requireAdmin`. The router is mounted once on `/api` with full paths, before `configRoutes`. `year` is a four-digit integer, otherwise `400`.

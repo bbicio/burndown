@@ -48,4 +48,5 @@ Things to verify the first time the app runs outside a development machine, and 
 ## Known limits to accept or plan for
 
 - [ ] The rate-limit counters of `api/src/routes/auth.js` (failed logins, codes sent, rectification requests, forgot-password, wrong current passwords) live in the API process: a restart resets them, and a second API instance would count separately.
+- [ ] The month-end pipeline snapshot job runs inside the API (`[pipeline-snapshot-worker] started` in `docker logs pdash-api`). It takes the last month end only within 7 days of it: after a longer stop, that month end is taken only with `POST /api/pipeline-snapshots/retry`, and older month ends never.
 - [ ] Automated tools that log in (`scripts/shoot.mjs`, `api/src/scripts/seed-planning-golden.js`) need a trusted device minted on that environment; see `docs/scripts/shoot.md`.

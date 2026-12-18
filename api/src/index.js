@@ -95,4 +95,5 @@ app.use(errorHandler);
 app.listen(PORT, () => {
   console.log(`PDash API running on port ${PORT}`);
   require('./services/profile-worker').start();
+  require('./services/pipeline-snapshot-worker').start();
 });
