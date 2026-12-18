@@ -117,5 +117,6 @@ describe('dayLabel', () => {
   it('gives a dash for an empty value', () => {
     expect(dayLabel(null)).toBe('—');
     expect(dayLabel('')).toBe('—');
+    expect(dayLabel('not a date')).toBe('—');
   });
 });
