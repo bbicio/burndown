@@ -1150,6 +1150,66 @@ async function testPipelineYears() {
   ok((await offersFor(adminCookie, emptyYear)) === 0, 'PY-14 year with no proposals has offers = 0');
 }
 
+// ── Pipeline stage weights (SW-01..SW-05), pipeline reporting cycle 1 ──
+async function testStageWeights() {
+  section('Pipeline stage weights');
+  const path = '/api/app-settings/stage-weights';
+  const keys = ['sip', 'expected', 'anticipated', 'committed'];
+  const g1 = await api('GET', path, null, adminCookie);
+  const initial = g1.data;
+  if (!ok(g1.status === 200 && keys.every(k => Number.isInteger(initial?.[k])) && Number.isInteger(initial?.version),
+    `SW-01 GET as admin → 200 with four whole weights and a version (got ${g1.status}, ${JSON.stringify(initial)})`)) return;
+  ok(initial.version > 0 || (initial.sip === 1 && initial.expected === 70 && initial.anticipated === 90 && initial.committed === 100),
+    'SW-01 an untouched row holds the defaults 1 / 70 / 90 / 100');
+  const logCount = async () => (await sql(`SELECT count(*)::int AS n FROM change_log WHERE entity_type = 'pipeline_stage_weights'`))?.[0]?.n;
+  try {
+    // SW-02
+    const logBefore = await logCount();
+    const next = { sip: 2, expected: 60, anticipated: 80, committed: 95 };
+    const p2 = await api('PUT', path, { ...next, version: initial.version }, adminCookie);
+    ok(p2.status === 200 && keys.every(k => p2.data?.[k] === next[k]) && p2.data?.version === initial.version + 1,
+      `SW-02 PUT → 200 with the values and version +1 (got ${p2.status}, ${JSON.stringify(p2.data)})`);
+    ok((await logCount()) === logBefore + 1, 'SW-02 one change_log row');
+    const g2 = await api('GET', path, null, adminCookie);
+    ok(keys.every(k => g2.data?.[k] === next[k]) && g2.data?.version === initial.version + 1, 'SW-02 GET returns what was saved');
+
+    // SW-03
+    const current = g2.data;
+    const logMid = await logCount();
+    const bad = [
+      [{ ...next, anticipated: 50 }, 'anticipated'],
+      [{ ...next, expected: 1 }, 'expected'],
+      [{ ...next, sip: 61 }, 'expected'],
+      [{ ...next, committed: 101 }, 'committed'],
+      [{ ...next, sip: -1 }, 'sip'],
+      [{ ...next, sip: 1.5 }, 'sip'],
+      [{ ...next, expected: '60' }, 'expected'],
+      [{ sip: 1, expected: 70, anticipated: 90 }, 'committed'],
+    ];
+    for (const [body, field] of bad) {
+      const r = await api('PUT', path, { ...body, version: current.version }, adminCookie);
+      ok(r.status === 400 && r.data?.code === 'SETTING_RULE' && r.data?.field === field && typeof r.data?.error === 'string',
+        `SW-03 ${JSON.stringify(body)} → 400 SETTING_RULE on ${field} (got ${r.status}, ${JSON.stringify(r.data)})`);
+    }
+    const after = (await api('GET', path, null, adminCookie)).data;
+    ok(after.version === current.version && (await logCount()) === logMid, 'SW-03 the refused saves changed no version and wrote no change_log row');
+
+    // SW-04
+    const r4 = await api('PUT', path, { ...next, version: current.version - 1 }, adminCookie);
+    ok(r4.status === 409 && r4.data?.code === 'STALE' && r4.data?.version === current.version, `SW-04 an old version → 409 STALE with the current version (got ${r4.status})`);
+
+    // SW-05
+    const plain = await getPlainUserCookie();
+    if (plain) {
+      ok((await api('GET', path, null, plain)).status === 403, 'SW-05 GET as a plain user → 403');
+      ok((await api('PUT', path, { ...next, version: current.version }, plain)).status === 403, 'SW-05 PUT as a plain user → 403');
+    } else fail('SW-05 setup: no plain-user session');
+  } finally {
+    const v = (await api('GET', path, null, adminCookie)).data?.version;
+    await api('PUT', path, { ...Object.fromEntries(keys.map(k => [k, initial[k]])), version: v }, adminCookie);
+  }
+}
+
 // ── Pipeline target revisions (PTR-01..PTR-17), pipeline reporting cycle 1 ──
 async function testPipelineTargets() {
   section('Pipeline targets');
@@ -7198,6 +7258,7 @@ async function main() {
     await testSecurity();
     await testPipelineYears();
     await testPipelineTargets();
+    await testStageWeights();
     await testClients();
     await testClientGroups();
     await testMasterDataRules();

@@ -176,7 +176,7 @@ api/src/routes/users.js  — PATCH /:id (role/status), POST /:id/anonymize, DELE
 api/src/routes/exports.js — POST /api/exports/{portfolio|cost-grids|ratecards} + GET /api/exports/phasing. Detail: [docs/api/exports.md](docs/api/exports.md).
 api/src/routes/timesheets.js     — GET / (summary), POST /upload (.xlsx-only + role/task validation gate), DELETE /:projectCode. Full narrative: [docs/api/timesheets.md](docs/api/timesheets.md).
 api/src/routes/notifications.js  — SSE stream, CRUD, push; exports { router, pushToUser, createNotification }. Full narrative: [docs/api/notifications.md](docs/api/notifications.md).
-api/src/routes/app-settings.js   — App-wide settings routes, incl. Terms & Conditions storage/version history (GET/PUT /terms, /terms/draft, /terms/versions). Full narrative: [docs/api/app-settings.md](docs/api/app-settings.md).
+api/src/routes/app-settings.js   — App-wide settings routes, incl. Terms & Conditions storage/version history (GET/PUT /terms, /terms/draft, /terms/versions) and the pipeline stage weights (`/stage-weights`). Full narrative: [docs/api/app-settings.md](docs/api/app-settings.md).
 api/src/routes/reset.js          — GET /api/admin/reset/scopes + POST /api/admin/reset/:scope (**sysadmin-exclusive** bulk delete); also cost-grid single-proposal delete + owner reassignment. Full narrative: [docs/api/reset.md](docs/api/reset.md).
 api/src/routes/resources.js — resource registry CRUD (backs `team.html`), the actuals-owner-name matching queue, and `GET /:id/profile`; all `requireAuth, requireAdmin`. Full narrative: [docs/api/resources.md](docs/api/resources.md).
 api/src/routes/profile-jobs.js — the profile queue console API (`requireAuth, requireAdmin`). See [docs/api/profile-engine.md](docs/api/profile-engine.md).

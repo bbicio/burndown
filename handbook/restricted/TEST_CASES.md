@@ -556,6 +556,11 @@
 | PTR-10 | Unknown year | `GET` and `POST …/targets` of an unknown id | 404 | ✓ |
 | PTR-11 | A year with only its initial revision can be deleted | `DELETE /api/pipeline-years/:id` of a fresh year | 200; its revisions are removed with it | ✓ |
 | PTR-12 | Only admins see and write targets | `GET` list, `GET`/`POST …/targets` as a plain user | The list has no `target`/`scheduledTarget`; the other two answer 403 | ✓ |
+| SW-01 | Stage weights are readable (2026-12-18) | `GET /api/app-settings/stage-weights` as admin | 200 with four whole weights and a `version`; an untouched row is 1 / 70 / 90 / 100 | ✓ |
+| SW-02 | Weights are saved through the save contract | `PUT` `{ sip: 2, expected: 60, anticipated: 80, committed: 95, version }` | 200 with the values and version +1; one `change_log` row; `GET` returns them | ✓ |
+| SW-03 | Invalid weights are refused | `PUT` with a decreasing pair, a value of 101, `-1`, `1.5`, `"60"`, and with `committed` missing | Each 400 `SETTING_RULE` naming the field; version and `change_log` unchanged | ✓ |
+| SW-04 | A stale weights save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
+| SW-05 | Only admins read or write the weights | `GET` and `PUT` as a plain user | 403 | ✓ |
 ---
 
 ## 7a. Configuration (`config.html`) — Navigation
