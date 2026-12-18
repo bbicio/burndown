@@ -419,26 +419,26 @@
   <div class="ta-convo">
   <div class="ta-setup">
     <div class="ta-setup-row">
-      <select class="form-select form-select-sm ta-select" ref="taSelect" aria-label="Project" v-model="taProjectId" :disabled="taBusy" @change="taNewChat()">
-        <option value="">Select a project…</option>
+      <select class="form-select form-select-sm ta-select" ref="taSelect" aria-label="Project" v-model="taProjectId" :disabled="taBusy">
+        <option value="">No project — general questions</option>
         <option v-for="o in taProjectOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
       </select>
       <button type="button" class="btn btn-primary btn-sm" :disabled="!taProjectId || taBusy" @click="taRank()">Calculate team</button>
       <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="taBusy" @click="taNewChat()">New chat</button>
     </div>
-    <div v-if="taProjectId && !taMessages.length" class="ta-starters">
+    <div v-if="!taMessages.length" class="ta-starters">
       <button v-for="s in taStarters" :key="s" type="button" class="ta-starter" :disabled="taBusy" @click="taInput = s">{{ s }}</button>
     </div>
-    <div v-if="!taProjectId" class="ta-hint">What do you want to do? Pick a project already in Planning, then ask for a team or press "Calculate team".</div>
+    <div v-if="!taProjectId" class="ta-hint">Ask about workload, project plans, role demand or unplanned work. Pick a project to also build its team.</div>
   </div>
   <div class="ta-chat" ref="taChatEl" v-if="taMessages.length || taBusy">
     <div v-for="(m, i) in taMessages" :key="i" :class="['ta-msg', m.role === 'user' ? 'ta-msg--user' : 'ta-msg--bot']"
          v-html="renderChatText(m.content)"></div>
     <div v-if="taBusy" class="ta-msg ta-msg--bot ta-msg--busy"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Working…</div>
   </div>
-  <div class="ta-composer" v-if="taProjectId">
+  <div class="ta-composer">
     <textarea v-model="taInput" class="form-control form-control-sm" rows="2" :disabled="taBusy" aria-label="Message"
-      placeholder="e.g. exclude Mario and only people with oncology experience"
+      :placeholder="taProjectId ? 'e.g. exclude Mario and only people with oncology experience' : 'e.g. who is free in the next 4 weeks?'"
       @keydown.enter="e => { if (shouldSendOnEnter(e)) { e.preventDefault(); taSend(); } }"></textarea>
     <button type="button" class="btn btn-primary btn-sm ta-send" :disabled="taBusy || !taInput.trim()" @click="taSend()">
       <span v-if="taBusy" class="spinner-border spinner-border-sm" role="status" aria-label="Sending"></span><span v-else>Send</span>
@@ -574,7 +574,7 @@
 <script type="module" src="js/lib/planning-calc.js?v=5"></script>
 <script type="module" src="js/lib/planning-model-ui.js?v=1"></script>
 <script type="module" src="js/lib/planning-rows.js?v=6"></script>
-<script type="module" src="js/lib/team-assistant-ui.js?v=7"></script>
+<script type="module" src="js/lib/team-assistant-ui.js?v=8"></script>
 <script defer src="js/clients.js?v=1"></script>
 <script defer src="js/programs.js"></script>
 <script defer src="js/portfolio.js?v=2"></script>
@@ -589,7 +589,7 @@
 
 <script type="module" src="js/pages/planning-overrides.js?v=1"></script>
 
-<script src="js/pages/planning.js?v=4"></script>
+<script src="js/pages/planning.js?v=5"></script>
 
 </body>
 </html>

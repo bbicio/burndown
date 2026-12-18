@@ -182,15 +182,13 @@ api/src/routes/resources.js — resource registry CRUD (backs `team.html`), the 
 api/src/routes/profile-jobs.js — the profile queue console API (`requireAuth, requireAdmin`). See [docs/api/profile-engine.md](docs/api/profile-engine.md).
 api/src/routes/topics.js — `/api/topics`, `requireAuth, requireAdmin`: the shared, admin-curated competence vocabulary extracted from project/task descriptions. Full narrative: [docs/api/topics.md](docs/api/topics.md).
 api/src/routes/planning.js       — `POST /api/planning/model`, `requireAuth`: the server-side calculation behind `planning.html`'s three views. Full narrative: [docs/api/planning-model.md](docs/api/planning-model.md).
-api/src/routes/planning-assistant.js — `POST /api/planning-assistant/rank` and `/chat`, `requireAuth, requireAdmin`: the Team assistant's three team tables. Full narrative: [docs/api/planning-assistant.md](docs/api/planning-assistant.md).
+api/src/routes/planning-assistant.js — `POST /api/planning-assistant/rank` and `/chat`, `requireAuth, requireAdmin`: the Team assistant's three team tables and general planning questions; `projectId` optional on `/chat`. Full narrative: [docs/api/planning-assistant.md](docs/api/planning-assistant.md).
 api/src/lib/              — pure functions extracted for unit testing (node:test, run via `npm test`/`node --test`
                             from `api/`), mirroring the frontend's `js/lib/` convention. The module-by-module index
                             and history: [docs/api/lib.md](docs/api/lib.md). project-rules.js + version-lock.js have
                             their own section below ("Project currency lock").
-api/src/services/        — email (nodemailer) and jwt, plus resource-matching, profile-engine/worker, llm,
-                            planning-assistant, planning-data, topic-extraction, users, and versioned-write +
-                            saved-entities ("Save contract"). Index and detail:
-                            [docs/api/services.md](docs/api/services.md).
+api/src/services/        — the backend services (email, jwt, llm, planning-questions…), among them versioned-write +
+                            saved-entities ("Save contract"). Index and detail: [docs/api/services.md](docs/api/services.md).
 api/src/middleware/auth.js — `requireAuth` (JWT cookie → `req.user`; re-reads status, role and
                             `password_changed_at` from the DB on every request — `api/src/lib/session.js`),
                             `requireAdmin` (`role === 'admin' || role === 'sysadmin'`), `requireSysAdmin`

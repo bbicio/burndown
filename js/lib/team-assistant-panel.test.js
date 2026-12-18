@@ -323,3 +323,68 @@ describe('Team assistant panel — phone header (visual check, 2026-12-15)', () 
     expect(phone).toMatch(/\.ta-title\s*\{[^}]*white-space:\s*nowrap/);
   });
 });
+
+describe('Team assistant panel — questions without a project (2026-12-18)', () => {
+  const panel = panelHtml();
+
+  it('starts on "No project — general questions" and resets the chat from a watcher, not @change', () => {
+    expect(panel).toMatch(/<option value="">No project — general questions<\/option>/);
+    expect(panel).not.toContain('@change="taNewChat()"');
+    expect(pageJs).toMatch(/taProjectId\(next, prev\) \{ if \(!window\.keepsChat\(prev, next\)\) this\.taNewChat\(\); \}/);
+  });
+
+  it('keeps the composer without a project; Calculate team still needs one', () => {
+    expect(panel).toContain('class="ta-composer"');
+    expect(panel).not.toMatch(/class="ta-composer"[^>]*v-if="taProjectId"|v-if="taProjectId"[^>]*class="ta-composer"/);
+    expect(panel).toContain(':disabled="!taProjectId || taBusy" @click="taRank()"');
+  });
+
+  it('shows the invitation and the starters without a project', () => {
+    const hint = panel.match(/<div v-if="!taProjectId" class="ta-hint">([^<]*)<\/div>/);
+    expect(hint).not.toBeNull();
+    expect(hint[1]).toBe('Ask about workload, project plans, role demand or unplanned work. Pick a project to also build its team.');
+    expect(panel).toMatch(/<div v-if="!taMessages\.length" class="ta-starters">/);
+    expect(pageJs).toContain('taStarters() { return starterPrompts(this.taRoles, { withProject: !!this.taProjectId }); }');
+  });
+
+  it('the filter watcher resets the selection without a second taNewChat', () => {
+    const w = (pageJs.match(/taProjectOptions\(\) \{\s*if \(!window\.selectionStillValid[\s\S]*?\n\s*\},/) || [''])[0];
+    expect(w).not.toBe('');
+    expect(w).toContain("this.taProjectId = '';");
+    expect(w).not.toContain('taNewChat');
+  });
+
+  async function send(vm0, { reply = 'ok', changeTo } = {}) {
+    await import('./team-assistant-ui.js');
+    globalThis.localYmd = () => '2099-01-14';
+    const bodies = [];
+    const vm = {
+      taInput: 'Who is free?', taBusy: false, taMessages: [], taParams: {}, taError: null, taChatSeq: 0, $refs: {}, $nextTick: () => {},
+      taApply() { this.applied = true; },
+      async taCall(kind, body) { bodies.push({ kind, body }); if (changeTo !== undefined) changeTo(this); return { reply }; },
+      ...vm0,
+    };
+    await pageMethod('async taSend() {').call(vm);
+    return { vm, bodies };
+  }
+
+  it('taSend sends projectId null without a project', async () => {
+    const { vm, bodies } = await send({ taProjectId: '' });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].kind).toBe('chat');
+    expect(bodies[0].body.projectId).toBe(null);
+    expect(vm.taMessages.map(m => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('keeps a reply sent without a project that arrives after the first project is picked', async () => {
+    const { vm } = await send({ taProjectId: '' }, { changeTo: v => { v.taProjectId = 'p1'; } });
+    expect(vm.taMessages.map(m => m.role)).toEqual(['user', 'assistant']);
+    expect(vm.applied).toBe(true);
+  });
+
+  it('drops a reply when the chat was reset meanwhile (another project, New chat)', async () => {
+    const { vm } = await send({ taProjectId: '' }, { changeTo: v => { v.taProjectId = 'p2'; v.taChatSeq++; v.taMessages = []; } });
+    expect(vm.taMessages).toEqual([]);
+    expect(vm.applied).toBeUndefined();
+  });
+});

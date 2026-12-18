@@ -1071,7 +1071,7 @@ No `DELETE` exists for lists or items — see `resources` vs `attribute_lists`/`
 | GET | /api/reporting/planning | ✅ | Resource planning aggregates |
 | POST | /api/planning/model | ✅ | (2026-09-30, Cycle A) The hours calculation behind `planning.html`'s three views, computed server-side. Body `{ view: 'role'\|'project'\|'owner', projectIds, teams?, from, to, asOf, pulse }`; visibility = same rule as `GET /api/projects` (unknown / not-visible ids are ignored silently); returns the projection of the requested view plus `ownerStatus`. Data-only 30 s cache cleared by a write-middleware in `api/src/index.js`. See `docs/api/planning-model.md` |
 | POST | /api/planning-assistant/rank | ✅ admin | (2026-09-30, Cycle B) `{ projectId, asOf, params }` → `{ requirement, tables, params }`: the best / alternative / available team tables per required role and the proposed team, one person per role under capacity (deterministic, no LLM). 400 invalid body/params, 404 unknown project, 422 project without planned role hours. Full narrative: `docs/api/planning-assistant.md` |
-| POST | /api/planning-assistant/chat | ✅ admin | (2026-09-30, Cycle B) `{ projectId, asOf, params, messages }` → `{ reply, params, tables, requirement }`: LLM (Anthropic, server key) with tools `rank_team`/`explain_resource`; 503 `Assistant unavailable` when `ANTHROPIC_API_KEY` is unset or the call fails |
+| POST | /api/planning-assistant/chat | ✅ admin | (2026-09-30, Cycle B) `{ projectId?, asOf, params, messages }` → `{ reply, params, tables, requirement }`: LLM (Anthropic, server key) with tools `rank_team`/`explain_resource` and, since 2026-12-18, the read-only planning tools `person_load`/`load_overview`/`project_plan`/`role_demand`; without `projectId` (absent or `null`) only the planning tools, answer `{ reply, params: {}, tables: null, requirement: null, notes: [] }`; `projectId` `""`/non-string → 400; 503 `Assistant unavailable` when `ANTHROPIC_API_KEY` is unset or the call fails |
 | GET | /api/reporting/pipeline | ✅ | Pipeline kanban data |
 | GET | /api/reporting/phasing?year= | admin | Monthly hours+amount breakdown for all versions in the year (all pipeline stages) |
 | GET | /api/reporting/project-phasing?year= | admin | Same breakdown read directly from `projects.phasing` (reflects Reforecast if run+saved); excludes Draft and Canceled |
@@ -1259,7 +1259,7 @@ burndown/
       lib/                ← pure functions for unit testing (node:test), mirroring the frontend's js/lib/. Detail: docs/api/lib.md
       middleware/         ← auth guard: requireAuth, requireAdmin, requireSysAdmin (see §3.1), liveRole(userId), sessionRowError(claims)
       db/                 ← PostgreSQL pool client, migrations/
-      services/           ← email, jwt, passwords, resource-matching, profile-engine/worker, llm, planning-assistant, planning-data, topic-extraction, two-step, users. Index: docs/api/services.md
+      services/           ← email, jwt, passwords, resource-matching, profile-engine/worker, llm, planning-assistant, planning-data, planning-questions, topic-extraction, two-step, users, cost-grid-save, project-save, versioned-write, saved-entities. Index: docs/api/services.md
       create-admin.js     ← CLI bootstrap: create/reset admin user (always role='admin')
       promote-sysadmin.js ← CLI: promote an existing user to role='sysadmin'
     Dockerfile

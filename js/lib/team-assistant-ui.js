@@ -36,7 +36,16 @@ export function projectOptions(projects) {
     .map(p => ({ id: p.id, label: p.name || p.id }));
 }
 
-export function starterPrompts(roles) {
+// Without a project the chat answers general planning questions (spec 2026-12-17-team-assistant-planning-questions §6).
+export const GENERAL_STARTERS = [
+  'Who is free in the next 4 weeks?',
+  'Who is overloaded this month?',
+  'How is project … planned?',
+  'Which roles have unplanned hours in the next 4 weeks?',
+];
+
+export function starterPrompts(roles, { withProject = true } = {}) {
+  if (!withProject) return [...GENERAL_STARTERS];
   const first = (roles && roles[0]) || 'a role';
   return [
     'Show the best team for this project',
@@ -52,8 +61,16 @@ export function tableTitle(key) {
 }
 
 // A response that belongs to a project other than the one now selected must be discarded.
-export function isStaleResponse(requestedProjectId, currentProjectId) {
-  return requestedProjectId !== currentProjectId;
+// keepsFromNone: a chat started without a project continues on the first project picked (keepsChat), so its reply is kept.
+export function isStaleResponse(requestedProjectId, currentProjectId, { keepsFromNone = false } = {}) {
+  const from = requestedProjectId || '', to = currentProjectId || '';
+  if (keepsFromNone && keepsChat(from, to)) return false;
+  return from !== to;
+}
+
+// Changing the selected project keeps the conversation only from "no project" to a project; any other change starts a new chat.
+export function keepsChat(fromId, toId) {
+  return !fromId && !!toId;
 }
 
 // What /chat receives: the last 20 real exchanges ({ role, content } only); local error bubbles never go back to the server.
@@ -77,6 +94,7 @@ export const TEAM_ASSISTANT_HELP = {
   title: 'How the Team assistant works',
   items: [
     { term: 'How it works', text: 'Pick a project that is in Planning, then press Calculate team or ask in the chat. The server ranks people from their actuals (hours in the role, matching tags, similar tasks, topics) and from their free hours: a 32 h week minus their load on other projects. The chat turns your sentences into constraints and explains the result; it never computes scores. Proposed team picks one person per role, best score first, without going over the free hours of anyone; a role nobody can take says why.' },
+    { term: 'General questions', text: 'Without a project, ask about workload (one person, or who is free or overloaded), how a project is planned, the hours each role needs and the work nobody owns yet. Free and overloaded are measured against a 32 h week; without a period in the question the answer covers the 4 weeks from this Monday, and it says which Planning view the numbers come from. Pick a project at any time to also build its team: the conversation continues.' },
     { term: 'Best team', text: "People with the project's role, ranked by score." },
     { term: 'Alternative team', text: 'People with another role whose experience scores at least 30.' },
     { term: 'Available team', text: "The same candidates, re-ranked by score weighted by their free hours over the project's window." },
@@ -176,6 +194,7 @@ window.projectOptions = projectOptions;
 window.starterPrompts = starterPrompts;
 window.tableTitle = tableTitle;
 window.isStaleResponse = isStaleResponse;
+window.keepsChat = keepsChat;
 window.chatPayload = chatPayload;
 window.selectionStillValid = selectionStillValid;
 window.shouldSendOnEnter = shouldSendOnEnter;

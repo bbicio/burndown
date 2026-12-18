@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // rows the search forces open but the user collapsed; all three emptied whenever any search changes
         suppressed: { byrole: new Set(), byproject: new Set(), byowner: new Set() },
         legendOpen: false, isTablet: false, isPhone: false, phonePeriodIdx: 0, phoneIdxReset: true, projectQuery: '', periodMenuOpen: false,
-        taOpen: false, taProjectId: '', taMessages: [], taInput: '', taBusy: false, taTables: null, taParams: {}, taError: null, taRoles: [], taNotes: [],
+        taOpen: false, taProjectId: '', taMessages: [], taInput: '', taBusy: false, taTables: null, taParams: {}, taError: null, taRoles: [], taNotes: [], taChatSeq: 0,
         // taFull: the panel's full-screen choice, kept for the visit (closing the panel does not reset it), never stored
         taHelpOpen: false, taFull: false,
       };
@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // false only after it, so reading it makes this computed re-evaluate once the user is known.
       isAdminUser() { this.loading; return ['admin', 'sysadmin'].includes(window.__navUser?.role); },
       taProjectOptions() { this.refreshTick; return projectOptions(this.eligibleProjects); },
-      taStarters() { return starterPrompts(this.taRoles); },
+      taStarters() { return starterPrompts(this.taRoles, { withProject: !!this.taProjectId }); },
       taHelp() { return window.TEAM_ASSISTANT_HELP; },
       allPipelines() {
         this.refreshTick; // reactive dependency
@@ -410,7 +410,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       proposalView(e) { return window.proposalView(e); },
       sectionTitle(s) { return window.sectionTitle(s); },
       notesText(n) { return window.notesText(n); },
-      taNewChat() { this.taMessages = []; this.taInput = ''; this.taTables = null; this.taParams = {}; this.taError = null; this.taRoles = []; this.taNotes = []; },
+      taNewChat() { this.taChatSeq++; this.taMessages = []; this.taInput = ''; this.taTables = null; this.taParams = {}; this.taError = null; this.taRoles = []; this.taNotes = []; },
       async taCall(path, payload) {
         const res = await fetch(`/api/planning-assistant/${path}`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
@@ -442,21 +442,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
       async taSend() {
         const text = this.taInput.trim();
-        if (!text || !this.taProjectId || this.taBusy) return;
+        if (!text || this.taBusy) return;
         const projectId = this.taProjectId;
+        const seq = this.taChatSeq;
+        // A reply belongs to this chat if no new chat started meanwhile (New chat, another project) and its project still applies.
+        const current = () => seq === this.taChatSeq && !isStaleResponse(projectId, this.taProjectId, { keepsFromNone: true });
         this.taMessages.push({ role: 'user', content: text });
         this.taInput = ''; this.taBusy = true; this.taError = null;
         try {
           const data = await this.taCall('chat', {
-            projectId, asOf: localYmd(new Date()), params: this.taParams, messages: chatPayload(this.taMessages),
+            projectId: projectId || null, asOf: localYmd(new Date()), params: this.taParams, messages: chatPayload(this.taMessages),
           });
-          if (!isStaleResponse(projectId, this.taProjectId)) {
+          if (current()) {
             this.taMessages.push({ role: 'assistant', content: data.reply });
             this.taApply(data);
           }
         } catch (err) {
           // local: true keeps this bubble out of the history sent back to the server (chatPayload).
-          if (!isStaleResponse(projectId, this.taProjectId)) this.taMessages.push({ role: 'assistant', local: true, content: `Sorry, the assistant could not answer (${err.message}). You can still press "Calculate team".` });
+          if (current()) this.taMessages.push({ role: 'assistant', local: true, content: `Sorry, the assistant could not answer (${err.message}).${this.taProjectId ? ' You can still press "Calculate team".' : ''}` });
         } finally {
           this.taBusy = false;
           this.$nextTick(() => { const el = this.$refs.taChatEl; if (el) el.scrollTop = el.scrollHeight; });
@@ -796,13 +799,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       taOpen(open) {
         this.$nextTick(() => { (open ? this.$refs.taSelect : this.$refs.taOpenBtn)?.focus(); });
       },
+      // Changing project starts a new chat, except from "no project" to a project: the conversation continues.
+      taProjectId(next, prev) { if (!window.keepsChat(prev, next)) this.taNewChat(); },
       // The assistant's project select follows the page filters; if a filter removes the selected
-      // project, reset to "no project" (same effect as changing project) instead of leaving chat/tables
-      // for a project that is no longer selectable.
+      // project, reset to "no project" instead of leaving chat/tables for a project that is no longer
+      // selectable (the taProjectId watcher starts the new chat).
       taProjectOptions() {
         if (!window.selectionStillValid(this.taProjectId, this.taProjectOptions)) {
           this.taProjectId = '';
-          this.taNewChat();
         }
       },
     },
