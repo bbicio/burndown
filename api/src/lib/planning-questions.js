@@ -7,7 +7,7 @@
 // Every tool returns a serialisable object and never throws for an input of the LLM.
 const { computePlanningModel } = require('./planning-compute');
 const { getCalendarWeeks, isoDate, mondayOnOrBefore, addDays, dateKey, parseTaskDate } = require('./planning-calendar');
-const { loadByResource, availabilityForWindow, capWindow, WEEKLY_TARGET_HOURS } = require('./team-load');
+const { loadByResource, availabilityForWindow, capWindow, WEEKLY_TARGET_HOURS, MAX_WINDOW_WEEKS } = require('./team-load');
 const { normalizeName, matchOwner } = require('./match-resource');
 const { PLACEHOLDER } = require('./planning-model');
 
@@ -112,11 +112,15 @@ function resolveProject(text, projects) {
   return { error: 'not-found' };
 }
 
+// The projects planning.html shows (its eligibleProjects): not Canceled, not Completed.
+const openProjectIds = ctx => [...ctx.data.projects.values()]
+  .filter(p => p.pipeline !== 'Canceled' && p.status !== 'Completed').map(p => p.id);
+
 // ── By Owner ────────────────────────────────────────────────────────────────────────────────
 
 function ownerModel(ctx, period, asOf) {
   return computePlanningModel(ctx.data, null, {
-    view: 'owner', projectIds: [...ctx.data.projects.keys()], teams: [],
+    view: 'owner', projectIds: openProjectIds(ctx), teams: [],
     from: isoDate(period.from), to: isoDate(period.to), asOf: isoDate(asOf), pulse: false,
   });
 }
@@ -237,7 +241,7 @@ function loadOverview(ctx, input, { asOf }) {
   for (const [name, om] of Object.entries(model.ownerMap)) {
     if (name === PLACEHOLDER) continue;
     const m = matchOwner(name, ctx.matchCtx);
-    if (m.kind === 'alias' || m.kind === 'matched') continue;
+    if (m.kind === 'alias' || m.kind === 'matched' || m.kind === 'ignored') continue;
     unlinkedHours += sumWeekly(om.weekTotals);
   }
 
@@ -283,7 +287,15 @@ function projectPlan(ctx, input, { asOf }) {
   if (!span) return { error: 'no-dates' };
 
   const startD = isoDate(span.start), asOfD = isoDate(asOf);
-  const win = capWindow({ from: startD < asOfD ? startD : asOfD, to: isoDate(span.end) });
+  // At most 104 weeks (capWindow): starting late enough to reach the project end, never after asOf's Monday.
+  const endD = isoDate(span.end);
+  const reachRaw = addDays(endD, -(MAX_WINDOW_WEEKS * 7 - 1));
+  const reachMonday = mondayOnOrBefore(reachRaw);
+  const reachEnd = reachMonday < reachRaw ? addDays(reachMonday, 7) : reachMonday;
+  const asOfMonday = mondayOnOrBefore(asOfD);
+  const earliest = startD < asOfD ? startD : asOfD;
+  const latest = reachEnd < asOfMonday ? reachEnd : asOfMonday;
+  const win = capWindow({ from: earliest > latest ? earliest : latest, to: endD });
   const period = { from: dateKey(win.from), to: dateKey(win.to < win.from ? win.from : win.to) };
   const model = computePlanningModel(ctx.data, null, {
     view: 'project', projectIds: [proj.id], teams: [], from: win.from, to: isoDate(period.to), asOf: asOfD, pulse: false,
@@ -333,7 +345,7 @@ function roleDemand(ctx, input, { asOf }) {
   if (period.error) return period;
 
   const call = view => computePlanningModel(ctx.data, null, {
-    view, projectIds: [...ctx.data.projects.keys()], teams: [],
+    view, projectIds: openProjectIds(ctx), teams: [],
     from: isoDate(period.from), to: isoDate(period.to), asOf: isoDate(asOf), pulse: false,
   });
   const inPeriod = new Set(period.weeks.map(w => w.key));

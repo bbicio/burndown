@@ -273,6 +273,33 @@ test('load_overview counts hours under unlinked names, not the placeholder', () 
   assert.ok(!o.rows.some(r => r.name === 'Ghost Writer' || r.name === '—'));
 });
 
+test('load_overview does not count hours under a name the admin ignored', () => {
+  const ctx = fixture();
+  ctx.matchCtx = buildMatchContext(ctx.data.resources, [...ctx.data.aliases, { alias_normalized: normalizeName('Ghost Writer'), resource_id: null }]);
+  assert.equal(loadOverview(ctx, {}, { asOf: AS_OF }).totals.unlinkedHours, 0);
+});
+
+// Canceled pipeline and Completed status are left out, as planning.html's eligibleProjects does.
+const closedProjects = [
+  { id: 'pc', code: 'CAN', name: 'Canceled Deal', pipeline: 'Canceled', status: 'Not started yet', startDate: '20990101', endDate: '20990208', tasks: [
+    { name: 'Build', completed: false, startDate: '20990105', endDate: '20990208', resources: [{ role: 'DEV', soldHours: 300 }] }] },
+  { id: 'pd', code: 'DON', name: 'Done Work', pipeline: 'Committed', status: 'Completed', startDate: '20990101', endDate: '20990208', tasks: [
+    { name: 'Build', completed: false, startDate: '20990105', endDate: '20990208', resources: [{ role: 'DEV', soldHours: 300 }] }] },
+];
+const closedSheets = [
+  { project_code: 'CAN', data: [{ date: '2099-01-06', task: 'Build', role: 'DEV', owner: 'Mario Rossi', hours: 4 }] },
+  { project_code: 'DON', data: [{ date: '2099-01-06', task: 'Build', role: 'DEV', owner: 'Mario Rossi', hours: 4 }] },
+];
+
+test('the By Owner and By Role tools leave out Canceled and Completed projects', () => {
+  const base = fixture();
+  const closed = fixture({ extraProjects: closedProjects, extraSheets: closedSheets });
+  const opts = { asOf: AS_OF };
+  assert.deepEqual(personLoad(closed, { person: 'Mario Rossi' }, opts), personLoad(base, { person: 'Mario Rossi' }, opts));
+  assert.deepEqual(loadOverview(closed, {}, opts), loadOverview(base, {}, opts));
+  assert.deepEqual(roleDemand(closed, {}, opts), roleDemand(base, {}, opts));
+});
+
 // ── projectPlan ─────────────────────────────────────────────────────────────────────────────
 
 test('projectPlan totals equal the project projection over the same period', () => {
@@ -332,12 +359,22 @@ test('projectPlan: no project dates falls back to the task dates; none at all is
   assert.deepEqual(projectPlan(ctx, { project: 'NOD' }, { asOf: AS_OF }), { error: 'no-dates' });
 });
 
-test('projectPlan: the period runs from the earlier of start and asOf, at most 104 weeks', () => {
+test('projectPlan: a project longer than 104 weeks keeps the window on asOf and its future hours', () => {
   const long = { id: 'pl', code: 'LONG', name: 'Long Haul', startDate: '209701', endDate: '210212',
     tasks: [{ name: 'Run', completed: false, startDate: '20970101', endDate: '21021231', resources: [{ role: 'DEV', soldHours: 1000 }] }] };
   const r = projectPlan(fixture({ extraProjects: [long] }), { project: 'LONG' }, { asOf: AS_OF });
-  assert.equal(r.basis.from, '2097-01-01');
-  assert.equal(r.basis.to, '2098-12-28');   // Monday 2097-01-01 + 104 weeks - 1 day
+  assert.equal(r.basis.from, '2099-01-12');   // Monday of asOf
+  assert.equal(r.basis.to, '2101-01-09');     // + 104 weeks - 1 day
+  assert.ok(r.totals.tbp > 0, `tbp ${r.totals.tbp}`);
+});
+
+test('projectPlan: a project started more than 104 weeks ago and ending soon runs up to its end', () => {
+  const old = { id: 'po', code: 'OLD', name: 'Old Haul', startDate: '209601', endDate: '209903',
+    tasks: [{ name: 'Run', completed: false, startDate: '20960101', endDate: '20990331', resources: [{ role: 'DEV', soldHours: 1000 }] }] };
+  const r = projectPlan(fixture({ extraProjects: [old] }), { project: 'OLD' }, { asOf: AS_OF });
+  assert.ok(r.basis.from < '2099-01-12', r.basis.from);
+  assert.equal(r.basis.to, '2099-03-31');
+  assert.ok(r.totals.tbp > 0, `tbp ${r.totals.tbp}`);
 });
 
 test('projectPlan returns candidates / not-found / a missing name as results', () => {
