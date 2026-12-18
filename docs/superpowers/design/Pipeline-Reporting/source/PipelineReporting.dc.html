@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><title>PDash — Pipeline reporting</title><style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#F3F4F6}
+a{color:#0B1840}a:hover{color:#F0287A}
+input::placeholder{color:#6B7280}
+.pb-navitem{height:40px;padding:0 10px;display:flex;align-items:center;gap:10px;border-radius:8px;text-decoration:none}
+.pb-navitem span{color:rgba(255,255,255,.75);font-size:13px;font-weight:500}
+.pb-navitem.active{background:rgba(255,255,255,.1);box-shadow:inset 3px 0 0 #F0287A}
+.pb-navitem.active span{color:#fff;font-weight:600}
+.pb-subitem{height:32px;padding:0 10px 0 14px;display:flex;align-items:center;gap:9px;border-radius:8px;text-decoration:none}
+.pb-subitem span{color:rgba(255,255,255,.58);font-size:12px}
+.pb-sublabel{padding:10px 10px 4px;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.38)}
+.lbl{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6B7280}
+.btn2{height:34px;box-sizing:border-box;padding:0 12px;border:1px solid #DDE1E8;border-radius:8px;background:#fff;font-size:12.5px;font-weight:600;color:#374151;display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;font-family:inherit}
+.btn2:hover{border-color:#0B1840}
+.sk{background:linear-gradient(90deg,#E6E9EE,#F1F3F6,#E6E9EE);border-radius:8px}
+@media (prefers-reduced-motion: no-preference){.sk{background-size:200% 100%;animation:skm 1.4s linear infinite}}
+@keyframes skm{from{background-position:200% 0}to{background-position:0 0}}
+</style></helmet>
+<div style="width:1440px;min-height:1000px;box-sizing:border-box;display:flex;background:#F3F4F6;position:relative">
+
+  <nav aria-label="Main" style="width:220px;flex-shrink:0;background:#0B1840;display:flex;flex-direction:column;box-sizing:border-box">
+    <div style="height:56px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 16px;border-bottom:3px solid #F0287A">
+      <span style="color:#FFFFFF;font-weight:700;font-size:22px;letter-spacing:-0.02em"><span style="color:#F0287A">P</span>Dash</span>
+      <button aria-label="Collapse sidebar" style="width:26px;height:26px;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8l5 5" stroke="rgba(255,255,255,.6)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+    </div>
+    <div style="padding:10px 8px 0;display:flex;flex-direction:column;gap:2px">
+      <a class="pb-navitem" href="#"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 12V8M8 12V4M14 12V6" stroke="rgba(255,255,255,.65)" stroke-width="1.6" stroke-linecap="round"></path></svg><span>Pipeline</span></a>
+      <a class="pb-navitem" href="#"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" rx="1" stroke="rgba(255,255,255,.65)" stroke-width="1.4"></rect><rect x="9" y="2" width="5" height="5" rx="1" stroke="rgba(255,255,255,.65)" stroke-width="1.4"></rect><rect x="2" y="9" width="5" height="5" rx="1" stroke="rgba(255,255,255,.65)" stroke-width="1.4"></rect><rect x="9" y="9" width="5" height="5" rx="1" stroke="rgba(255,255,255,.65)" stroke-width="1.4"></rect></svg><span>Portfolio</span></a>
+      <a class="pb-navitem" href="#"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="rgba(255,255,255,.65)" stroke-width="1.4"></rect><path d="M2 6H14M5 2V4.5M11 2V4.5" stroke="rgba(255,255,255,.65)" stroke-width="1.4" stroke-linecap="round"></path></svg><span>Planning</span></a>
+      <a class="pb-navitem active" href="#" aria-current="page"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 13.5h12" stroke="#fff" stroke-width="1.4" stroke-linecap="round"></path><path d="M2.5 11l3.2-3.4 2.6 2L13.5 4" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M10.5 4h3v3" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Pipeline reporting</span></a>
+      <div style="height:1px;background:rgba(255,255,255,.12);margin:8px 8px 0"></div>
+      <div class="pb-sublabel">Admin</div>
+      <a class="pb-subitem" href="#"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.4" stroke="rgba(255,255,255,.55)" stroke-width="1.3"></circle><path d="M8 2v1.6M8 12.4V14M14 8h-1.6M3.6 8H2" stroke="rgba(255,255,255,.55)" stroke-width="1.2" stroke-linecap="round"></path></svg><span>Master Data</span></a>
+      <a class="pb-subitem" href="#"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="9" rx="1.2" stroke="rgba(255,255,255,.55)" stroke-width="1.3"></rect><path d="M2 4l1.6-2h8.8L14 4" stroke="rgba(255,255,255,.55)" stroke-width="1.3"></path></svg><span>Timesheets</span></a>
+      <a class="pb-subitem" href="#"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5.5" r="2.3" stroke="rgba(255,255,255,.55)" stroke-width="1.3"></circle><path d="M3 14c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5" stroke="rgba(255,255,255,.55)" stroke-width="1.3"></path></svg><span>User Admin</span></a>
+      <a class="pb-subitem" href="#"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="5.5" cy="5.5" r="2" stroke="rgba(255,255,255,.55)" stroke-width="1.2"></circle><circle cx="11" cy="6.5" r="1.6" stroke="rgba(255,255,255,.55)" stroke-width="1.2"></circle><path d="M2 14c0-2.3 1.7-3.8 3.9-3.8 1.6 0 2.9.8 3.5 2M9.6 10.3c1.6 0 3 1.1 3 3" stroke="rgba(255,255,255,.55)" stroke-width="1.2" stroke-linecap="round"></path></svg><span>Team</span></a>
+      <a class="pb-subitem" href="#"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2 2h5.5L14 8.5 7.5 15 2 9.5V2Z" stroke="rgba(255,255,255,.55)" stroke-width="1.2" stroke-linejoin="round"></path></svg><span>Attribute Lists</span></a>
+    </div>
+    <div style="flex:1"></div>
+    <div style="border-top:1px solid rgba(255,255,255,.12);padding:12px 12px 14px;display:flex;align-items:center;gap:10px">
+      <div style="width:26px;height:26px;border-radius:999px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10.5px;font-weight:700;flex-shrink:0">AP</div>
+      <span style="color:#fff;font-size:12px;font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Admin PDash</span>
+    </div>
+  </nav>
+
+  <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <div style="flex-shrink:0;height:44px;box-sizing:border-box;background:#FFFFFF;border-bottom:1px solid #DDE1E8;padding:0 24px;display:flex;align-items:center">
+      <div style="font-size:12px;color:#6B7280;display:flex;align-items:center;gap:6px">Home <span aria-hidden="true" style="color:#9AA0AC">/</span> <span style="color:#374151;font-weight:600">Pipeline reporting</span></div>
+    </div>
+
+    <div style="flex-shrink:0;padding:16px 24px 0;display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap">
+      <div style="flex:1;min-width:300px;display:flex;flex-direction:column;gap:2px">
+        <h1 style="margin:0;font-size:26px;font-weight:700;color:#0B1840">Pipeline reporting</h1>
+        <span style="font-size:12.5px;color:#6B7280">{{ subtitle }}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:relative">
+        <button class="btn2" onClick="{{ toggleYear }}" aria-haspopup="listbox"><span style="color:#0B1840">{{ yearLabel }}</span><span style="font-size:10px;font-weight:700;border-radius:999px;padding:1px 7px;background:#E6F4EC;color:#0E7C4A">{{ yearPill }}</span><svg aria-hidden="true" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="#6B7280" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg></button>
+        <button class="btn2" onClick="{{ toggleAsOf }}" aria-haspopup="listbox"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6"></circle><path d="M8 4.6V8l2.4 1.6"></path></svg>As of <strong style="color:#0B1840">{{ asOfLabel }}</strong><svg aria-hidden="true" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="#6B7280" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg></button>
+        <div role="group" aria-label="Amounts" style="display:flex;background:#EEF0F4;border-radius:8px;padding:2px;gap:2px">
+          <sc-for list="{{ modeSeg }}" as="t" hint-placeholder-count="2"><button onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="font-family:inherit;border:0;font-size:12.5px;font-weight:{{ t.w }};color:{{ t.c }};background:{{ t.bg }};box-shadow:{{ t.sh }};border-radius:6px;padding:7px 12px;cursor:pointer">{{ t.label }}</button></sc-for>
+        </div>
+        <button onClick="{{ openModal }}" disabled="{{ readOnly }}" style="height:34px;box-sizing:border-box;padding:0 14px;border-radius:8px;border:0;background:{{ snapBg }};font-family:inherit;font-size:12.5px;font-weight:600;color:#fff;display:flex;align-items:center;gap:6px;cursor:{{ snapCur }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 5.5h2.5L6 3.5h4l1.5 2H14v7.5H2z"></path><circle cx="8" cy="9" r="2.2"></circle></svg>Take snapshot</button>
+        <sc-if value="{{ yearOpen }}" hint-placeholder-val="{{ false }}">
+          <div role="listbox" aria-label="Pipeline year" style="position:absolute;top:40px;left:0;z-index:20;width:260px;background:#fff;border:1px solid #DDE1E8;border-radius:10px;box-shadow:0 10px 28px rgba(11,24,64,.16);padding:4px;display:flex;flex-direction:column">
+            <sc-for list="{{ years }}" as="y"><div role="option" aria-selected="{{ y.sel }}" style="display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:7px;background:{{ y.bg }};font-size:12.5px;font-weight:600;color:#0B1840">{{ y.label }}<span style="font-size:10px;font-weight:700;border-radius:999px;padding:1px 7px;background:{{ y.pBg }};color:{{ y.pC }}">{{ y.pill }}</span><span style="flex:1"></span><span style="font-size:11px;font-weight:500;color:#6B7280">{{ y.n }}</span></div></sc-for>
+          </div>
+        </sc-if>
+        <sc-if value="{{ asOfOpen }}" hint-placeholder-val="{{ false }}">
+          <div role="listbox" aria-label="As of date" style="position:absolute;top:40px;left:120px;z-index:20;width:290px;background:#fff;border:1px solid #DDE1E8;border-radius:10px;box-shadow:0 10px 28px rgba(11,24,64,.16);padding:4px;display:flex;flex-direction:column">
+            <sc-for list="{{ asOfList }}" as="o"><div role="option" aria-selected="{{ o.sel }}" onClick="{{ o.pick }}" style="display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:7px;background:{{ o.bg }};font-size:12.5px;font-weight:{{ o.w }};color:#0B1840;cursor:pointer">{{ o.label }}<span style="flex:1"></span><span style="font-size:10px;font-weight:700;border-radius:999px;padding:1px 7px;background:{{ o.kBg }};color:{{ o.kC }}">{{ o.kind }}</span></div></sc-for>
+            <div style="border-top:1px solid #F0F1F4;margin:4px 6px 0;padding:8px 4px 4px;font-size:11px;color:#6B7280;line-height:1.4">Only dates with a snapshot can be chosen. Snapshots taken on request are not drawn on the evolution chart.</div>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+
+    <div role="tablist" style="flex-shrink:0;display:flex;gap:4px;padding:14px 24px 0;border-bottom:1px solid #DDE1E8">
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4"><button role="tab" aria-selected="{{ t.on }}" onClick="{{ t.pick }}" style="font-family:inherit;background:none;border:0;padding:9px 12px;font-size:13px;font-weight:{{ t.w }};color:{{ t.c }};box-shadow:inset 0 -3px 0 {{ t.bar }};cursor:pointer">{{ t.label }}</button></sc-for>
+    </div>
+
+    <div style="flex:1;padding:16px 24px 28px;display:flex;flex-direction:column;gap:14px">
+
+      <sc-if value="{{ pastBanner }}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#E4EDFB;border:1px solid #C9DAF5;font-size:12.5px;color:#1E3A6E">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6"></circle><path d="M8 4.6V8l2.4 1.6"></path></svg>
+          <span>Viewing the <strong>{{ cur.date }}</strong> snapshot · read only</span><span style="flex:1"></span>
+          <button onClick="{{ backToday }}" style="font-family:inherit;border:0;background:none;font-size:12.5px;font-weight:700;color:#0B1840;cursor:pointer;text-decoration:underline">Back to today</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ errBanner }}" hint-placeholder-val="{{ false }}">
+        <div role="alert" style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#FDEFF0;border:1px solid #F4C7CB;font-size:12.5px;color:#8E1B24">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2l6.5 11.5h-13z"></path><path d="M8 6.5v3M8 11.6v.1"></path></svg>
+          <span>Couldn’t load the figures of Pipeline 2027. The page shows nothing rather than numbers that may be wrong.</span><span style="flex:1"></span>
+          <button class="btn2" style="height:30px">Retry</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ snapFailBanner }}" hint-placeholder-val="{{ false }}">
+        <div role="alert" style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#FCEBDA;border:1px solid #F1C99B;font-size:12.5px;color:#7A4108">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2l6.5 11.5h-13z"></path><path d="M8 6.5v3M8 11.6v.1"></path></svg>
+          <span>The <strong>Nov 30, 2026</strong> month-end snapshot failed (Dec 1, 00:05 · database timeout). Until it is taken again, Nov 30 is missing from the chart and from Compare with.</span><span style="flex:1"></span>
+          <button class="btn2" style="height:30px">Retry snapshot</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ noSnapBanner }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:#fff;border:1px dashed #9AA0AC;font-size:12.5px;color:#374151">
+          <span><strong style="color:#0B1840">No snapshots yet.</strong> The first month-end snapshot will be taken automatically on Dec 31, 2026. Until then there is nothing to compare with and the chart shows only today.</span><span style="flex:1"></span>
+          <button onClick="{{ openModal }}" style="height:32px;padding:0 14px;border-radius:8px;border:0;background:#0B1840;font-family:inherit;font-size:12.5px;font-weight:600;color:#fff;cursor:pointer;white-space:nowrap">Take first snapshot</button>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+        <div aria-busy="true" aria-label="Loading" style="display:flex;flex-direction:column;gap:14px">
+          <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px"><div class="sk" style="height:112px"></div><div class="sk" style="height:112px"></div><div class="sk" style="height:112px"></div><div class="sk" style="height:112px"></div><div class="sk" style="height:112px"></div></div>
+          <div class="sk" style="height:120px"></div>
+          <div class="sk" style="height:300px"></div>
+          <div class="sk" style="height:220px"></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{ showOverview }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;align-items:center;gap:10px">
+          <h2 style="margin:0;font-size:15px;font-weight:700;color:#0B1840;flex:1">Key figures <span style="font-size:12px;font-weight:500;color:#6B7280">· {{ modeName }} reading</span></h2>
+          <span style="font-size:12px;color:#6B7280">Compare with</span>
+          <button class="btn2" disabled="{{ noCmp }}" style="height:30px;color:{{ cmpBtnC }}">{{ cmpLabel }}<svg aria-hidden="true" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="#6B7280" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg></button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">
+          <sc-for list="{{ tiles }}" as="k" hint-placeholder-count="5">
+            <div style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px">
+              <span class="lbl" style="color:{{ k.lc }}">{{ k.label }}</span>
+              <span title="{{ k.exact }}" style="font-size:22px;font-weight:700;color:{{ k.vc }};letter-spacing:-.01em">{{ k.value }}</span>
+              <span style="font-size:11.5px;color:#6B7280;min-height:16px">{{ k.sub }}</span>
+              <span style="font-size:11.5px;font-weight:600;color:{{ k.dc }};display:flex;align-items:center;gap:4px"><span aria-hidden="true">{{ k.arrow }}</span>{{ k.delta }}</span>
+              <sc-if value="{{ k.hasNote }}"><span style="font-size:11px;color:#1E3A6E;background:#E4EDFB;border-radius:6px;padding:4px 7px;align-self:flex-start;line-height:1.35">{{ k.note }}</span></sc-if>
+            </div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ weightsDiffer }}" hint-placeholder-val="{{ false }}"><div style="font-size:11.5px;color:#7A4108;background:#FCEBDA;border-radius:8px;padding:7px 10px;align-self:flex-start">Weights differ between these dates: {{ cmpShort }} was read with {{ cmpWeights }}, {{ curShort }} with {{ curWeights }}. Each date keeps its own weights.</div></sc-if>
+
+        <section aria-label="Progress by stage" style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+            <h2 style="margin:0;font-size:15px;font-weight:700;color:#0B1840">Progress to target</h2>
+            <span style="font-size:12px;color:#6B7280">{{ barSub }}</span>
+            <span style="flex:1"></span>
+            <span style="font-size:22px;font-weight:700;color:{{ achC }}">{{ achPct }}</span><span style="font-size:12px;color:#6B7280">{{ achLabel }}</span>
+          </div>
+          <sc-if value="{{ hasDeals }}" hint-placeholder-val="{{ true }}">
+            <div style="position:relative;padding:18px 0 4px">
+              <div role="img" aria-label="{{ barAria }}" style="height:18px;background:#EEF0F4;border-radius:999px;overflow:hidden;display:flex">
+                <sc-for list="{{ barSegs }}" as="b"><div title="{{ b.tip }}" style="height:100%;width:{{ b.w }};background:{{ b.bg }}"></div></sc-for>
+                <sc-if value="{{ hasTbi }}"><div title="{{ tbiTip }}" style="height:100%;width:{{ tbiW }};background:repeating-linear-gradient(-45deg,#fff 0 3px,#C9CDD3 3px 5px);box-shadow:inset 0 0 0 1px #9AA0AC"></div></sc-if>
+              </div>
+              <div title="Pipeline target" style="position:absolute;top:12px;bottom:0;left:{{ notchX }};width:2px;background:#0B1840"></div>
+              <span style="position:absolute;top:-2px;left:{{ notchX }};transform:translateX(-50%);font-size:10.5px;font-weight:700;color:#0B1840;white-space:nowrap">Target {{ targetC }}</span>
+            </div>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:#374151">
+              <sc-for list="{{ legend }}" as="l"><span style="display:flex;align-items:center;gap:6px"><span aria-hidden="true" style="width:12px;height:12px;border-radius:3px;background:{{ l.sw }};box-shadow:{{ l.ring }}"></span>{{ l.label }} <span style="color:#6B7280">{{ l.n }}</span> <strong style="color:#141413">{{ l.v }}</strong><span style="color:#6B7280">{{ l.w }}</span></span></sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{ noDeals }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:22px;border:1px dashed #C9CDD3;border-radius:10px;text-align:center;font-size:12.5px;color:#6B7280">No deals in Pipeline 2028 yet. Proposals appear here once they are published with pipeline year 2028 and leave Draft.</div>
+          </sc-if>
+          <span style="font-size:11px;color:#6B7280;background:#F7F8FA;border-radius:6px;padding:5px 8px;align-self:flex-start">Fees only, in EUR (other currencies at each version’s rate). Draft and Canceled are outside every total. Coverage is always Total amount / target.</span>
+        </section>
+
+        <section aria-label="Evolution" style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+            <h2 style="margin:0;font-size:15px;font-weight:700;color:#0B1840">Evolution</h2>
+            <span style="font-size:12px;color:#6B7280">{{ modeName }} amount at each month-end snapshot · click a month to view the pipeline as of that date</span>
+          </div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#374151">
+            <sc-for list="{{ chartLegend }}" as="l"><span style="display:flex;align-items:center;gap:6px"><span aria-hidden="true" style="width:12px;height:10px;border-radius:2px;background:{{ l.sw }}"></span>{{ l.label }}</span></sc-for>
+            <span style="display:flex;align-items:center;gap:6px"><span aria-hidden="true" style="width:16px;height:0;border-top:2px solid #0B1840"></span>Target in force</span>
+            <span style="display:flex;align-items:center;gap:6px"><span aria-hidden="true" style="width:9px;height:9px;transform:rotate(45deg);background:#F0287A"></span>Target change</span>
+            <sc-if value="{{ cap }}"><span style="display:flex;align-items:center;gap:6px"><span aria-hidden="true" style="width:12px;height:10px;border-radius:2px;background:repeating-linear-gradient(-45deg,#fff 0 3px,#C9CDD3 3px 5px);box-shadow:inset 0 0 0 1px #9AA0AC"></span>To be identified</span></sc-if>
+          </div>
+          <div style="display:flex;gap:8px;padding-top:24px">
+            <div aria-hidden="true" style="width:58px;height:{{ chartH }};position:relative;flex-shrink:0">
+              <sc-for list="{{ ticks }}" as="t"><span style="position:absolute;right:6px;bottom:{{ t.y }};transform:translateY(50%);font-size:10.5px;color:#6B7280;white-space:nowrap">{{ t.l }}</span></sc-for>
+            </div>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+              <div style="position:relative;height:{{ chartH }};display:flex;border-bottom:1px solid #C9CDD3">
+                <sc-for list="{{ ticks }}" as="t"><div aria-hidden="true" style="position:absolute;left:0;right:0;bottom:{{ t.y }};border-top:1px dashed #EEF0F4"></div></sc-for>
+                <sc-for list="{{ cols }}" as="c" hint-placeholder-count="6">
+                  <button onClick="{{ c.pick }}" aria-label="{{ c.aria }}" aria-pressed="{{ c.sel }}" style="flex:1;min-width:0;position:relative;height:100%;border:0;margin:0;padding:0;font-family:inherit;background:{{ c.colBg }};cursor:{{ c.cur }};display:flex;justify-content:center;align-items:flex-end">
+                    <div style="width:56px;display:flex;flex-direction:column;align-items:stretch;position:relative;z-index:1">
+                      <span style="font-size:10.5px;font-weight:700;color:#0B1840;text-align:center;padding-bottom:3px;white-space:nowrap">{{ c.top }}</span>
+                      <sc-if value="{{ c.hasCap }}"><div style="height:{{ c.capH }};background:repeating-linear-gradient(-45deg,#fff 0 3px,#C9CDD3 3px 5px);box-shadow:inset 0 0 0 1px #9AA0AC;border-radius:3px 3px 0 0"></div></sc-if>
+                      <div style="display:flex;flex-direction:column-reverse;border-radius:3px 3px 0 0;overflow:hidden;outline:{{ c.outline }};outline-offset:2px">
+                        <sc-for list="{{ c.segs }}" as="g"><div title="{{ g.tip }}" style="height:{{ g.h }};background:{{ g.bg }}"></div></sc-for>
+                      </div>
+                    </div>
+                    <div aria-hidden="true" style="position:absolute;left:0;right:0;bottom:{{ c.tY }};height:0;border-top:{{ c.tLine }};z-index:2"></div>
+                    <sc-if value="{{ c.step }}"><div aria-hidden="true" style="position:absolute;left:-1px;bottom:{{ c.stepY }};height:{{ c.stepH }};width:0;border-left:2px solid #0B1840;z-index:2"></div><div title="{{ c.msTip }}" style="position:absolute;left:-6px;bottom:{{ c.msY }};width:11px;height:11px;transform:rotate(45deg);background:{{ c.msBg }};border:{{ c.msBorder }};box-sizing:border-box;z-index:3"></div><span style="position:absolute;left:8px;bottom:{{ c.msLY }};font-size:10.5px;font-weight:700;color:#0B1840;white-space:nowrap;background:#fff;border:1px solid #DDE1E8;border-radius:6px;padding:1px 6px;z-index:3">{{ c.msLabel }}</span></sc-if>
+                    <sc-if value="{{ c.isToday }}"><div aria-hidden="true" style="position:absolute;top:0;bottom:0;right:4px;border-left:1px dashed #F0287A"></div></sc-if>
+                    <sc-if value="{{ c.wMark }}"><span title="{{ c.wTip }}" style="position:absolute;left:-9px;top:4px;width:18px;height:18px;border-radius:999px;background:#fff;border:1.5px solid #B4650C;color:#B4650C;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:3">W</span></sc-if>
+                  </button>
+                </sc-for>
+                <span style="position:absolute;right:-4px;bottom:{{ endY }};transform:translate(100%,50%);font-size:10.5px;font-weight:700;color:#0B1840;white-space:nowrap;padding-left:6px">{{ endLabel }}</span>
+              </div>
+              <div style="display:flex">
+                <sc-for list="{{ cols }}" as="c"><span style="flex:1;text-align:center;padding-top:6px;font-size:11.5px;font-weight:{{ c.lw }};color:{{ c.lc }}">{{ c.label }}</span></sc-for>
+              </div>
+            </div>
+            <div style="width:96px;flex-shrink:0"></div>
+          </div>
+        </section>
+
+        <section aria-label="Movements" style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;display:flex;flex-direction:column">
+          <div style="display:flex;align-items:baseline;gap:10px;padding:14px 18px;border-bottom:1px solid #EEF0F4;flex-wrap:wrap">
+            <h2 style="margin:0;font-size:15px;font-weight:700;color:#0B1840">Movements</h2>
+            <span style="font-size:12px;color:#6B7280">{{ moveSub }}</span><span style="flex:1"></span>
+            <span style="font-size:11.5px;color:#6B7280">Real values (fees) · each deal counts once, in the first row that applies</span>
+          </div>
+          <sc-if value="{{ hasMoves }}" hint-placeholder-val="{{ true }}">
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 90px 200px 40px;gap:14px;padding:9px 18px;background:#F7F8FA;border-bottom:1px solid #EEF0F4" class="lbl"><span>Movement</span><span style="text-align:right">Deals</span><span style="text-align:right">Total amount change</span><span></span></div>
+            <sc-for list="{{ moves }}" as="m" hint-placeholder-count="7">
+              <div style="display:flex;flex-direction:column;border-bottom:1px solid #F0F1F4">
+                <button onClick="{{ m.toggle }}" aria-expanded="{{ m.open }}" disabled="{{ m.empty }}" style="font-family:inherit;text-align:left;border:0;background:{{ m.bg }};display:grid;grid-template-columns:minmax(0,1fr) 90px 200px 40px;gap:14px;padding:0 18px;min-height:48px;align-items:center;cursor:{{ m.cur }}">
+                  <span style="display:flex;flex-direction:column;gap:1px"><span style="font-size:13px;font-weight:700;color:{{ m.nc }}">{{ m.label }}</span><span style="font-size:11px;color:#6B7280">{{ m.desc }}</span></span>
+                  <span style="font-size:13px;color:#374151;text-align:right">{{ m.n }}</span>
+                  <span style="font-size:13px;font-weight:700;color:{{ m.vc }};text-align:right">{{ m.v }}</span>
+                  <span aria-hidden="true" style="display:flex;justify-content:center;color:#6B7280;transform:{{ m.rot }}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"></path></svg></span>
+                </button>
+                <sc-if value="{{ m.open }}">
+                  <div style="background:#FAFBFC;border-top:1px solid #EEF0F4;padding:4px 18px 8px 34px;display:flex;flex-direction:column">
+                    <sc-for list="{{ m.deals }}" as="d">
+                      <div style="display:grid;grid-template-columns:minmax(0,1fr) 180px 220px 160px;gap:14px;align-items:center;min-height:40px;border-bottom:1px solid #F0F1F4">
+                        <button onClick="{{ d.open }}" style="font-family:inherit;border:0;background:none;padding:0;text-align:left;font-size:12.5px;font-weight:600;color:#0B1840;cursor:pointer;text-decoration:underline;text-decoration-color:#C9CDD3;text-underline-offset:3px">{{ d.name }}</button>
+                        <span style="font-size:12px;color:#6B7280">{{ d.client }}</span>
+                        <span style="display:flex;align-items:center;gap:6px;font-size:11px"><span style="font-weight:700;border-radius:999px;padding:2px 8px;background:{{ d.fBg }};color:{{ d.fC }}">{{ d.from }}</span><span aria-label="to" style="color:#6B7280">→</span><span style="font-weight:700;border-radius:999px;padding:2px 8px;background:{{ d.tBg }};color:{{ d.tC }}">{{ d.to }}</span></span>
+                        <span style="font-size:12.5px;font-weight:600;color:{{ d.vc }};text-align:right">{{ d.v }}<span style="display:block;font-size:10.5px;font-weight:500;color:#6B7280">{{ d.note }}</span></span>
+                      </div>
+                    </sc-for>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 24px;padding:12px 18px;background:#F7F8FA;border-radius:0 0 12px 12px;font-size:12px;color:#374151">
+              <span><strong style="color:#0B1840">Total amount</strong> {{ rec.tFrom }} → {{ rec.tTo }} · <span style="color:#6B7280">the rows above add up to this change</span></span><strong style="color:#0B1840;text-align:right">{{ rec.tDelta }}</strong>
+              <span><strong style="color:#0B1840">Weighted amount</strong> {{ rec.wFrom }} → {{ rec.wTo }} · <span style="color:#6B7280">{{ rec.wNote }}</span></span><strong style="color:#0B1840;text-align:right">{{ rec.wDelta }}</strong>
+            </div>
+          </sc-if>
+          <sc-if value="{{ noMoves }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:22px 18px;font-size:12.5px;color:#6B7280">{{ noMovesText }}</div>
+          </sc-if>
+        </section>
+      </sc-if>
+      <sc-if value="{{ showClients }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div role="group" aria-label="Group by" style="display:flex;background:#EEF0F4;border-radius:8px;padding:2px;gap:2px">
+            <sc-for list="{{ grpSeg }}" as="t"><button onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="font-family:inherit;border:0;font-size:12.5px;font-weight:{{ t.w }};color:{{ t.c }};background:{{ t.bg }};box-shadow:{{ t.sh }};border-radius:6px;padding:6px 12px;cursor:pointer">{{ t.label }}</button></sc-for>
+          </div>
+          <button class="btn2" style="height:30px">Stage: <strong style="color:#0B1840">All</strong></button>
+          <button class="btn2" style="height:30px">Owner: <strong style="color:#0B1840">All</strong></button>
+          <button class="btn2" style="height:30px">Currency: <strong style="color:#0B1840">All</strong></button>
+          <span style="flex:1"></span>
+          <span style="font-size:11.5px;color:#6B7280;background:#fff;border:1px solid #DDE1E8;border-radius:999px;padding:4px 10px">Real values · weighting not applied here yet</span>
+        </div>
+        <sc-if value="{{ byClient }}" hint-placeholder-val="{{ true }}">
+          <div style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;display:flex;flex-direction:column">
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 130px 130px 130px 140px minmax(170px,1fr) 190px;gap:14px;padding:10px 18px;background:#F7F8FA;border-bottom:1px solid #EEF0F4;border-radius:12px 12px 0 0" class="lbl"><span>Client / group</span><span style="text-align:right">POT target</span><span style="text-align:right">Committed</span><span style="text-align:right">Anticipated</span><span style="text-align:right">Total amount</span><span>POT achievement · C + A</span><span></span></div>
+            <sc-for list="{{ potRows }}" as="p" hint-placeholder-count="5">
+              <div style="display:flex;flex-direction:column;border-bottom:1px solid #F0F1F4">
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) 130px 130px 130px 140px minmax(170px,1fr) 190px;gap:14px;padding:0 18px;min-height:58px;align-items:center;background:{{ p.bg }}">
+                  <button onClick="{{ p.toggle }}" aria-expanded="{{ p.open }}" style="font-family:inherit;border:0;background:none;padding:0;text-align:left;display:flex;align-items:center;gap:10px;cursor:pointer;min-width:0">
+                    <span aria-hidden="true" style="color:#6B7280;display:flex;transform:{{ p.rot }}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"></path></svg></span>
+                    <span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="display:flex;align-items:center;gap:8px"><span style="font-size:13.5px;font-weight:700;color:#0B1840">{{ p.name }}</span><sc-if value="{{ p.hasType }}"><span style="font-size:10px;font-weight:700;border-radius:999px;padding:1px 7px;background:{{ p.tBg }};color:{{ p.tC }}">{{ p.type }}</span></sc-if><sc-if value="{{ p.foreign }}"><span title="Proposal currency · converted at the version exchange rate" style="font-size:9.5px;font-weight:700;border-radius:4px;padding:0 5px;background:#F3E8FD;color:#7C3AED">GBP</span></sc-if></span><span style="font-size:11px;color:#6B7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ p.sub }}</span></span>
+                  </button>
+                  <span style="font-size:13px;font-weight:700;color:#141413;text-align:right">{{ p.target }}</span>
+                  <span style="font-size:12.5px;color:#0E7C4A;text-align:right">{{ p.c }}</span>
+                  <span style="font-size:12.5px;color:#B4650C;text-align:right">{{ p.a }}</span>
+                  <span style="font-size:13px;font-weight:600;color:#141413;text-align:right">{{ p.t }}</span>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <sc-if value="{{ p.hasTarget }}"><div style="flex:1;height:6px;background:#EEF0F4;border-radius:999px;overflow:hidden;display:flex"><div style="height:100%;width:{{ p.cW }};background:#0E7C4A"></div><div style="height:100%;width:{{ p.aW }};background:#E0892B"></div></div><span style="font-size:12px;font-weight:700;color:#0B1840;width:40px;text-align:right">{{ p.pct }}</span></sc-if>
+                    <sc-if value="{{ p.noTarget }}"><span style="font-size:12px;color:#6B7280">No target</span></sc-if>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:2px;justify-content:flex-end;position:relative">
+                    <sc-if value="{{ p.hasType }}"><button style="font-family:inherit;border:0;background:none;font-size:12px;font-weight:600;color:#0B1840;cursor:pointer;padding:6px 8px">POT details</button><button onClick="{{ p.toggleProj }}" aria-expanded="{{ p.projOpen }}" style="font-family:inherit;border:0;background:none;font-size:12px;font-weight:600;color:#0B1840;cursor:pointer;padding:6px 8px;display:flex;align-items:center;gap:4px">Linked projects<svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg></button></sc-if>
+                    <sc-if value="{{ p.projOpen }}">
+                      <div style="position:absolute;top:34px;right:0;z-index:10;width:280px;background:#fff;border:1px solid #DDE1E8;border-radius:10px;box-shadow:0 10px 28px rgba(11,24,64,.16);padding:4px;display:flex;flex-direction:column">
+                        <sc-for list="{{ p.projects }}" as="j"><a href="#" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:7px;text-decoration:none;font-size:12.5px;font-weight:600;color:#0B1840"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ j }}</span><span style="font-size:11px;color:#6B7280">Reporting ↗</span></a></sc-for>
+                      </div>
+                    </sc-if>
+                  </div>
+                </div>
+                <sc-if value="{{ p.open }}">
+                  <div style="background:#FAFBFC;border-top:1px solid #EEF0F4;padding:2px 18px 8px 40px;display:flex;flex-direction:column">
+                    <sc-if value="{{ p.isNoPot }}">
+                      <div style="display:grid;grid-template-columns:minmax(0,1fr) 90px 130px 130px 140px;gap:14px;padding:8px 0;border-bottom:1px solid #EEF0F4" class="lbl"><span>Client without a POT</span><span style="text-align:right">Deals</span><span style="text-align:right">Committed</span><span style="text-align:right">Anticipated</span><span style="text-align:right">Total amount</span></div>
+                      <sc-for list="{{ p.clients }}" as="k"><div style="display:flex;flex-direction:column;border-bottom:1px solid #F0F1F4"><button onClick="{{ k.toggle }}" aria-expanded="{{ k.open }}" style="font-family:inherit;border:0;background:{{ k.bg }};padding:0;text-align:left;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) 90px 130px 130px 140px;gap:14px;align-items:center;min-height:40px;font-size:12.5px"><span style="display:flex;align-items:center;gap:8px;font-weight:600;color:#0B1840"><span aria-hidden="true" style="color:#6B7280;display:flex;transform:{{ k.rot }}"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"></path></svg></span>{{ k.name }}</span><span style="text-align:right;color:#374151">{{ k.n }}</span><span style="text-align:right;color:#0E7C4A">{{ k.c }}</span><span style="text-align:right;color:#B4650C">{{ k.a }}</span><span style="text-align:right;font-weight:600;color:#141413">{{ k.t }}</span></button>
+                        <sc-if value="{{ k.open }}"><div style="padding:0 0 8px 19px;display:flex;flex-direction:column;background:#fff;border:1px solid #EEF0F4;border-radius:8px;margin:0 0 8px">
+                          <div style="display:grid;grid-template-columns:minmax(0,1fr) 150px 120px 140px 120px;gap:14px;padding:8px 12px 8px 0;border-bottom:1px solid #EEF0F4" class="lbl"><span>Proposal</span><span>Owner</span><span>Stage</span><span style="text-align:right">Fee</span><span style="text-align:right">Days in stage</span></div>
+                          <sc-for list="{{ k.deals }}" as="d"><div style="display:grid;grid-template-columns:minmax(0,1fr) 150px 120px 140px 120px;gap:14px;align-items:center;min-height:36px;padding-right:12px;border-bottom:1px solid #F0F1F4;font-size:12.5px"><a href="#" title="Open in the cost grid" style="font-weight:600;color:#0B1840;text-underline-offset:3px">{{ d.name }}</a><span style="color:#374151">{{ d.owner }}</span><span><span style="font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 8px;background:{{ d.sBg }};color:{{ d.sC }}">{{ d.stage }}</span></span><span style="text-align:right;font-weight:600;color:#141413">{{ d.fee }}</span><span style="text-align:right;color:#374151">{{ d.days }}</span></div></sc-for>
+                        </div></sc-if></div></sc-for>
+                    </sc-if>
+                    <sc-if value="{{ p.hasDeals }}">
+                      <div style="display:grid;grid-template-columns:minmax(0,1fr) 150px 120px 140px 120px;gap:14px;padding:8px 0;border-bottom:1px solid #EEF0F4" class="lbl"><span>Proposal</span><span>Owner</span><span>Stage</span><span style="text-align:right">Fee</span><span style="text-align:right">Days in stage</span></div>
+                      <sc-for list="{{ p.deals }}" as="d"><div style="display:grid;grid-template-columns:minmax(0,1fr) 150px 120px 140px 120px;gap:14px;align-items:center;min-height:38px;border-bottom:1px solid #F0F1F4;font-size:12.5px"><a href="#" title="Open in the cost grid" style="font-weight:600;color:#0B1840;text-underline-offset:3px">{{ d.name }}</a><span style="color:#374151">{{ d.owner }}</span><span><span style="font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 8px;background:{{ d.sBg }};color:{{ d.sC }}">{{ d.stage }}</span></span><span style="text-align:right;font-weight:600;color:#141413">{{ d.fee }}</span><span style="text-align:right;color:#374151">{{ d.days }}</span></div></sc-for>
+                    </sc-if>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 130px 130px 130px 140px minmax(170px,1fr) 190px;gap:14px;padding:0 18px;min-height:48px;align-items:center;background:#F3F4F6;font-weight:700;color:#0B1840;font-size:13px">
+              <span style="padding-left:22px">Total · Pipeline 2027</span><span style="text-align:right">{{ cTot.target }}</span><span style="text-align:right">{{ cTot.c }}</span><span style="text-align:right">{{ cTot.a }}</span><span style="text-align:right">{{ cTot.t }}</span><span style="font-size:11.5px;font-weight:500;color:#6B7280">Equals the pipeline’s Total amount</span><span></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;padding:12px 18px;font-size:12px;color:#374151;background:#FAFBFC;border-radius:0 0 12px 12px"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#6B7280" stroke-width="1.4"><circle cx="8" cy="8" r="6"></circle><path d="M8 7.2V11M8 5v.2" stroke-linecap="round"></path></svg><span><strong style="color:#0B1840">Unallocated target {{ unalloc }}</strong> = Pipeline target {{ targetFull }} − POT targets {{ cTot.target }}. POT targets no longer add up to the pipeline target.</span></div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ byOwner }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;display:flex;flex-direction:column">
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 100px 150px 150px 160px minmax(200px,1fr);gap:14px;padding:10px 18px;background:#F7F8FA;border-bottom:1px solid #EEF0F4;border-radius:12px 12px 0 0" class="lbl"><span>Account owner</span><span style="text-align:right">Deals</span><span style="text-align:right">Committed</span><span style="text-align:right">Anticipated</span><span style="text-align:right">Total amount</span><span>Share of Total amount</span></div>
+            <sc-for list="{{ ownerRows }}" as="o"><div style="display:grid;grid-template-columns:minmax(0,1fr) 100px 150px 150px 160px minmax(200px,1fr);gap:14px;padding:0 18px;min-height:54px;align-items:center;border-bottom:1px solid #F0F1F4;font-size:13px"><span style="display:flex;align-items:center;gap:10px"><span style="width:28px;height:28px;border-radius:999px;background:#E6E9EE;color:#0B1840;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center">{{ o.ini }}</span><span style="font-weight:700;color:#0B1840">{{ o.name }}</span></span><span style="text-align:right;color:#374151">{{ o.n }}</span><span style="text-align:right;color:#0E7C4A">{{ o.c }}</span><span style="text-align:right;color:#B4650C">{{ o.a }}</span><span style="text-align:right;font-weight:600;color:#141413">{{ o.t }}</span><span style="display:flex;align-items:center;gap:8px"><span style="flex:1;height:6px;background:#EEF0F4;border-radius:999px;overflow:hidden"><span style="display:block;height:100%;width:{{ o.w }};background:#0B1840"></span></span><span style="font-size:12px;font-weight:700;color:#0B1840;width:40px;text-align:right">{{ o.pct }}</span></span></div></sc-for>
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 100px 150px 150px 160px minmax(200px,1fr);gap:14px;padding:0 18px;min-height:48px;align-items:center;background:#F3F4F6;font-weight:700;color:#0B1840;font-size:13px;border-radius:0 0 12px 12px"><span>Total · Pipeline 2027</span><span style="text-align:right">51</span><span style="text-align:right">€ 2.400.000</span><span style="text-align:right">€ 3.000.000</span><span style="text-align:right">€ 15.900.000</span><span style="font-size:11.5px;font-weight:500;color:#6B7280">POT targets are per client, so By owner has no target column</span></div>
+          </div>
+        </sc-if>
+      </sc-if>
+      <sc-if value="{{ showPhasing }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div role="group" aria-label="Phasing view" style="display:flex;background:#EEF0F4;border-radius:8px;padding:2px;gap:2px">
+            <sc-for list="{{ phSeg }}" as="t"><button onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="font-family:inherit;border:0;font-size:12.5px;font-weight:{{ t.w }};color:{{ t.c }};background:{{ t.bg }};box-shadow:{{ t.sh }};border-radius:6px;padding:6px 12px;cursor:pointer">{{ t.label }}</button></sc-for>
+          </div>
+          <span style="flex:1"></span>
+          <button class="btn2" style="height:30px;border-style:dashed;color:#1E3A6E;background:#F7F9FD">3 deals without dates are not phased</button>
+          <span style="font-size:11.5px;color:#6B7280;background:#fff;border:1px solid #DDE1E8;border-radius:999px;padding:4px 10px">Real values · weighting not applied here yet</span>
+        </div>
+        <section aria-label="Forecast evolution" style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;padding:14px 18px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:14px;font-weight:700;color:#0B1840">Forecast evolution</h2><span style="font-size:12px;color:#6B7280">2027 monthly phasing as expected at each month-end, against today</span><span style="flex:1"></span>
+            <sc-for list="{{ fLegend }}" as="l"><span style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#374151"><svg aria-hidden="true" width="18" height="6"><line x1="0" y1="3" x2="18" y2="3" stroke="{{ l.c }}" stroke-width="{{ l.sw }}" stroke-dasharray="{{ l.dash }}"></line></svg>{{ l.label }}</span></sc-for>
+          </div>
+          <div style="display:flex;gap:8px">
+            <div aria-hidden="true" style="width:52px;height:130px;position:relative;flex-shrink:0"><sc-for list="{{ fTicks }}" as="t"><span style="position:absolute;right:6px;bottom:{{ t.y }};transform:translateY(50%);font-size:10.5px;color:#6B7280">{{ t.l }}</span></sc-for></div>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+              <svg role="img" aria-label="Forecast of 2027 monthly phasing at Sep 30, Oct 31, Nov 30 and today" viewBox="0 0 1000 130" preserveAspectRatio="none" style="width:100%;height:130px;border-bottom:1px solid #C9CDD3">
+                <sc-for list="{{ fLines }}" as="l"><polyline points="{{ l.pts }}" fill="none" stroke="{{ l.c }}" stroke-width="{{ l.sw }}" stroke-dasharray="{{ l.dash }}" vector-effect="non-scaling-stroke"></polyline></sc-for>
+              </svg>
+              <div style="display:flex"><sc-for list="{{ months }}" as="m"><span style="flex:1;text-align:center;padding-top:5px;font-size:10.5px;color:#6B7280">{{ m.s }}</span></sc-for></div>
+            </div>
+          </div>
+          <span style="font-size:11px;color:#6B7280">No 2027 month has passed yet, so every line is a forecast. Past months will be drawn in solid ink from January.</span>
+        </section>
+        <div style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;display:flex;flex-direction:column;min-height:0">
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #EEF0F4;flex-wrap:wrap">
+            <span style="font-size:11.5px;color:#6B7280">Stage</span>
+            <sc-for list="{{ phStages }}" as="p"><span style="display:flex;align-items:center;gap:6px;height:28px;box-sizing:border-box;padding:0 10px;border-radius:999px;background:{{ p.bg }};font-size:12px;font-weight:600;color:{{ p.c }}">{{ p.label }}<span style="font-weight:500">{{ p.n }}</span></span></sc-for>
+            <span style="width:1px;height:18px;background:#DDE1E8;margin:0 4px"></span>
+            <button class="btn2" style="height:28px">Client: <strong style="color:#0B1840">All</strong></button>
+            <button class="btn2" style="height:28px">POT: <strong style="color:#0B1840">All</strong></button>
+            <div style="flex:1"></div>
+            <span title="Reserved for the Total / Weighted switch of a later cycle" style="width:150px;height:28px;border:1px dashed #DDE1E8;border-radius:8px;box-sizing:border-box"></span>
+            <span style="font-size:11.5px;color:#6B7280">Amounts</span>
+            <div style="display:flex;background:#EEF0F4;border-radius:8px;padding:2px;gap:2px"><span style="font-size:12px;font-weight:600;color:#0B1840;background:#fff;box-shadow:0 1px 2px rgba(11,24,64,.12);border-radius:6px;padding:4px 10px">All in EUR</span><span style="font-size:12px;font-weight:500;color:#6B7280;border-radius:6px;padding:4px 10px">Original currency</span></div>
+          </div>
+          <div style="overflow-x:auto">
+            <div style="min-width:1100px;display:flex;flex-direction:column;font-size:11.5px">
+              <div style="display:grid;grid-template-columns:minmax(220px,1fr) 96px repeat(12,62px) 92px;background:#F7F8FA;border-bottom:1px solid #DDE1E8" class="lbl"><span style="padding:9px 12px">{{ phCol }}</span><span style="padding:9px 6px">Stage</span><sc-for list="{{ months }}" as="m"><span style="padding:9px 6px;text-align:right">{{ m.l }}</span></sc-for><span style="padding:9px 12px 9px 6px;text-align:right">Total</span></div>
+              <div style="display:grid;grid-template-columns:minmax(220px,1fr) 96px repeat(12,62px) 92px;background:#F3F4F6;border-bottom:1px solid #DDE1E8;font-weight:700;color:#0B1840"><span style="padding:9px 12px">Total <span style="font-size:10.5px;font-weight:500;color:#6B7280">· all in EUR · rows shown</span></span><span></span><sc-for list="{{ phTot.cells }}" as="c"><span style="padding:9px 6px;text-align:right">{{ c }}</span></sc-for><span style="padding:9px 12px 9px 6px;text-align:right">{{ phTot.total }}</span></div>
+              <sc-for list="{{ phRows }}" as="r" hint-placeholder-count="12"><div style="display:grid;grid-template-columns:minmax(220px,1fr) 96px repeat(12,62px) 92px;border-bottom:1px solid #F0F1F4;align-items:center;min-height:40px"><div style="padding:6px 12px;display:flex;flex-direction:column;min-width:0;gap:1px"><span style="font-size:12.5px;font-weight:600;color:#0B1840;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.name }}</span><span style="display:flex;align-items:center;gap:6px"><span style="font-size:10.5px;color:#6B7280">{{ r.client }}</span><sc-if value="{{ r.foreign }}"><span style="font-size:9.5px;font-weight:700;border-radius:4px;padding:0 5px;background:#F3E8FD;color:#7C3AED">GBP</span></sc-if></span></div><span style="padding:0 6px"><span style="font-size:10px;font-weight:700;border-radius:999px;padding:2px 7px;background:{{ r.sBg }};color:{{ r.sC }}">{{ r.stage }}</span></span><sc-for list="{{ r.cells }}" as="c"><span style="padding:0 6px;text-align:right;color:{{ c.c }}">{{ c.t }}</span></sc-for><span style="padding:0 12px 0 6px;text-align:right;font-weight:700;color:#141413">{{ r.total }}</span></div></sc-for>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:14px;padding:10px 14px;border-top:1px solid #EEF0F4;font-size:11.5px;color:#6B7280;flex-wrap:wrap"><span>Showing 14 of 48 phased proposals · rounded to the euro · amounts after Dec 2027 fall outside this pipeline year</span><div style="flex:1"></div><span style="display:flex;align-items:center;gap:6px"><span style="font-size:9.5px;font-weight:700;border-radius:4px;padding:0 5px;background:#F3E8FD;color:#7C3AED">GBP</span>Converted to € at the version rate</span></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{ showSnaps }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#374151"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-linejoin="round"><rect x="3.5" y="7" width="9" height="7" rx="1.2"></rect><path d="M5.5 7V5a2.5 2.5 0 015 0v2"></path></svg><span>Snapshots are taken at every month-end and on request. They are never edited or deleted.</span></div>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start">
+          <div style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;display:flex;flex-direction:column">
+            <div style="display:grid;grid-template-columns:120px 112px minmax(0,1fr) 150px 56px 120px 120px 104px;gap:12px;padding:10px 16px;background:#F7F8FA;border-bottom:1px solid #EEF0F4;border-radius:12px 12px 0 0" class="lbl"><span>As of</span><span>Kind</span><span>Label</span><span>Taken</span><span style="text-align:right">Deals</span><span style="text-align:right">Total</span><span style="text-align:right">Weighted</span><span>Weights</span></div>
+            <sc-for list="{{ snapRows }}" as="s"><div style="display:grid;grid-template-columns:120px 112px minmax(0,1fr) 150px 56px 120px 120px 104px;gap:12px;padding:0 16px;min-height:52px;align-items:center;border-bottom:1px solid #F0F1F4;font-size:12.5px;background:{{ s.bg }}">
+              <span style="font-weight:700;color:#0B1840">{{ s.date }}</span>
+              <span style="display:flex;gap:4px;flex-wrap:wrap"><span style="font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:{{ s.kBg }};color:{{ s.kC }}">{{ s.kind }}</span><sc-if value="{{ s.late }}"><span title="Taken more than a day after its as-of date" style="font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:#FCEBDA;color:#7A4108">Late</span></sc-if><sc-if value="{{ s.failed }}"><span style="font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:#FDEFF0;color:#8E1B24">Failed</span></sc-if></span>
+              <span style="color:#374151;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ s.label }}</span>
+              <span style="display:flex;flex-direction:column;font-size:11.5px;color:#374151"><span>{{ s.at }}</span><span style="color:#6B7280">{{ s.by }}</span></span>
+              <span style="text-align:right;color:#374151">{{ s.n }}</span>
+              <span style="text-align:right;font-weight:600;color:#141413">{{ s.t }}</span>
+              <span style="text-align:right;color:#374151">{{ s.w }}</span>
+              <span style="font-size:11.5px;color:#374151;font-variant-numeric:tabular-nums">{{ s.ws }}</span>
+            </div></sc-for>
+            <div style="padding:10px 16px;font-size:11.5px;color:#6B7280">Weights are shown as SIP · Expected · Anticipated · Committed, in %. Each snapshot is read with the weights it was taken with.</div>
+          </div>
+          <div style="background:#fff;border:1px solid #DDE1E8;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;align-items:center"><h2 style="margin:0;font-size:14px;font-weight:700;color:#0B1840;flex:1">Target history</h2><span style="font-size:11px;color:#6B7280">Edited in Master Data</span></div>
+            <sc-for list="{{ tHist }}" as="h"><div style="display:flex;gap:12px">
+              <div style="display:flex;flex-direction:column;align-items:center"><div style="width:9px;height:9px;border-radius:999px;background:{{ h.dot }};margin-top:4px"></div><div style="flex:1;width:1px;background:#E6E9EE;margin-top:3px"></div></div>
+              <div style="display:flex;flex-direction:column;gap:2px;flex:1;padding-bottom:10px"><span style="font-size:12px;color:#6B7280">Effective <strong style="color:#0B1840">{{ h.eff }}</strong></span><span style="font-size:13px"><span style="color:#6B7280">{{ h.from }}</span> → <strong style="color:#0B1840">{{ h.to }}</strong> <span style="font-size:11.5px;color:{{ h.cc }}">{{ h.change }}</span></span><span style="font-size:12px;color:#374151;background:#F7F8FA;border-radius:6px;padding:3px 8px;align-self:flex-start">{{ h.reason }}</span><span style="font-size:11px;color:#6B7280">{{ h.who }}</span></div>
+            </div></sc-for>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+  </main>
+  <sc-if value="{{ drawerOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeDrawer }}" style="position:absolute;inset:0;background:rgba(11,24,64,.28);z-index:40"></div>
+    <aside role="dialog" aria-label="Deal history" style="position:absolute;top:0;right:0;bottom:0;width:560px;background:#fff;z-index:41;box-shadow:-12px 0 32px rgba(11,24,64,.18);display:flex;flex-direction:column">
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid #EEF0F4">
+        <div style="flex:1;display:flex;flex-direction:column;gap:4px"><span class="lbl">Deal history · Pipeline 2027</span><span style="font-size:19px;font-weight:700;color:#0B1840;line-height:1.25">MEN-27 AURORA Platform Phase 2</span><span style="font-size:12px;color:#6B7280">Menarini Ricerche · Menarini Group POT · owner Marco Ferri</span></div>
+        <button onClick="{{ closeDrawer }}" aria-label="Close" style="width:32px;height:32px;border-radius:8px;border:0;background:none;display:flex;align-items:center;justify-content:center;color:#6B7280;cursor:pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button>
+      </div>
+      <div style="flex:1;overflow:auto;padding:16px 20px 20px;display:flex;flex-direction:column;gap:18px">
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+          <div style="background:#F7F8FA;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px"><span class="lbl">Current stage</span><span><span style="font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;background:#E6F4EC;color:#0E7C4A">Committed</span></span></div>
+          <div style="background:#F7F8FA;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span class="lbl">Fee</span><span style="font-size:15px;font-weight:700;color:#141413">€ 260.000</span></div>
+          <div style="background:#F7F8FA;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span class="lbl">In stage since</span><span style="font-size:14px;font-weight:700;color:#141413">Dec 9, 2026</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <span class="lbl">Fee over time</span>
+          <svg role="img" aria-label="Fee from € 180.000 in August to € 260.000 in December" viewBox="0 0 520 70" style="width:100%;height:70px">
+            <polyline points="10,58 110,58 200,34 290,22 390,22 500,14" fill="none" stroke="#0B1840" stroke-width="2"></polyline>
+            <circle cx="10" cy="58" r="3.5" fill="#1E5FBF"></circle><circle cx="110" cy="58" r="3.5" fill="#1E5FBF"></circle><circle cx="200" cy="34" r="3.5" fill="#8A6D00"></circle><circle cx="290" cy="22" r="3.5" fill="#B4650C"></circle><circle cx="390" cy="22" r="3.5" fill="#B4650C"></circle><circle cx="500" cy="14" r="3.5" fill="#0E7C4A"></circle>
+          </svg>
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#6B7280"><span>Aug 4</span><span>Aug 31</span><span>Sep 30</span><span>Oct 31</span><span>Nov 30</span><span>Today</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column">
+          <span class="lbl" style="padding-bottom:8px">Timeline · snapshots and stage changes</span>
+          <sc-for list="{{ dealTl }}" as="h"><div style="display:flex;gap:12px">
+            <div style="display:flex;flex-direction:column;align-items:center;width:14px"><div style="width:{{ h.dotS }};height:{{ h.dotS }};border-radius:{{ h.dotR }};background:{{ h.dot }};margin-top:4px;flex-shrink:0"></div><div style="flex:1;width:1px;background:#E6E9EE;margin-top:3px"></div></div>
+            <div style="display:flex;align-items:flex-start;gap:10px;flex:1;padding-bottom:12px">
+              <div style="display:flex;flex-direction:column;gap:2px;flex:1"><span style="font-size:12.5px;font-weight:700;color:#0B1840">{{ h.date }} <span style="font-weight:500;color:#6B7280">· {{ h.kind }}</span></span><span style="font-size:11.5px;color:#6B7280">{{ h.who }}</span></div>
+              <span style="font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 8px;background:{{ h.sBg }};color:{{ h.sC }}">{{ h.stage }}</span>
+              <span style="font-size:12.5px;font-weight:600;color:#141413;width:84px;text-align:right">{{ h.fee }}</span>
+            </div>
+          </div></sc-for>
+        </div>
+      </div>
+      <div style="border-top:1px solid #EEF0F4;padding:12px 20px;display:flex;align-items:center;gap:10px"><span style="font-size:11.5px;color:#6B7280;flex:1">Real values only: weights apply to stage totals, never to one deal.</span><a href="#" style="height:34px;box-sizing:border-box;padding:0 14px;border-radius:8px;background:#0B1840;color:#fff;font-size:12.5px;font-weight:600;display:flex;align-items:center;text-decoration:none">Open cost grid ↗</a></div>
+    </aside>
+  </sc-if>
+  <sc-if value="{{ modalOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;background:rgba(11,24,64,.32);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding-top:160px">
+      <div role="dialog" aria-modal="true" aria-labelledby="snapTitle" style="width:440px;background:#fff;border-radius:12px;box-shadow:0 18px 48px rgba(11,24,64,.25);display:flex;flex-direction:column">
+        <div style="padding:18px 20px 6px"><h2 id="snapTitle" style="margin:0;font-size:16px;font-weight:700;color:#0B1840">Take snapshot</h2></div>
+        <div style="padding:6px 20px 14px;display:flex;flex-direction:column;gap:12px">
+          <span style="font-size:12.5px;color:#374151;line-height:1.5">Records every deal of <strong>Pipeline 2027</strong> (stage, fee, currency, EUR value, weight in force) and the monthly phasing, as of <strong>today, Dec 17, 2026</strong>. A snapshot cannot be edited or deleted.</span>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:600;color:#374151">Label <span style="font-weight:400;color:#6B7280">optional · shown in the As of menu</span><input placeholder="e.g. Board review prep" style="height:36px;box-sizing:border-box;border:1px solid #F0287A;box-shadow:0 0 0 3px rgba(240,40,122,.15);border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;outline:none;color:#0B1840"></label>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px 16px;border-top:1px solid #EEF0F4">
+          <button onClick="{{ closeModal }}" class="btn2">Cancel</button>
+          <button onClick="{{ closeModal }}" style="height:34px;padding:0 14px;border-radius:8px;border:0;background:#0B1840;font-family:inherit;font-size:12.5px;font-weight:600;color:#fff;cursor:pointer">Take snapshot</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500},"tab":{"editor":"enum","options":["overview","clients","phasing","snapshots"],"default":"overview"},"mode":{"editor":"enum","options":["total","weighted"],"default":"total"},"asOf":{"editor":"enum","options":["today","nov","oct","sep","aug","jul"],"default":"today"},"cmp":{"editor":"enum","options":["auto","aug","sep","nov"],"default":"auto"},"cap":{"editor":"boolean","default":false},"state":{"editor":"enum","options":["normal","loading","nosnap","single","nodeals","error","failedsnap","weights","scheduled"],"default":"normal"},"drawer":{"editor":"boolean","default":false},"modal":{"editor":"boolean","default":false},"move":{"editor":"enum","options":["","new","won","lost","value"],"default":""},"client":{"editor":"enum","options":["","bay","men","sifi","nh","nopot"],"default":""},"group":{"editor":"enum","options":["client","owner"],"default":"client"},"menu":{"editor":"enum","options":["","year","asof","proj"],"default":""}}'>
+const fe = v => (v < 0 ? '− ' : '') + '€ ' + Math.round(Math.abs(v)).toLocaleString('it-IT', { useGrouping: 'always' });
+const sg = v => (v > 0 ? '+ ' : v < 0 ? '− ' : '± ') + '€ ' + Math.round(Math.abs(v)).toLocaleString('it-IT', { useGrouping: 'always' });
+const fm = v => '€ ' + (v / 1e6).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'M';
+const STG = { SIP: ['#E4EDFB', '#1E5FBF'], Expected: ['#FDF3D9', '#8A6D00'], Anticipated: ['#FCEBDA', '#B4650C'], Committed: ['#E6F4EC', '#0E7C4A'], Canceled: ['#EEF0F4', '#6B7280'], Draft: ['#EEF0F4', '#4B5563'], New: ['#EEF0F4', '#4B5563'], 'Pipeline 2028': ['#EEF0F4', '#4B5563'] };
+const SW = { Committed: '#0E7C4A', Anticipated: '#E0892B', Expected: '#E9C46A', SIP: 'repeating-linear-gradient(45deg,#7FA6E0 0 4px,#C9DAF5 4px 8px)' };
+const ORDER = ['Committed', 'Anticipated', 'Expected', 'SIP'];
+const KEY = { Committed: 'C', Anticipated: 'A', Expected: 'E', SIP: 'S' };
+const W0 = { Committed: 1, Anticipated: 0.9, Expected: 0.7, SIP: 0.01 };
+const SNAP = [
+  { id: 'jul', label: 'Jul', date: 'Jul 31, 2026', short: 'Jul 31', C: 1.10e6, A: 2.20e6, E: 4.20e6, S: 4.90e6, n: [4, 8, 12, 18], t: 11e6 },
+  { id: 'aug', label: 'Aug', date: 'Aug 31, 2026', short: 'Aug 31', C: 1.20e6, A: 2.40e6, E: 4.70e6, S: 5.10e6, n: [4, 8, 13, 19], t: 11e6 },
+  { id: 'sep', label: 'Sep', date: 'Sep 30, 2026', short: 'Sep 30', C: 1.30e6, A: 2.60e6, E: 5.20e6, S: 5.40e6, n: [4, 9, 15, 20], t: 12e6 },
+  { id: 'oct', label: 'Oct', date: 'Oct 31, 2026', short: 'Oct 31', C: 2.05e6, A: 2.75e6, E: 4.55e6, S: 5.55e6, n: [5, 9, 14, 21], t: 12e6 },
+  { id: 'nov', label: 'Nov', date: 'Nov 30, 2026', short: 'Nov 30', C: 2.14e6, A: 2.955e6, E: 4.65e6, S: 5.755e6, n: [5, 9, 14, 22], t: 12e6 },
+  { id: 'today', label: 'Today', date: 'Dec 17, 2026', short: 'Dec 17', C: 2.40e6, A: 3.00e6, E: 4.50e6, S: 6.00e6, n: [6, 9, 14, 22], t: 12e6 }
+];
+const MOVE_ROWS = [
+  ['lost', 'Lost', 'Moved to Canceled'], ['won', 'Won', 'Reached Committed'], ['new', 'New', 'Entered the totals: created, or left Draft'],
+  ['adv', 'Advanced', 'Moved to a later stage'], ['back', 'Moved back', 'Moved to an earlier stage'],
+  ['value', 'Value changed', 'Same stage, different EUR amount (fee or exchange rate)'], ['rem', 'Removed', 'Deleted, or moved to another pipeline year']
+];
+const MOVES = {
+  'today|nov': {
+    lost: [['NOV-27 Market Access Toolkit', 'Novartis Farma', 'Expected', 'Canceled', -180000, 'fee € 180.000']],
+    won: [['MEN-27 AURORA Platform Phase 2', 'Menarini Ricerche', 'Anticipated', 'Committed', 10000, 'fee € 250.000 → € 260.000']],
+    new: [['BAY-27 Rare Disease Registry', 'Bayer AG', 'New', 'SIP', 220000, 'created Dec 2'], ['CHI-27 Respiratory KOL Programme', 'Chiesi', 'Draft', 'Expected', 150000, 'left Draft Dec 11'], ['ZAM-27 Patient Support App', 'Zambon', 'New', 'SIP', 90000, 'created Dec 14']],
+    adv: [['ANG-27 Medical Education Series', 'Angelini', 'SIP', 'Expected', 0, 'fee unchanged € 120.000'], ['MEN-27 Field Force App', 'Menarini Ricerche', 'Expected', 'Anticipated', 20000, 'fee € 300.000 → € 320.000']],
+    back: [],
+    value: [['BAY-27 Global Medical Portal', 'Bayer AG', 'Expected', 'Expected', 60000, 'scope extended'], ['NH-27 Benchmark Portal', 'Next Health Advisors · GBP', 'Anticipated', 'Anticipated', -25000, 'exchange rate only'], ['REC-27 Congress Coverage', 'Recordati', 'SIP', 'SIP', 45000, 'fee revised'], ['NOV-27 Oncology Insights', 'Novartis Farma', 'SIP', 'SIP', 30000, 'fee revised']],
+    rem: [['CHI-27 Asthma Awareness', 'Chiesi', 'SIP', 'Pipeline 2028', -20000, 'moved to Pipeline 2028']]
+  },
+  'oct|sep': { counts: { lost: 1, won: 1, new: 2, adv: 3, back: 1, value: 3, rem: 1 }, sums: { lost: -150000, won: 0, new: 350000, adv: 0, back: 0, value: 220000, rem: -20000 } },
+  'oct|aug': { counts: { lost: 1, won: 2, new: 5, adv: 4, back: 1, value: 6, rem: 0 }, sums: { lost: -200000, won: 40000, new: 1100000, adv: 60000, back: -30000, value: 530000, rem: 0 } }
+};
+const POTS = [
+  { id: 'bay', name: 'Bayer AG', type: 'Group', sub: 'Group · Bayer AG, Bayer Vital · 7 deals', target: 4e6, projects: ['BAY-26 BERMITS Maintenance 2026', 'BAY-26 Oncology Field Insights'],
+    deals: [['BAY-27 BERMITS Maintenance 2027', 'Laura Bianchi', 'Committed', 900000, 47], ['BAY-27 Oncology Field Insights', 'Laura Bianchi', 'Anticipated', 650000, 21], ['BAY-27 Cardio KOL Mapping', 'Giulia Conti', 'Anticipated', 450000, 64], ['BAY-27 Global Medical Portal', 'Laura Bianchi', 'Expected', 1800000, 33], ['BAY-27 Women’s Health Launch', 'Marco Ferri', 'Expected', 600000, 12], ['BAY-27 Pharmacovigilance Data Hub', 'Giulia Conti', 'SIP', 580000, 88], ['BAY-27 Rare Disease Registry', 'Laura Bianchi', 'SIP', 220000, 15]] },
+  { id: 'men', name: 'Menarini Group', type: 'Group', sub: 'Group · Menarini Ricerche · 6 deals', target: 3e6, projects: ['MEN-26 AURORA Platform Development'],
+    deals: [['MEN-27 AURORA Platform Phase 2', 'Marco Ferri', 'Committed', 260000, 8], ['MEN-27 Brand Websites 2027', 'Marco Ferri', 'Committed', 340000, 40], ['MEN-27 Field Force App', 'Giulia Conti', 'Anticipated', 320000, 15], ['MEN-27 Medical Affairs Retainer', 'Marco Ferri', 'Anticipated', 480000, 52], ['MEN-27 Real World Evidence Study', 'Admin PDash', 'Expected', 1500000, 70], ['MEN-27 Digital Congress', 'Giulia Conti', 'SIP', 900000, 30]] },
+  { id: 'sifi', name: 'SIFI', type: 'Client', sub: 'Client · 3 deals', target: 1.5e6, projects: ['SIFI-26 AKANTIOR Karomy Activities 2026'],
+    deals: [['SIFI-27 Karomy Activities 2027', 'Laura Bianchi', 'Committed', 300000, 60], ['SIFI-27 Spanish Launch Support', 'Laura Bianchi', 'Anticipated', 400000, 25], ['SIFI-27 Pharmacovigilance Platform', 'Admin PDash', 'Expected', 900000, 41]] },
+  { id: 'nh', name: 'NH-26', type: 'Client', sub: 'Client · Next Health Advisors · 3 deals', target: 0.8e6, foreign: true, projects: ['NH-26 Italian Hospital Rankings'],
+    deals: [['NH-27 Hospital Rankings · Annual update', 'Marco Ferri', 'Committed', 200000, 90], ['NH-27 Benchmark Portal', 'Marco Ferri', 'Anticipated', 300000, 18], ['NH-27 Outcomes Index', 'Admin PDash', 'SIP', 600000, 36]] }
+];
+const NOPOT = [
+  ['nov', 'Novartis Farma', [['NOV-27 Market Access Platform', 'Giulia Conti', 'Committed', 400000, 55], ['NOV-27 HCP Engagement Hub', 'Laura Bianchi', 'Anticipated', 150000, 19], ['NOV-27 Oncology Insights', 'Admin PDash', 'SIP', 530000, 72], ['NOV-27 Medical Training Videos', 'Laura Bianchi', 'Expected', 120000, 28], ['NOV-27 KOL Advisory Board', 'Giulia Conti', 'Expected', 90000, 44], ['NOV-27 Brand Website Refresh', 'Marco Ferri', 'SIP', 60000, 31], ['NOV-27 Field Coaching App', 'Giulia Conti', 'SIP', 50000, 66], ['NOV-27 Patient Journey Map', 'Admin PDash', 'SIP', 40000, 12], ['NOV-27 Congress Booth Content', 'Marco Ferri', 'SIP', 25000, 23], ['NOV-27 Newsletter Programme', 'Laura Bianchi', 'SIP', 20000, 90], ['NOV-27 Survey Analytics', 'Admin PDash', 'SIP', 15000, 5]]],
+  ['chi', 'Chiesi', [['CHI-27 Respiratory KOL Programme', 'Marco Ferri', 'Expected', 150000, 6], ['CHI-27 Rare Disease Portal', 'Marco Ferri', 'Anticipated', 100000, 37], ['CHI-27 Medical Information Chatbot', 'Giulia Conti', 'Expected', 400000, 49], ['CHI-27 CRM Integration', 'Admin PDash', 'SIP', 200000, 81], ['CHI-27 Digital Detailing Kit', 'Marco Ferri', 'SIP', 120000, 27], ['CHI-27 Speaker Programme', 'Laura Bianchi', 'Expected', 70000, 14], ['CHI-27 Market Research Wave 1', 'Giulia Conti', 'SIP', 40000, 58], ['CHI-27 Webinar Series', 'Marco Ferri', 'SIP', 20000, 20]]],
+  ['ang', 'Angelini', [['ANG-27 Medical Education Series', 'Laura Bianchi', 'Expected', 120000, 16], ['ANG-27 Pain Management Campaign', 'Laura Bianchi', 'Anticipated', 150000, 33], ['ANG-27 Consumer Health Insights', 'Giulia Conti', 'Expected', 260000, 45], ['ANG-27 Pharmacy Training Platform', 'Admin PDash', 'SIP', 150000, 62], ['ANG-27 Social Listening', 'Marco Ferri', 'SIP', 80000, 29], ['ANG-27 Sales Force Dashboard', 'Giulia Conti', 'SIP', 40000, 10]]],
+  ['zam', 'Zambon', [['ZAM-27 Patient Support App', 'Marco Ferri', 'SIP', 90000, 3], ['ZAM-27 Respiratory Awareness', 'Laura Bianchi', 'Expected', 250000, 40], ['ZAM-27 HCP Portal Maintenance', 'Admin PDash', 'Expected', 110000, 75], ['ZAM-27 Content Localisation', 'Giulia Conti', 'SIP', 50000, 21]]],
+  ['rec', 'Recordati', [['REC-27 Congress Coverage', 'Admin PDash', 'SIP', 145000, 52], ['REC-27 Rare Disease Registry Support', 'Marco Ferri', 'Expected', 105000, 38], ['REC-27 Medical Writing Retainer', 'Giulia Conti', 'SIP', 50000, 64]]]
+];
+const OWNERS = [['Laura Bianchi', 'LB', 18, 1.1e6, 1.2e6, 6.1e6], ['Marco Ferri', 'MF', 14, 0.7e6, 0.9e6, 4.4e6], ['Giulia Conti', 'GC', 12, 0.4e6, 0.6e6, 3.3e6], ['Admin PDash', 'AP', 7, 0.2e6, 0.3e6, 2.1e6]];
+const MON = ['Jan 27', 'Feb 27', 'Mar 27', 'Apr 27', 'May 27', 'Jun 27', 'Jul 27', 'Aug 27', 'Sep 27', 'Oct 27', 'Nov 27', 'Dec 27'];
+const PH = [
+  ['BAY-27 BERMITS Maintenance 2027', 'Bayer AG', 'Committed', 900000, 0, 12], ['BAY-27 Global Medical Portal', 'Bayer AG', 'Expected', 1800000, 2, 10], ['BAY-27 Oncology Field Insights', 'Bayer AG', 'Anticipated', 650000, 1, 8],
+  ['MEN-27 AURORA Platform Phase 2', 'Menarini Ricerche', 'Committed', 260000, 0, 6], ['MEN-27 Brand Websites 2027', 'Menarini Ricerche', 'Committed', 340000, 0, 12], ['MEN-27 Medical Affairs Retainer', 'Menarini Ricerche', 'Anticipated', 480000, 0, 12],
+  ['MEN-27 Real World Evidence Study', 'Menarini Ricerche', 'Expected', 1500000, 3, 9], ['SIFI-27 Karomy Activities 2027', 'SIFI', 'Committed', 300000, 0, 12], ['SIFI-27 Spanish Launch Support', 'SIFI', 'Anticipated', 400000, 2, 6],
+  ['NH-27 Hospital Rankings · Annual update', 'Next Health Advisors', 'Committed', 200000, 0, 12, 1], ['NH-27 Benchmark Portal', 'Next Health Advisors', 'Anticipated', 300000, 4, 6, 1], ['NOV-27 Oncology Insights', 'Novartis Farma', 'SIP', 530000, 5, 7],
+  ['CHI-27 Respiratory KOL Programme', 'Chiesi', 'Expected', 150000, 1, 5], ['ZAM-27 Patient Support App', 'Zambon', 'SIP', 90000, 6, 4]
+];
+const wStr = w => [w.SIP, w.Expected, w.Anticipated, w.Committed].map(x => Math.round(x * 100)).join(' · ');
+class Component extends DCLogic {
+  state = {};
+  renderVals() {
+    const P = this.props, S = this.state;
+    const st = P.state ?? 'normal';
+    const tab = S.tab ?? P.tab ?? 'overview';
+    const mode = S.mode ?? P.mode ?? 'total';
+    const tot = mode === 'total';
+    const cap = !!(P.cap);
+    const nodeals = st === 'nodeals';
+    let snaps = SNAP.map(s => ({ ...s, w: st === 'weights' && s.id === 'jul' ? { ...W0, SIP: 0.05 } : W0 }));
+    if (st === 'nosnap') snaps = snaps.filter(s => s.id === 'today');
+    if (st === 'single') snaps = snaps.filter(s => s.id === 'nov' || s.id === 'today');
+    if (st === 'failedsnap') snaps = snaps.filter(s => s.id !== 'nov');
+    if (nodeals) snaps = [{ id: 'today', label: 'Today', date: 'Dec 17, 2026', short: 'Dec 17', C: 0, A: 0, E: 0, S: 0, n: [0, 0, 0, 0], t: 10e6, w: W0 }];
+    const defAs = st === 'single' ? 'nov' : 'today';
+    let asOf = S.asOf ?? P.asOf ?? defAs;
+    let idx = snaps.findIndex(s => s.id === asOf); if (idx < 0) { idx = snaps.length - 1; asOf = snaps[idx].id; }
+    const cur = snaps[idx];
+    const cmpP = S.cmp ?? P.cmp ?? 'auto';
+    let cmp = cmpP === 'auto' ? (idx > 0 ? snaps[idx - 1] : null) : snaps.slice(0, idx).find(s => s.id === cmpP) || (idx > 0 ? snaps[idx - 1] : null);
+    if (st === 'single') cmp = null;
+    const V = s => { const stages = ORDER.map((k, i) => ({ k, tot: s[KEY[k]], wv: s[KEY[k]] * s.w[k], n: s.n[i], w: s.w[k] })); const T = stages.reduce((a, b) => a + b.tot, 0), Wt = stages.reduce((a, b) => a + b.wv, 0); return { stages, T, Wt, C: s.C, t: s.t, amt: tot ? T : Wt, n: s.n.reduce((a, b) => a + b, 0) }; };
+    const v = V(cur), vc = cmp ? V(cmp) : null;
+    const past = asOf !== 'today';
+    const readOnly = past;
+    const segOn = on => on ? { w: 600, c: '#0B1840', bg: '#fff', sh: '0 1px 2px rgba(11,24,64,.12)', on: 'true' } : { w: 500, c: '#4B5563', bg: 'transparent', sh: 'none', on: 'false' };
+    const modeName = tot ? 'Total' : 'Weighted';
+    const sfx = tot ? ' · total' : ' · weighted';
+    const tbi = v.t - v.amt, over = tbi < 0;
+    // tiles
+    const dTxt = (d, fav) => ({ delta: cmp ? (Math.round(d) === 0 ? 'No change vs ' + cmp.short : sg(d) + ' vs ' + cmp.short) : (st === 'nosnap' || nodeals ? 'No earlier snapshot' : 'No earlier snapshot to compare with'), dc: !cmp || Math.round(d) === 0 ? '#6B7280' : (fav ? '#0E7C4A' : '#B42318'), arrow: !cmp || Math.round(d) === 0 ? '' : d > 0 ? '▲' : '▼' });
+    const tChanged = cmp && cmp.t !== cur.t;
+    const covNow = v.t ? v.T / v.t : 0, covThen = vc && vc.t ? vc.T / vc.t : 0;
+    const tbiThen = vc ? vc.t - vc.amt : 0;
+    const tiles = [
+      { label: 'Pipeline target', value: fe(v.t), exact: fe(v.t), sub: nodeals ? 'Set when the pipeline was created' : (cur.t === 12e6 ? 'In force since Sep 30, 2026' : 'In force since Jan 15, 2026'), ...dTxt(vc ? v.t - vc.t : 0, true), hasNote: false, note: '', lc: '#6B7280', vc: '#0B1840' },
+      { label: 'Committed', value: fe(v.C), exact: fe(v.C), sub: v.t ? Math.round(v.C / v.t * 100) + '% of target · ' + v.stages[0].n + ' deals' : '', ...dTxt(vc ? v.C - vc.C : 0, (v.C - (vc ? vc.C : 0)) >= 0), hasNote: false, note: '', lc: '#0E7C4A', vc: '#0B1840' },
+      { label: tot ? 'Total amount' : 'Weighted amount', value: fe(v.amt), exact: fe(v.amt), sub: tot ? v.n + ' deals in four stages' : 'Weights ' + wStr(cur.w) + ' %', ...dTxt(vc ? v.amt - vc.amt : 0, (v.amt - (vc ? vc.amt : 0)) >= 0), hasNote: false, note: '', lc: '#6B7280', vc: '#0B1840' },
+      { label: 'Coverage', value: (Math.round(covNow * 100 + 1e-6) / 100).toFixed(2).replace('.', ',') + 'x', exact: 'Total amount / target', sub: 'Total amount / target · always on total', delta: cmp ? ((covNow - covThen) >= 0 ? '+' : '−') + Math.abs(covNow - covThen).toFixed(2).replace('.', ',') + 'x vs ' + cmp.short : 'No earlier snapshot', dc: cmp ? (covNow >= covThen ? '#0E7C4A' : '#B42318') : '#6B7280', arrow: cmp ? (covNow >= covThen ? '▲' : '▼') : '', hasNote: false, note: '', lc: '#6B7280', vc: '#0B1840' },
+      { label: (over ? 'Over target' : 'To be identified') + sfx, value: over ? '+ ' + fe(-tbi) : fe(tbi), exact: over ? 'Surplus over target' : 'Target − ' + modeName.toLowerCase() + ' amount', sub: over ? Math.round(-tbi / v.t * 100) + '% above target' : (v.t ? Math.round(tbi / v.t * 100) + '% of target still to find' : ''), ...(cmp ? (() => { const d = (over ? -tbi : tbi) - (tbiThen < 0 ? -tbiThen : tbiThen); const fav = over ? d >= 0 : d <= 0; return { delta: Math.round(d) === 0 ? 'No change vs ' + cmp.short : sg(d) + ' vs ' + cmp.short, dc: fav ? '#0E7C4A' : '#B42318', arrow: d > 0 ? '▲' : '▼' }; })() : dTxt(0, true)), hasNote: !!tChanged, note: tChanged ? 'Target changed ' + fm(cmp.t) + ' → ' + fm(cur.t) + ' on Sep 30, 2026: part of this change is the target, not the deals' : '', lc: over ? '#0E7C4A' : '#6B7280', vc: over ? '#0E7C4A' : '#0B1840' }
+    ];
+    // bar
+    const scaleB = Math.max(v.t, v.amt, 1) * 1.04;
+    const barSegs = v.stages.map(s => { const val = tot ? s.tot : s.wv; return { w: (val / scaleB * 100) + '%', bg: SW[s.k], tip: s.k + ' ' + fe(val) }; });
+    const legend = v.stages.map(s => ({ label: s.k, n: '· ' + s.n, v: fe(tot ? s.tot : s.wv), w: tot ? '' : ' (' + fe(s.tot) + ' × ' + Math.round(s.w * 100) + '%)', sw: SW[s.k], ring: 'none' }));
+    if (!over && !nodeals) legend.push({ label: 'To be identified' + sfx, n: '', v: fe(tbi), w: '', sw: 'repeating-linear-gradient(-45deg,#fff 0 3px,#C9CDD3 3px 5px)', ring: 'inset 0 0 0 1px #9AA0AC' });
+    // chart
+    const H = 230, scale = nodeals ? 12e6 : (tot ? 18e6 : 14e6);
+    const px = x => Math.max(0, x / scale * H);
+    const showCols = snaps.map(s => ({ s, v: V(s) }));
+    const cols = showCols.map(({ s, v: cv }, i) => {
+      const prev = i > 0 ? showCols[i - 1].s : null;
+      const step = prev && prev.t !== s.t;
+      const lo = step ? Math.min(prev.t, s.t) : 0, hi = step ? Math.max(prev.t, s.t) : 0;
+      const sel = s.id === cur.id;
+      const wMark = i > 0 && wStr(prev.w) !== wStr(s.w);
+      return {
+        label: s.id === 'today' ? 'Today · Dec 17' : s.label + ' ' + s.short.split(' ')[1], lw: sel ? 700 : 500, lc: sel ? '#0B1840' : '#4B5563',
+        aria: 'View the pipeline as of ' + s.date + ': ' + modeName.toLowerCase() + ' ' + fe(cv.amt) + ', target ' + fe(s.t),
+        sel: sel ? 'true' : 'false', colBg: sel && past ? '#EEF2FB' : 'transparent', outline: sel ? '2px solid #0B1840' : 'none', cur: 'pointer',
+        top: nodeals ? '€ 0' : fm(cv.amt),
+        segs: cv.stages.map(g => ({ h: px(tot ? g.tot : g.wv) + 'px', bg: SW[g.k], tip: g.k + ' ' + fe(tot ? g.tot : g.wv) })),
+        hasCap: cap && cv.amt < s.t, capH: px(s.t - cv.amt) + 'px',
+        tY: px(s.t) + 'px', tLine: '2px solid #0B1840',
+        step, stepY: px(lo) + 'px', stepH: px(hi - lo) + 'px', msY: (px(s.t) - 5) + 'px', msLY: (px(s.t) + 10) + 'px', msLabel: 'Sep 30 · ' + fm(prev ? prev.t : 0).replace('€ ', '') + ' → ' + fm(s.t).replace('€ ', ''), msTip: 'Sep 30, 2026 · “Raised after Q3 review” · Laura Bianchi', msBg: '#F0287A', msBorder: '0',
+        isToday: s.id === 'today', wMark, wTip: 'Weights changed on Aug 12, 2026: SIP 5% → 1%. Jul 31 is read with 5 · 70 · 90 · 100.',
+        pick: () => this.setState({ asOf: s.id, cmp: 'auto' })
+      };
+    });
+    if (st === 'scheduled') cols.push({ label: 'Jan 1, 2027', lw: 500, lc: '#4B5563', aria: 'Scheduled target change on Jan 1, 2027', sel: 'false', colBg: 'transparent', outline: 'none', cur: 'default', top: '', segs: [], hasCap: false, capH: '0px', tY: px(12.5e6) + 'px', tLine: '2px dashed #0B1840', step: true, stepY: px(12e6) + 'px', stepH: px(0.5e6) + 'px', msY: (px(12.5e6) - 5) + 'px', msLY: (px(12.5e6) + 10) + 'px', msLabel: 'Scheduled · Jan 1 · 12,0M → 12,5M', msTip: 'Scheduled · “FY27 budget approved” · takes effect Jan 1, 2027', msBg: '#fff', msBorder: '2px solid #F0287A', isToday: false, wMark: false, wTip: '', pick: () => {} });
+    const lastT = st === 'scheduled' ? 12.5e6 : cur.t;
+    const ticks = [0, 1, 2, 3].map(i => ({ y: (i / 3 * H) + 'px', l: i === 0 ? '0' : fm(scale * i / 3) }));
+    // movements
+    const mKey = cur.id + '|' + (cmp ? cmp.id : '');
+    let set = MOVES[mKey];
+    if (!set && cmp) { const base = MOVES['oct|sep'], d = v.T - vc.T, k = d / 400000; set = { counts: base.counts, sums: Object.fromEntries(Object.entries(base.sums).map(([a, b]) => [a, Math.round(b * k / 1000) * 1000])) }; const drift = d - Object.values(set.sums).reduce((a, b) => a + b, 0); set.sums.new += drift; }
+    const openMove = S.move !== undefined ? S.move : (P.move || '');
+    const moves = set ? MOVE_ROWS.map(([id, label, desc]) => {
+      const list = set[id] || [], hasList = Array.isArray(set[id]);
+      const n = hasList ? list.length : set.counts[id], sum = hasList ? list.reduce((a, d) => a + d[4], 0) : set.sums[id];
+      const op = openMove === id && hasList && n > 0;
+      return { label, desc, n: String(n), v: n ? sg(sum) : '—', vc: sum > 0 ? '#0E7C4A' : sum < 0 ? '#B42318' : '#6B7280', nc: n ? '#0B1840' : '#6B7280', empty: !n || !hasList, cur: n && hasList ? 'pointer' : 'default', open: op, bg: op ? '#F7F8FA' : '#fff', rot: op ? 'rotate(90deg)' : 'none',
+        toggle: () => this.setState({ move: op ? '' : id }),
+        deals: list.map(d => ({ name: d[0], client: d[1], from: d[2], to: d[3], fBg: (STG[d[2]] || STG.New)[0], fC: (STG[d[2]] || STG.New)[1], tBg: (STG[d[3]] || STG.New)[0], tC: (STG[d[3]] || STG.New)[1], v: sg(d[4]), vc: d[4] > 0 ? '#0E7C4A' : d[4] < 0 ? '#B42318' : '#6B7280', note: d[5], open: () => this.setState({ drawer: true }) })) };
+    }) : [];
+    const wd = cmp && wStr(cur.w) !== wStr(cmp.w);
+    const rec = vc ? { tFrom: fe(vc.T), tTo: fe(v.T), tDelta: sg(v.T - vc.T), wFrom: fe(V(cmp).Wt), wTo: fe(v.Wt), wDelta: sg(v.Wt - V(cmp).Wt), wNote: wd ? 'weights differ between these dates; each date keeps its own' : 'weights ' + wStr(cur.w) + ' on both dates; not split by deal' } : {};
+    // clients
+    const openClient = S.client !== undefined ? S.client : (P.client || '');
+    const projOpen = S.proj !== undefined ? S.proj : (P.menu === 'proj' ? 'bay' : '');
+    const potRows = POTS.map(p => {
+      const c = p.deals.filter(d => d[2] === 'Committed').reduce((a, d) => a + d[3], 0), a = p.deals.filter(d => d[2] === 'Anticipated').reduce((x, d) => x + d[3], 0), t = p.deals.reduce((x, d) => x + d[3], 0);
+      const op = openClient === p.id, po = projOpen === p.id;
+      return { name: p.name, type: p.type, hasType: true, tBg: p.type === 'Group' ? '#F3E8FD' : '#E4EDFB', tC: p.type === 'Group' ? '#6D28D9' : '#1E5FBF', foreign: !!p.foreign, sub: p.sub, target: fe(p.target), c: fe(c), a: fe(a), t: fe(t), hasTarget: true, noTarget: false,
+        cW: Math.min(100, c / p.target * 100) + '%', aW: Math.min(100 - Math.min(100, c / p.target * 100), a / p.target * 100) + '%', pct: Math.round((c + a) / p.target * 100) + '%',
+        open: op, rot: op ? 'rotate(90deg)' : 'none', bg: op ? '#F7F8FA' : '#fff', toggle: () => this.setState({ client: op ? '' : p.id }), isNoPot: false, hasDeals: op,
+        deals: p.deals.map(d => ({ name: d[0], owner: d[1], stage: d[2], sBg: STG[d[2]][0], sC: STG[d[2]][1], fee: fe(d[3]), days: d[4] + ' days' })),
+        projOpen: po, toggleProj: () => this.setState({ proj: po ? '' : p.id }), projects: p.projects };
+    });
+    const npOpen = openClient === 'nopot';
+    const npClient = S.npClient !== undefined ? S.npClient : (P.client === 'nopot' ? 'nov' : '');
+    potRows.push({ name: 'No POT', type: '', hasType: false, foreign: false, sub: '5 clients without a POT target · 32 deals', target: '—', c: fe(400000), a: fe(400000), t: fe(4200000), hasTarget: false, noTarget: true, open: npOpen, rot: npOpen ? 'rotate(90deg)' : 'none', bg: npOpen ? '#F7F8FA' : '#fff', toggle: () => this.setState({ client: npOpen ? '' : 'nopot' }), isNoPot: true, hasDeals: false, deals: [], projOpen: false, toggleProj: () => {}, projects: [],
+      clients: NOPOT.map(([id, name, deals]) => { const sum = st2 => deals.filter(d => !st2 || d[2] === st2).reduce((x, d) => x + d[3], 0); const op = npClient === id; return { name, n: deals.length, c: fe(sum('Committed')), a: fe(sum('Anticipated')), t: fe(sum()), open: op, rot: op ? 'rotate(90deg)' : 'none', bg: op ? '#F3F4F6' : 'transparent', toggle: () => this.setState({ npClient: op ? '' : id }), deals: deals.map(d => ({ name: d[0], owner: d[1], stage: d[2], sBg: STG[d[2]][0], sC: STG[d[2]][1], fee: fe(d[3]), days: d[4] + ' days' })) }; }) });
+    const group = S.group ?? P.group ?? 'client';
+    // phasing
+    const phMode = S.phMode ?? 'proposal';
+    const phRows = PH.map(r => { const [name, client, stage, fee, start, len, gbp] = r; const m = fee / len; const cells = MON.map((_, i) => i >= start && i < start + len ? m : 0); return { name, client, stage, foreign: !!gbp, sBg: STG[stage][0], sC: STG[stage][1], raw: cells, cells: cells.map(x => ({ t: x ? Math.round(x).toLocaleString('it-IT', { useGrouping: 'always' }) : '—', c: x ? '#141413' : '#9AA0AC' })), total: Math.round(fee).toLocaleString('it-IT', { useGrouping: 'always' }) }; });
+    const colSum = MON.map((_, i) => phRows.reduce((a, r) => a + r.raw[i], 0));
+    const fullProfile = colSum.map(x => x * (15.3e6 / colSum.reduce((a, b) => a + b, 0)));
+    const fMax = 2.4e6;
+    const line = (k, shift) => fullProfile.map((x, i) => { const y = 130 - Math.min(130, (x * k * (1 + shift * (i - 5.5) / 11)) / fMax * 130); return Math.round((i + 0.5) / 12 * 1000) + ',' + Math.round(y); }).join(' ');
+    const fLines = [['Sep 30', 14.5 / 15.9, 0.10, '#C2C7D0', 1.5, '4 3'], ['Oct 31', 14.9 / 15.9, 0.06, '#9AA0AC', 1.5, '4 3'], ['Nov 30', 15.5 / 15.9, 0.03, '#6B7280', 1.5, '4 3'], ['Today', 1, 0, '#0B1840', 2.5, '']];
+    // snapshots table
+    const snapRows = [
+      ['Dec 10, 2026', 'On request', 'Forecast call', 'Dec 10, 2026 · 11:20', 'Laura Bianchi', 51, 15.7e6, 8.21e6, false],
+      ['Nov 30, 2026', 'Month-end', '—', 'Dec 1, 2026 · 00:05', 'Automatic', 50, 15.5e6, 8112050, false],
+      ['Nov 14, 2026', 'On request', 'Mid-month check', 'Nov 14, 2026 · 16:40', 'Admin PDash', 50, 15.2e6, 7.93e6, false],
+      ['Oct 31, 2026', 'Month-end', '—', 'Nov 3, 2026 · 08:30', 'Admin PDash · retry', 49, 14.9e6, 7765500, true],
+      ['Sep 30, 2026', 'Month-end', '—', 'Oct 1, 2026 · 00:05', 'Automatic', 48, 14.5e6, 7334000, false],
+      ['Aug 31, 2026', 'Month-end', '—', 'Sep 1, 2026 · 00:05', 'Automatic', 44, 13.4e6, 6701000, false],
+      ['Jul 31, 2026', 'Month-end', '—', 'Aug 1, 2026 · 00:05', 'Automatic', 42, 12.4e6, 6069000, false]
+    ].map(([date, kind, label, at, by, n, t, w, late], i) => ({ date, kind, label, at, by, n, t: fe(t), w: fe(w), late, failed: st === 'failedsnap' && i === 1, ws: st === 'weights' && i === 6 ? '5 · 70 · 90 · 100' : '1 · 70 · 90 · 100', kBg: kind === 'Month-end' ? '#E6E9EE' : '#F3E8FD', kC: kind === 'Month-end' ? '#374151' : '#6D28D9', bg: st === 'failedsnap' && i === 1 ? '#FFF8F8' : '#fff' }));
+    const tHist = [
+      ...(st === 'scheduled' ? [{ eff: 'Jan 1, 2027 · scheduled', from: '€ 12.000.000', to: '€ 12.500.000', change: '+ € 500.000', cc: '#0E7C4A', reason: '“FY27 budget approved”', who: 'Entered Dec 17, 2026 by Admin PDash', dot: '#fff' }] : []),
+      { eff: 'Sep 30, 2026', from: '€ 11.000.000', to: '€ 12.000.000', change: '+ € 1.000.000', cc: '#0E7C4A', reason: '“Raised after Q3 review”', who: 'Entered Sep 30, 2026 by Laura Bianchi', dot: '#F0287A' },
+      { eff: 'Jan 15, 2026', from: '—', to: '€ 11.000.000', change: 'initial', cc: '#6B7280', reason: 'Initial target · set when the pipeline was created', who: 'Entered Jan 15, 2026 by Admin PDash', dot: '#C9CDD3' }
+    ];
+    const dealTl = [
+      ['Dec 17, 2026', 'today', '—', 'Committed', 260000, 'live'], ['Dec 9, 2026', 'stage change', 'Moved by Marco Ferri · fee € 250.000 → € 260.000', 'Committed', 260000, 'chg'],
+      ['Nov 30, 2026', 'month-end snapshot', 'Weight in force 90%', 'Anticipated', 250000, 'snap'], ['Oct 31, 2026', 'month-end snapshot', 'Weight in force 90%', 'Anticipated', 250000, 'snap'],
+      ['Oct 20, 2026', 'stage change', 'Moved by Marco Ferri · fee € 220.000 → € 250.000', 'Anticipated', 250000, 'chg'], ['Sep 30, 2026', 'month-end snapshot', 'Weight in force 70%', 'Expected', 220000, 'snap'],
+      ['Sep 12, 2026', 'stage change', 'Moved by Marco Ferri · fee € 180.000 → € 220.000', 'Expected', 220000, 'chg'], ['Aug 31, 2026', 'month-end snapshot', 'Weight in force 1%', 'SIP', 180000, 'snap'],
+      ['Aug 4, 2026', 'created', 'Published by Marco Ferri', 'SIP', 180000, 'chg']
+    ].map(([date, kind, who, stage, fee, k]) => ({ date, kind, who, stage, fee: fe(fee), sBg: STG[stage][0], sC: STG[stage][1], dot: k === 'chg' ? '#F0287A' : k === 'live' ? '#0B1840' : '#C9CDD3', dotS: k === 'snap' ? '8px' : '10px', dotR: k === 'snap' ? '2px' : '999px' }));
+    const yearOpen = S.yearOpen ?? P.menu === 'year';
+    const asOfOpen = S.asOfOpen ?? P.menu === 'asof';
+    const asOfAll = [['today', 'Today · Dec 17, 2026', 'Live'], ['req10', 'Dec 10, 2026 · Forecast call', 'On request'], ['nov', 'Nov 30, 2026', 'Month-end'], ['req14', 'Nov 14, 2026 · Mid-month check', 'On request'], ['oct', 'Oct 31, 2026', 'Month-end'], ['sep', 'Sep 30, 2026', 'Month-end'], ['aug', 'Aug 31, 2026', 'Month-end'], ['jul', 'Jul 31, 2026', 'Month-end']];
+    const mainOk = st !== 'loading' && st !== 'error';
+    return {
+      subtitle: (nodeals ? 'Pipeline 2028' : 'Pipeline 2027') + ' · as of ' + cur.date + (past ? ' · read only' : ''),
+      yearLabel: nodeals ? 'Pipeline 2028' : 'Pipeline 2027', yearPill: nodeals ? 'Hidden' : 'Current',
+      asOfLabel: past ? cur.date : 'Today', readOnly, snapBg: readOnly ? '#C9CDD3' : '#0B1840', snapCur: readOnly ? 'not-allowed' : 'pointer',
+      toggleYear: () => this.setState({ yearOpen: !yearOpen, asOfOpen: false }), toggleAsOf: () => this.setState({ asOfOpen: !asOfOpen, yearOpen: false }),
+      yearOpen, asOfOpen,
+      years: [['Pipeline 2028', 'Hidden', '0 offers', '#EEF0F4', '#4B5563'], ['Pipeline 2027', 'Current', '51 offers', '#E6F4EC', '#0E7C4A'], ['Pipeline 2026', 'Current', '48 offers', '#E6F4EC', '#0E7C4A'], ['Pipeline 2025', 'Closed', '22 offers', '#EEF0F4', '#4B5563']].map(([label, pill, n, pBg, pC]) => ({ label, pill, n, pBg, pC, sel: label === 'Pipeline 2027' ? 'true' : 'false', bg: label === 'Pipeline 2027' ? '#F3F4F6' : '#fff' })),
+      asOfList: asOfAll.map(([id, label, kind]) => ({ label, kind, sel: id === asOf ? 'true' : 'false', bg: id === asOf ? '#F3F4F6' : '#fff', w: id === asOf ? 700 : 500, kBg: kind === 'On request' ? '#F3E8FD' : kind === 'Live' ? '#E6F4EC' : '#E6E9EE', kC: kind === 'On request' ? '#6D28D9' : kind === 'Live' ? '#0E7C4A' : '#374151', pick: () => this.setState({ asOf: id.startsWith('req') ? asOf : id, asOfOpen: false, cmp: 'auto' }) })),
+      modeSeg: [['total', 'Total'], ['weighted', 'Weighted']].map(([id, label]) => ({ label, ...segOn(mode === id), pick: () => this.setState({ mode: id }) })),
+      tabs: [['overview', 'Overview'], ['clients', 'Clients'], ['phasing', 'Phasing'], ['snapshots', 'Snapshots']].map(([id, label]) => ({ label, on: tab === id ? 'true' : 'false', w: tab === id ? 700 : 500, c: tab === id ? '#0B1840' : '#4B5563', bar: tab === id ? '#F0287A' : 'transparent', pick: () => this.setState({ tab: id }) })),
+      pastBanner: past && mainOk, backToday: () => this.setState({ asOf: 'today', cmp: 'auto' }), cur,
+      errBanner: st === 'error', snapFailBanner: st === 'failedsnap' && tab === 'snapshots', noSnapBanner: st === 'nosnap' && tab === 'overview',
+      loading: st === 'loading',
+      showOverview: tab === 'overview' && mainOk, showClients: tab === 'clients' && mainOk, showPhasing: tab === 'phasing' && mainOk, showSnaps: tab === 'snapshots' && mainOk,
+      modeName, noCmp: !cmp, cmpLabel: cmp ? cmp.date + (cmpP === 'auto' ? ' · month-end before' : '') : 'No earlier snapshot', cmpBtnC: cmp ? '#374151' : '#9AA0AC',
+      tiles, weightsDiffer: !!wd, cmpShort: cmp ? cmp.short : '', curShort: cur.short, cmpWeights: cmp ? wStr(cmp.w) : '', curWeights: wStr(cur.w),
+      barSub: tot ? 'Total amount by stage, against the pipeline target' : 'Each stage total × its weight, against the pipeline target',
+      achPct: v.t ? Math.round(v.amt / v.t * 100) + '%' : '—', achLabel: 'achievement' + sfx, achC: over ? '#0E7C4A' : '#0B1840',
+      hasDeals: !nodeals, noDeals: nodeals, barSegs, hasTbi: !over && !nodeals, tbiW: (Math.max(0, tbi) / scaleB * 100) + '%', tbiTip: 'To be identified ' + fe(tbi),
+      notchX: (v.t / scaleB * 100) + '%', targetC: fm(v.t), targetFull: fe(v.t), legend,
+      barAria: modeName + ' amount ' + fe(v.amt) + ' against target ' + fe(v.t),
+      chartLegend: ORDER.map(k => ({ label: k, sw: SW[k] })), cap, chartH: H + 'px', ticks, cols, endY: px(lastT) + 'px', endLabel: 'Target ' + fe(cur.t),
+      moveSub: cmp ? cmp.date + ' → ' + cur.date : '', hasMoves: !!set && !!cmp && !nodeals, noMoves: !(set && cmp) || nodeals,
+      noMovesText: nodeals ? 'No deals yet, so nothing has moved.' : (st === 'single' ? 'Nov 30, 2026 is the only snapshot of this pipeline: there is nothing earlier to compare it with.' : 'Movements appear once there is a snapshot to compare with.'),
+      moves, rec,
+      grpSeg: [['client', 'By client'], ['owner', 'By owner']].map(([id, label]) => ({ label, ...segOn(group === id), pick: () => this.setState({ group: id }) })),
+      byClient: group === 'client', byOwner: group === 'owner', potRows,
+      cTot: { target: fe(9.3e6), c: fe(2.4e6), a: fe(3.0e6), t: fe(15.9e6) }, unalloc: fe(2.7e6),
+      ownerRows: OWNERS.map(([name, ini, n, c, a, t]) => ({ name, ini, n, c: fe(c), a: fe(a), t: fe(t), w: (t / 15.9e6 * 100) + '%', pct: Math.round(t / 15.9e6 * 100) + '%' })),
+      phSeg: [['proposal', 'Proposal phasing'], ['project', 'Project phasing']].map(([id, label]) => ({ label, ...segOn(phMode === id), pick: () => this.setState({ phMode: id }) })),
+      phCol: phMode === 'proposal' ? 'Proposal · client' : 'Project · client',
+      phStages: ORDER.slice().reverse().map(k => ({ label: k, n: SNAP[5].n[ORDER.indexOf(k)], bg: STG[k][0], c: STG[k][1] })),
+      months: MON.map(l => ({ l, s: l.split(' ')[0] })), phRows, phTot: { cells: colSum.map(x => Math.round(x).toLocaleString('it-IT', { useGrouping: 'always' })), total: Math.round(colSum.reduce((a, b) => a + b, 0)).toLocaleString('it-IT', { useGrouping: 'always' }) },
+      fLines: fLines.map(([label, k, sh, c, sw, dash]) => ({ label, c, sw, dash, pts: line(k, sh) })), fLegend: fLines.map(([label, , , c, sw, dash]) => ({ label: label === 'Today' ? 'Today' : 'As of ' + label, c, sw, dash })),
+      fTicks: [0, 1, 2].map(i => ({ y: (i / 2 * 130) + 'px', l: i ? fm(fMax * i / 2) : '0' })),
+      snapRows, tHist,
+      drawerOpen: S.drawer ?? !!P.drawer, closeDrawer: () => this.setState({ drawer: false }), dealTl,
+      modalOpen: S.modal ?? !!P.modal, openModal: () => { if (!readOnly) this.setState({ modal: true }); }, closeModal: () => this.setState({ modal: false })
+    };
+  }
+}
+</script>
+</body>
+</html>
