@@ -275,7 +275,22 @@ export function actualDay(v) {
   return new Date(v);
 }
 
+// The local calendar day, YYYY-MM-DD: the `min` of an effective-date picker.
+export function todayLocal(now = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+// An effective date must be a real YYYY-MM-DD day, today or later (a past target in force never changes).
+export function effectiveDateError(date, today) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || toIso(date) === null) {
+    return 'Effective date is not a valid date (expected YYYY-MM-DD).';
+  }
+  return date < today ? 'Effective date must be today or later.' : null;
+}
 if (typeof window !== 'undefined') {
+  window.todayLocal = todayLocal;
+  window.effectiveDateError = effectiveDateError;
   window.actualDay = actualDay;
   window.isMonth = isMonth;
   window.isDay = isDay;

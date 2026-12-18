@@ -3,7 +3,7 @@ import {
   isMonth, isDay, toYmd, toIso, monthFirstDay, monthLastDay, isOrdered, periodError,
   parseDayText, formatDayText, parseMonthText, formatMonthText, parseDateInput, isWithin,
   taskPeriodError, taskDateBounds, periodBounds, outOfPeriodTasks, outOfPeriodMessage, periodState,
-  actualDay
+  actualDay, effectiveDateError, todayLocal
 } from './dates.js';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -280,5 +280,19 @@ describe('periodState', () => {
   it('trims the sides and treats null and undefined as empty', () => {
     expect(periodState(' 202604 ', null)).toEqual({ invalid: false, range: '2026-04 – …' });
     expect(periodState(undefined, undefined)).toEqual({ invalid: false, range: '… – …' });
+  });
+});
+
+describe('effectiveDateError and todayLocal', () => {
+  it('accepts today and later, refuses the past and invalid days', () => {
+    expect(effectiveDateError('2026-12-18', '2026-12-18')).toBeNull();
+    expect(effectiveDateError('2027-01-01', '2026-12-18')).toBeNull();
+    expect(effectiveDateError('2026-12-17', '2026-12-18')).toBe('Effective date must be today or later.');
+    expect(effectiveDateError('2026-02-30', '2026-12-18')).toMatch(/not a valid date/);
+    expect(effectiveDateError('', '2026-12-18')).toMatch(/not a valid date/);
+  });
+  it('todayLocal is the local calendar day', () => {
+    expect(todayLocal(new Date(2026, 11, 18, 23, 59))).toBe('2026-12-18');
+    expect(todayLocal(new Date(2026, 0, 5, 0, 1))).toBe('2026-01-05');
   });
 });
