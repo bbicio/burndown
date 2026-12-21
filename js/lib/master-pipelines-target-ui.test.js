@@ -15,25 +15,10 @@ function occurrences(text) {
   return out;
 }
 
-describe('"Open in Pipeline reporting" has no destination yet', () => {
-  const at = occurrences('Open in Pipeline reporting');
+// Where its links point: master-pipelines-reporting-link.test.js.
+describe('"Open in Pipeline reporting"', () => {
   it('appears in the row menu, the phone card menu and the POT header', () => {
-    expect(at.length).toBe(3);
-  });
-  it('is a disabled control with no href and no click handler', () => {
-    for (const i of at) {
-      // the control is the nearest enclosing <button> or <span>: the opening tag before the text, or the one before its inner <span>
-      const before = page.slice(Math.max(0, i - 400), i);
-      const open = before.slice(before.lastIndexOf('<button'));
-      expect(open, 'the text sits inside a <button>').toMatch(/^<button/);
-      expect(open).toMatch(/\bdisabled\b/);
-      expect(open).not.toMatch(/href=/);
-      expect(open).not.toMatch(/@click/);
-    }
-  });
-  it('leaves no link to a reporting page', () => {
-    expect(page).not.toMatch(/href="[^"]*pipeline-reporting/i);
-    expect(page).not.toMatch(/pipeline-reporting\.html/i);
+    expect(occurrences('Open in Pipeline reporting').length).toBe(3);
   });
 });
 

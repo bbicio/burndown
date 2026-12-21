@@ -15,7 +15,7 @@ describe('master-pipelines.html: Open in Pipeline reporting', () => {
   });
 
   it('the POT targets header links to the page year', () => {
-    expect(html).toMatch(/<a class="mdp-link" :href="'\/pipeline-reporting\.html\?year=' \+ year">Open in Pipeline reporting<\/a>/);
+    expect(html).toMatch(/<a class="btn btn-outline-secondary btn-sm mdp-open-pr" :href="'\/pipeline-reporting\.html\?year=' \+ year">(?:(?!<\/a>)[\s\S])*Open in Pipeline reporting<\/a>/);
   });
 
   it('no Open in Pipeline reporting entry is a disabled button', () => {
