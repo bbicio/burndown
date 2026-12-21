@@ -5,7 +5,7 @@
 // the band positions, hit areas and aria-labels come from `buildEvolutionChart`, so the wording is one.
 // Stage colours are not in the geometry. Native ES module with a window bridge.
 import { formatMoneyCompact } from './money.js?v=8';
-import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=5';
+import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=6';
 
 const STAGES = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const LABEL_GAP = 16;
@@ -87,10 +87,11 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
   // end labels at the last point of each line, spread vertically
   const ends = lines.filter(l => l.points.length).map((l) => {
     const last = l.points[l.points.length - 1];
-    return { line: l, y: last.y, x: last.x };
+    const band = chart.months[last.month - 1];   // the label starts after the band, clear of the on-request dots inside it
+    return { line: l, y: last.y, x: band ? band.hitX + band.hitW : last.x };
   });
   spreadLabels(ends, box.top, box.bottom);
-  for (const e of ends) e.line.endLabel = { x: e.x + 8, y: e.ly, text: e.line.stage };
+  for (const e of ends) e.line.endLabel = { x: e.x + 4, y: e.ly, text: e.line.stage };
 
   // on-request: hollow dots at their date, off the line path
   const onRequestDots = [];

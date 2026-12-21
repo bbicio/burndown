@@ -383,6 +383,7 @@
 .pr-evo-endlabel.is-sip { fill: var(--pipeline-sip-color); }
 .pr-evo-endlabel.is-lost { fill: var(--text-muted); }
 .pr-evo-date.is-selected { fill: var(--brand-navy); font-weight: var(--weight-bold); }
+.pr-evo-vguide { stroke: var(--border-light); stroke-width: 1; stroke-dasharray: 2 4; pointer-events: none; }
 .pr-evo-pt { fill: transparent; cursor: pointer; }
 .pr-evo-dot.is-onrequest { pointer-events: auto; }
 .pr-evo-or { cursor: pointer; outline: none; }
@@ -607,6 +608,7 @@
   .pr-check { min-height: 44px; }
   .pr-evo-val, .pr-evo-ms { display: none; }
   .pr-evo-col:not(.is-today):not(.is-selected) .pr-evo-date { display: none; }
+  .pr-evo-date.is-alt:not(.is-selected) { display: none; }
   .pr-evo-sched-date { display: none; }
   .pr-sk-chart { height: 180px; }
   .pr-deal-open { display: inline-flex; align-items: center; min-height: 44px; }

@@ -53,10 +53,14 @@ export function niceMax(raw) {
   return step * p;
 }
 
-// The four ticks of an amount scale (0-100% in Mix) for a plot box and a scale maximum; shared with the Lines view.
+// The ticks of an amount scale (0-100% in Mix) for a plot box and a scale maximum; shared with the Lines view.
 export function scaleTicks({ mix, max, box, compact }) {
   const yOf = (v) => box.bottom - v * (box.bottom - box.top) / max;
-  return (mix ? [0, 25, 50, 75, 100] : [0, 1, 2, 3].map(i => max * i / 3)).map(v => ({
+  // Round amounts: niceMax is 1, 2 or 5 times a power of ten, so four steps (five when it starts with 5) land on round values.
+  // A scale of one euro or less (nothing to draw) keeps only the zero.
+  const steps = max <= 1 ? 0 : (Math.abs(max / Math.pow(10, Math.floor(Math.log10(max))) - 5) < 1e-9 ? 5 : 4);
+  const amounts = steps === 0 ? [0] : Array.from({ length: steps + 1 }, (_, i) => max * i / steps);
+  return (mix ? [0, 25, 50, 75, 100] : amounts).map(v => ({
     y: yOf(v), label: mix ? v + '%' : compact(v),
   }));
 }

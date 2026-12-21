@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildEvolutionChart, CHART_BOX, COMPACT_BELOW, chartBox, nextChartWidth } from './pipeline-evolution-chart.js';
+import { buildEvolutionChart, scaleTicks, CHART_BOX, COMPACT_BELOW, chartBox, nextChartWidth } from './pipeline-evolution-chart.js';
 import { buildEvolutionSeries } from './pipeline-evolution-series.js';
 import { formatMoney, formatMoneyCompact } from './money.js';
 
@@ -142,13 +142,18 @@ describe('on-request', () => {
 });
 
 describe('scale', () => {
-  it('has four ticks and a max above the highest value and target', () => {
+  it('has round ticks (five steps for a 5-based max) and a max above the highest value and target', () => {
     const m = build({ snapshots: [snap('a', '2026-10-31')], targets: [T('t', 25000000, '2026-01-01')] });
-    expect(m.ticks).toHaveLength(4);
+    expect(m.ticks).toHaveLength(6);
     expect(m.ticks[0].label).toBe(compact(0));
-    expect(m.ticks[3].label).toBe(compact(m.max));
+    expect(m.ticks[1].label).toBe(compact(10000000));
+    expect(m.ticks[5].label).toBe(compact(m.max));
     expect(m.max).toBeGreaterThanOrEqual(25000000 * 1.1);
     expect(m.max).toBe(50000000);
+    const box = { top: 10, bottom: 110 };
+    expect(scaleTicks({ mix: false, max: 1, box, compact }).map(t => t.label)).toEqual([compact(0)]);
+    expect(scaleTicks({ mix: false, max: 1000000, box, compact }).map(t => t.label))
+      .toEqual([0, 250000, 500000, 750000, 1000000].map(compact));
     const m2 = build();
     expect(m2.max).toBeGreaterThanOrEqual(10000000 * 1.1);
     expect(m2.max).toBe(20000000);

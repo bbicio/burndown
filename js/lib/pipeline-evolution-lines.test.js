@@ -48,6 +48,8 @@ describe('lines', () => {
     expect(l.points[l.points.length - 1].month).toBe(11);
     expect(l.endLabel.text).toBe('Committed');
     expect(l.endLabel.x).toBeGreaterThan(l.points[l.points.length - 1].x);
+    const band = m.hits[l.points[l.points.length - 1].month - 1];
+    expect(l.endLabel.x).toBeGreaterThanOrEqual(band.x + band.width);   // after the band, clear of its on-request dots
   });
   it('keeps end labels at least 16 units apart when the final values are close', () => {
     const close = st(1000000, 1010000, 1020000, 1030000);
@@ -89,8 +91,8 @@ describe('mix, target and scale', () => {
   });
   it('the scale holds the highest stage value', () => {
     const m = build({ snapshots: snaps });
-    expect(m.ticks).toHaveLength(4);
-    expect(m.ticks[3].y).toBeCloseTo(m.box.top);
+    expect(m.ticks.length).toBeGreaterThanOrEqual(5);
+    expect(m.ticks.at(-1).y).toBeCloseTo(m.box.top);
     expect(m.ticks[0].y).toBeCloseTo(m.box.bottom);
     const top = Math.min(...m.lines.flatMap(l => l.points.map(p => p.y)));
     expect(top).toBeGreaterThan(m.box.top);
