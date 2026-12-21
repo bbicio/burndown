@@ -37,20 +37,28 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 const THIN_WIDTH = 6;
 const THIN_GAP = 1;
 
-const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
+export const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
 const weightsText = (w) => WEIGHT_ORDER.map(k => w[k]).join(' · ');
 const sameWeights = (a, b) => WEIGHT_ORDER.every(k => a[k] === b[k]);
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const pct = (share) => Math.round(share * 100) + '%';
+export const pct = (share) => Math.round(share * 100) + '%';
 const daysIn = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 
 // Smallest 1, 2 or 5 times a power of ten that is >= raw.
-function niceMax(raw) {
+export function niceMax(raw) {
   if (!(raw > 0)) return 1;
   const p = Math.pow(10, Math.floor(Math.log10(raw)));
   const m = raw / p;
   const step = [1, 2, 5, 10].find(s => m <= s * (1 + 1e-9));
   return step * p;
+}
+
+// The four ticks of an amount scale (0-100% in Mix) for a plot box and a scale maximum; shared with the Lines view.
+export function scaleTicks({ mix, max, box, compact }) {
+  const yOf = (v) => box.bottom - v * (box.bottom - box.top) / max;
+  return (mix ? [0, 25, 50, 75, 100] : [0, 1, 2, 3].map(i => max * i / 3)).map(v => ({
+    y: yOf(v), label: mix ? v + '%' : compact(v),
+  }));
 }
 
 // Revisions of the target, oldest first by (effectiveDate, enteredAt); scheduled ones apart. Which revision is in
@@ -113,9 +121,7 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
   }
   const k = (box.bottom - box.top) / max;
   const yOf = (v) => box.bottom - v * k;
-  const ticks = (mix ? [0, 25, 50, 75, 100] : [0, 1, 2, 3].map(i => max * i / 3)).map(v => ({
-    y: yOf(v), label: mix ? v + '%' : compact(v),
-  }));
+  const ticks = scaleTicks({ mix, max, box, compact });
 
   // stacked segments of a month or an on-request item
   const segmentsOf = (stages, total) => {

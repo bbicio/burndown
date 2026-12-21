@@ -5,22 +5,10 @@
 // the band positions, hit areas and aria-labels come from `buildEvolutionChart`, so the wording is one.
 // Stage colours are not in the geometry. Native ES module with a window bridge.
 import { formatMoneyCompact } from './money.js?v=8';
-import { formatDayText } from './dates.js?v=9';
-import { buildEvolutionChart } from './pipeline-evolution-chart.js?v=4';
+import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=5';
 
 const STAGES = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const LABEL_GAP = 16;
-
-const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
-const pct = (share) => Math.round(share * 100) + '%';
-
-// Smallest 1, 2 or 5 times a power of ten that is >= raw.
-function niceMax(raw) {
-  if (!(raw > 0)) return 1;
-  const p = Math.pow(10, Math.floor(Math.log10(raw)));
-  const m = raw / p;
-  return [1, 2, 5, 10].find(s => m <= s * (1 + 1e-9)) * p;
-}
 
 // y of each label: as close as possible to its point, at least LABEL_GAP apart, inside [top, bottom].
 function spreadLabels(items, top, bottom) {
@@ -75,9 +63,7 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
   }
   const k = (box.bottom - box.top) / max;
   const yOf = (v) => box.bottom - v * k;
-  const ticks = (mix ? [0, 25, 50, 75, 100] : [0, 1, 2, 3].map(i => max * i / 3)).map(v => ({
-    y: yOf(v), label: mix ? v + '%' : compact(v),
-  }));
+  const ticks = scaleTicks({ mix, max, box, compact });
   const centreX = (i) => chart.months[i].hitX + chart.months[i].hitW / 2;
 
   // lines

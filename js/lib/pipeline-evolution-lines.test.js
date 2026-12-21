@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildEvolutionLines } from './pipeline-evolution-lines.js';
-import { buildEvolutionChart, chartBox } from './pipeline-evolution-chart.js';
+import { buildEvolutionChart, chartBox, niceMax, scaleTicks } from './pipeline-evolution-chart.js';
 import { buildEvolutionSeries } from './pipeline-evolution-series.js';
 import { formatMoneyCompact } from './money.js';
 
@@ -56,6 +56,13 @@ describe('lines', () => {
     for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(16 - 1e-9);
     for (const y of ys) { expect(y).toBeGreaterThanOrEqual(m.box.top); expect(y).toBeLessThanOrEqual(m.box.bottom); }
   });
+  it('keeps five end labels apart with Lost close to SIP', () => {
+    const close = st(1000000, 1010000, 1020000, 1030000, 1040000);
+    const m = build({ showLost: true, snapshots: [snap('a', '2026-10-31', 'month_end', close)], today: { ...TODAY, stages: close } });
+    const ys = m.lines.map(l => l.endLabel.y).sort((a, b) => a - b);
+    expect(ys).toHaveLength(5);
+    for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(16 - 1e-9);
+  });
   it('Lost draws the canceled amount; Mix uses its share', () => {
     const lost = build({ snapshots: snaps, showLost: true }).lines.find(l => l.stage === 'Lost');
     expect(lost.points).toHaveLength(3);
@@ -82,8 +89,18 @@ describe('mix, target and scale', () => {
   });
   it('the scale holds the highest stage value', () => {
     const m = build({ snapshots: snaps });
-    for (const l of m.lines) for (const p of l.points) expect(p.y).toBeGreaterThanOrEqual(m.box.top);
     expect(m.ticks).toHaveLength(4);
+    expect(m.ticks[3].y).toBeCloseTo(m.box.top);
+    expect(m.ticks[0].y).toBeCloseTo(m.box.bottom);
+    const top = Math.min(...m.lines.flatMap(l => l.points.map(p => p.y)));
+    expect(top).toBeGreaterThan(m.box.top);
+    expect(top).toBeLessThan(m.box.bottom);
+  });
+  it('builds its ticks with the Stacked chart helpers: highest SIP 4M x 1.1 rounds up to 5M', () => {
+    const m = build({ snapshots: snaps });
+    const compact = (n) => formatMoneyCompact(n, 'EUR', C);
+    expect(m.ticks.map(t => t.label)).toEqual(scaleTicks({ mix: false, max: niceMax(4000000 * 1.1), box: m.box, compact }).map(t => t.label));
+    expect(niceMax(4400000)).toBe(5000000);
   });
 });
 
