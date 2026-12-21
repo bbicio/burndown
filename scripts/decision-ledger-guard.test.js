@@ -456,7 +456,7 @@ describe('live specs and plans', () => {
       (PROCESS.md 6b). Add one, or "Nessuna." if the cycle genuinely took no
       decision that could have gone another way:\n  ${failures.join('\n  ')}`)
       .toEqual([]);
-  });
+  }, 60000);  // runs git per spec and plan: slow under a full scripts/ run on this host
 });
 
 describe('checkBriefStarted', () => {
@@ -688,7 +688,7 @@ describe('live specs and plans: acceptance criteria', () => {
     }
     expect(failures, `these files have no usable "## Criteri di accettazione" section, entries
       "N. **<label>** — <verifiable outcome>" (PROCESS.md 6b):\n  ${failures.join('\n  ')}`).toEqual([]);
-  });
+  }, 60000);  // runs git per spec and plan: slow under a full scripts/ run on this host
 });
 
 // SIXTH RULE (2026-11-18, process-speed-2): every task of a plan carries a `**Docs:**` line -- the
