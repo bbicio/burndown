@@ -1,9 +1,9 @@
 const express = require('express');
-const { query } = require('../db/client');
+const { pool, query } = require('../db/client');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { isAdminRole } = require('../lib/is-admin');
-const { referenceVersionsCte } = require('../lib/pot-fee-sql');
-const { phasingByVersion } = require('../lib/phasing-export');
+const { phasingByVersion, clipToYear } = require('../lib/phasing');
+const { versionPhasingRows } = require('../services/phasing');
 const { sendExportEmail } = require('../services/email');
 
 let _createNotification;
@@ -270,41 +270,14 @@ router.get('/phasing', requireAdmin, async (req, res, next) => {
     if (!year) return res.status(400).json({ error: 'year is required' });
     const yr = parseInt(year);
 
-    const { rows } = await query(
-      `WITH ${referenceVersionsCte()}
-       SELECT
-         cgv.id          AS version_id,
-         cgv.cost_grid_id AS cg_id,
-         cg.name         AS cg_name,
-         cgv.label       AS version_label,
-         cgv.currency_rate AS currency_rate,
-         cgv.pipeline,
-         cgv.start_date  AS ver_start,
-         cgv.end_date    AS ver_end,
-         tk.start_date   AS task_start,
-         tk.end_date     AS task_end,
-         tr.days,
-         COALESCE(
-           tr.rate_override,
-           (SELECT re.hourly_rate FROM ratecard_entries re
-            WHERE re.ratecard_id = cgv.ratecard_id AND re.role_id = tr.role_id LIMIT 1),
-           ro.hourly_rate, 0
-         ) AS hourly_rate
-       FROM ref_v cgv
-       JOIN cost_grids cg ON cg.id = cgv.cost_grid_id
-       JOIN phases ph ON ph.version_id = cgv.id
-       JOIN tasks tk ON tk.phase_id = ph.id
-       JOIN task_roles tr ON tr.task_id = tk.id
-       JOIN roles ro ON ro.id = tr.role_id
-       WHERE cgv.pipeline IN ('Committed', 'Anticipated')
-         AND cgv.pipeline_year = $1`,
-      [yr]
-    );
+    const rows = await versionPhasingRows(pool, { year: yr, referenceOnly: true, stages: ['Committed', 'Anticipated'] });
 
     const yearMonths = [];
     for (let m = 1; m <= 12; m++) yearMonths.push(`${yr}-${String(m).padStart(2, '0')}`);
 
-    const versionMap = phasingByVersion(rows, yr);
+    // The reference versions' months of the year, amounts in EUR (each task-role row / the version's currency_rate)
+    const versionMap = phasingByVersion(rows, { perRowRate: true });
+    for (const v of versionMap.values()) v.months = clipToYear(v.months, yr);
 
     const totals = {};
     for (const mo of yearMonths) totals[mo] = { hours: 0, amount: 0 };

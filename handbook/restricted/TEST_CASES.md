@@ -561,7 +561,7 @@
 | SW-04 | A stale weights save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
 | SW-05 | Only admins read or write the weights | `GET` and `PUT` as a plain user | 403 | ✓ |
 | SNP-01 | Only admins use snapshots and readings (2026-12-18) | As a plain user: `GET /api/pipeline-snapshots?year=`, `POST /api/pipeline-snapshots`, `POST …/retry`, `GET /api/pipeline-reporting/reading` and `…/deals` | 403 each | ✓ |
-| SNP-02 | An on-request snapshot | Proposals SIP, Expected, Committed, Canceled and a Draft in one year; `POST /api/pipeline-snapshots` `{ label: "  Forecast call " }` | 201, `kind` `on_request`, `asOf` today in Europe/Rome, label trimmed, `phasingRecorded` false, the current weights; the list carries it with the year's four-stage deal count | ✓ |
+| SNP-02 | An on-request snapshot | Proposals SIP, Expected, Committed, Canceled and a Draft in one year; `POST /api/pipeline-snapshots` `{ label: "  Forecast call " }` | 201, `kind` `on_request`, `asOf` today in Europe/Rome, label trimmed, `phasingRecorded` true (false before 2026-12-21), the current weights; the list carries it with the year's four-stage deal count | ✓ |
 | SNP-03 | Snapshot and today match the pipeline summary | `reading` of the snapshot and of `today`, `GET /api/pots/pipeline-summary` for the same year | Same `count`/`total` per stage; `total` is the four stages, Canceled outside | ✓ |
 | SNP-04 | What a snapshot holds | `deals` of the snapshot | No row for the Draft, one for the Canceled, one per proposal (its reference version) even with two non-Draft versions; client, owner, currency and fees on each row | ✓ |
 | SNP-05 | A snapshot never moves | After it: a stage change, new weights, a proposal deleted | `today` changes; the snapshot's rows, stages, `total`, `weighted` and weights are identical, the deleted proposal still in it | ✓ |
@@ -572,6 +572,18 @@
 | SNP-10 | Missing rate, client and owner | A version with `currency_rate` 0, a proposal without client, a row whose owner no longer exists | `feeEur` equals `feeOriginal`; `clientName` null; `ownerName` null | ✓ |
 | SNP-11 | A year without proposals | List and `reading` for such a year | 200; `deals`, `total`, `weighted` 0, stages at zero, `target` and `coverage` null | ✓ |
 | SNP-12 | Two retries at once | The month end without its snapshot; two `POST …/retry` together | One 201, one 409 `SNAPSHOT_EXISTS` or `SNAPSHOT_BUSY`; one `month_end` for that date | ✓ |
+| SNP-13 | A snapshot records its phasing (2026-12-21) | The PHS fixture plus D, Canceled, fully dated inside the year; `POST /api/pipeline-snapshots` | 201 with `phasingRecorded` true | ✓ |
+| SNP-14 | Snapshot and today give the same phasing | `GET /api/pipeline-reporting/phasing?year=&asOf=<id>` and `asOf=today`, for `kind=proposal` and `kind=project` | Same `months`, `entities` and `totals` | ✓ |
+| SNP-15 | The phasing reading matches the live routes | Same readings, `GET /api/reporting/phasing` and `/project-phasing` | A and B: the year's months equal in hours and original amount, B's `amountEur` 250 at rate 2; C `phased` false with no months; the project 1000 and 500 with hours null | ✓ |
+| SNP-16 | A Canceled deal is recorded but not totalled | D in the snapshot reading and in `deals` | D `phased`, its months sum to its `feeOriginal` within 0.01 per month; the totals leave it out | ✓ |
+| SNP-17 | The recorded phasing never moves | After the snapshot, A's hours doubled | `today` January 40 h / 4000, the snapshot still 20 h / 2000 | ✓ |
+| SNP-18 | A year without deals | Reading of a year with no proposal, as of the snapshot and today | 200, no entities, twelve months of zero totals | ✓ |
+| SNP-19 | Phasing reading: permissions and input | Plain user; `kind=foo` or none; `year=86`; `asOf` an unknown id or `abc`; `PUT`/`DELETE` | 403; 400; 400; 404; 404 | ✓ |
+| PHS-01 | Monthly phasing per version (2026-12-21) | One year with: A Committed EUR, version Dec–Mar across the year boundary, a task over Jan–Feb and an undated task; B Anticipated USD at rate 2, undated version, a task Nov–Feb of the next year; C SIP, version and task undated. `GET /api/reporting/phasing?year=` | A: Jan and Feb 20 h / 2000, Mar 10 h / 1000, the December of the year before left out; B: Nov and Dec 10 h / 500 in USD, the next year's months left out; C listed with no months | ✓ |
+| PHS-02 | Phasing totals are in EUR | Same request | Totals per month: B's amounts divided by its rate (250), the other months at zero; `totalsCurrency` EUR | ✓ |
+| PHS-03 | Project phasing | A project generated from A whose phasing is Dec 300, Jan 1000, Feb 500; `GET /api/reporting/project-phasing?year=` | The project's months are Jan 1000, Feb 500, the rest 0; the totals are equal | ✓ |
+| PHS-04 | The phasing export | `GET /api/exports/phasing?year=` | € sheet: TOTAL row 2000, 2000, 1000, …, 250, 250 and 5500; A totals 5000, B 500, no row for the SIP proposal; hours sheet: TOTAL 20, 20, 10, …, 10, 10 and 70 | ✓ |
+| PHS-05 | Only admins read phasing | As a plain user, `GET /api/reporting/phasing` and `/project-phasing` | 403 each | ✓ |
 
 ---
 

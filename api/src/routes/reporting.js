@@ -1,7 +1,9 @@
 const express = require('express');
-const { query } = require('../db/client');
+const { pool, query } = require('../db/client');
 const { requireAuth } = require('../middleware/auth');
 const { isAdminRole } = require('../lib/is-admin');
+const { phasingByVersion, clipToYear, projectMonths } = require('../lib/phasing');
+const { versionPhasingRows, projectPhasingRows } = require('../services/phasing');
 
 const router = express.Router();
 
@@ -208,94 +210,12 @@ router.get('/phasing', requireAuth, async (req, res, next) => {
     if (!year) return res.status(400).json({ error: 'year is required' });
     const yr = parseInt(year);
 
-    const { rows } = await query(
-      `SELECT
-         cgv.id            AS version_id,
-         cgv.cost_grid_id  AS cg_id,
-         cg.name           AS cg_name,
-         cgv.currency      AS currency,
-         cgv.currency_rate AS currency_rate,
-         cgv.label         AS version_label,
-         cgv.pipeline,
-         cgv.client_id,
-         cgv.start_date    AS ver_start,
-         cgv.end_date      AS ver_end,
-         tk.start_date     AS task_start,
-         tk.end_date       AS task_end,
-         tr.days,
-         COALESCE(
-           tr.rate_override,
-           (SELECT re.hourly_rate FROM ratecard_entries re
-            WHERE re.ratecard_id = cgv.ratecard_id AND re.role_id = tr.role_id LIMIT 1),
-           ro.hourly_rate, 0
-         ) AS hourly_rate
-       FROM cost_grid_versions cgv
-       JOIN cost_grids cg ON cg.id = cgv.cost_grid_id
-       JOIN phases ph ON ph.version_id = cgv.id
-       JOIN tasks tk ON tk.phase_id = ph.id
-       JOIN task_roles tr ON tr.task_id = tk.id
-       JOIN roles ro ON ro.id = tr.role_id
-       WHERE cgv.pipeline_year = $1
-         AND cgv.pipeline <> 'Draft'`,
-      [yr]
-    );
-
     const yearMonths = [];
     for (let m = 1; m <= 12; m++) yearMonths.push(`${yr}-${String(m).padStart(2, '0')}`);
 
-    // Distribute task-role days proportionally across months, clipped to the requested year
-    function distribute(days, taskStart, taskEnd, verStart, verEnd) {
-      let sy, sm, ey, em;
-      const ts = taskStart && taskStart.length >= 6 ? taskStart : null;
-      const te = taskEnd   && taskEnd.length >= 6   ? taskEnd   : null;
-      if (ts && te) {
-        sy = parseInt(ts.slice(0, 4)); sm = parseInt(ts.slice(4, 6));
-        ey = parseInt(te.slice(0, 4)); em = parseInt(te.slice(4, 6));
-      } else if (verStart && verEnd && verStart.length >= 6 && verEnd.length >= 6) {
-        sy = parseInt(verStart.slice(0, 4)); sm = parseInt(verStart.slice(4, 6));
-        ey = parseInt(verEnd.slice(0, 4));   em = parseInt(verEnd.slice(4, 6));
-      } else {
-        return {};
-      }
-      const all = [];
-      let y = sy, m = sm;
-      while (y < ey || (y === ey && m <= em)) {
-        all.push(`${y}-${String(m).padStart(2, '0')}`);
-        if (++m > 12) { m = 1; y++; }
-      }
-      if (!all.length) return {};
-      const dpp = parseFloat(days) / all.length;
-      const out = {};
-      for (const mo of all) {
-        if (mo >= `${yr}-01` && mo <= `${yr}-12`) out[mo] = (out[mo] || 0) + dpp;
-      }
-      return out;
-    }
-
-    const versionMap = new Map();
-    for (const r of rows) {
-      if (!versionMap.has(r.version_id)) {
-        versionMap.set(r.version_id, {
-          cgId: r.cg_id, versionId: r.version_id,
-          name: r.cg_name, versionLabel: r.version_label,
-          pipeline: r.pipeline,
-          currency:     r.currency      || 'EUR',
-          currencyRate: parseFloat(r.currency_rate) || 1.0,
-          clientId: r.client_id || null,
-          startDate: r.ver_start || '', endDate: r.ver_end || '',
-          months: {},
-        });
-      }
-      const v = versionMap.get(r.version_id);
-      const dist = distribute(r.days, r.task_start, r.task_end, r.ver_start, r.ver_end);
-      const rate = parseFloat(r.hourly_rate) || 0;
-      for (const [mo, d] of Object.entries(dist)) {
-        if (!v.months[mo]) v.months[mo] = { hours: 0, amount: 0 };
-        const hrs = d;
-        v.months[mo].hours  += hrs;
-        v.months[mo].amount += hrs * rate;
-      }
-    }
+    // Task-role hours spread over the months (api/src/lib/phasing.js), clipped to the requested year
+    const versionMap = phasingByVersion(await versionPhasingRows(pool, { year: yr }));
+    for (const v of versionMap.values()) v.months = clipToYear(v.months, yr);
 
     // Totals are always in EUR: convert each version's local amounts using the currency_rate snapshot
     const totals = {};
@@ -341,31 +261,19 @@ router.get('/project-phasing', requireAuth, async (req, res, next) => {
     for (let m = 1; m <= 12; m++) yearMonths.push(`${yr}-${String(m).padStart(2, '0')}`);
 
     // Projects linked to cost grid versions in this pipeline year (excludes Draft + Canceled)
-    const { rows: projRows } = await query(
-      `SELECT p.id, p.name, p.client_id, p.currency, p.phasing,
-              cgv.pipeline, cgv.client_id AS version_client_id,
-              cgv.currency_rate
-       FROM cost_grid_versions cgv
-       JOIN projects p ON p.cg_version_id = cgv.id
-       WHERE cgv.pipeline_year = $1
-         AND cgv.pipeline NOT IN ('Draft', 'Canceled')`,
-      [yr]
-    );
+    const projRows = await projectPhasingRows(pool, { year: yr, excludeStages: ['Draft', 'Canceled'] });
 
     if (!projRows.length) {
       return res.json({ year: yr, months: yearMonths, totals: Object.fromEntries(yearMonths.map(m => [m, 0])), projects: [], totalsCurrency: 'EUR' });
     }
 
-    // projects.phasing keys are YYYYMM (no dash); yearMonths are YYYY-MM
+    // projects.phasing keys are YYYYMM (no dash); projectMonths turns them into YYYY-MM
     const projects = projRows.map(p => {
-      const phasing      = p.phasing || {};
+      const phasing      = clipToYear(projectMonths(p.phasing), yr);
       const clientId     = p.client_id || p.version_client_id || null;
       const currencyRate = parseFloat(p.currency_rate) || 1.0;
       const months       = {};
-      for (const mo of yearMonths) {
-        const key  = mo.replace('-', '');  // "2026-07" → "202607"
-        months[mo] = Math.round((parseFloat(phasing[key]) || 0) * 100) / 100;
-      }
+      for (const mo of yearMonths) months[mo] = Math.round((phasing[mo] || 0) * 100) / 100;
       return { projectId: p.id, name: p.name, pipeline: p.pipeline, currency: p.currency || 'EUR', currencyRate, clientId, months };
     });
 
