@@ -1,7 +1,7 @@
 # Pipeline reporting, ciclo E1: viste di Evolution (asse annuale, dettaglio per fase, Lines, Table, Mix, on-request, Lost) e pill degli anni — design spec
 
 **Date:** 2026-12-21
-**Brief started:** 2026-12-21 22:05
+**Brief started:** unknown
 **Brief:** `docs/superpowers/briefs/2026-12-21-pipeline-reporting-evolution-and-year-grid-brief.md` (ciclo E1; il ciclo E2 "Movements over the year" ha un suo Spec)
 **Scenario:** 2 (evoluzione)
 **Security surface:** yes — rendering of user data (etichette degli snapshot on-request e nomi in popover, dettaglio e tabella, solo binding di testo); nessuna rotta, nessuna scrittura
