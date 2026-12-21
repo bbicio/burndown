@@ -1,0 +1,254 @@
+// js/lib/pipeline-reporting-view.js
+// Pure view logic of pipeline-reporting.html: URL state, Compare candidates and default, year pill.
+// Native ES module with a window bridge per export; read the bridges only after DOMContentLoaded.
+import { resolvePipelineYear } from './pipeline-year.js?v=1';
+import { formatMoney, formatMoneyCompact, currencyInfo } from './money.js?v=8';
+import { formatDayText } from './dates.js?v=9';
+
+const READINGS = ['total', 'weighted'];
+
+export function parseReportingUrl(search) {
+  const p = new URLSearchParams(search || '');
+  const year = p.get('year');
+  return {
+    year: year !== null && /^\d{4}$/.test(year) ? Number(year) : null,
+    asOf: p.get('asOf'),
+    compare: p.get('compare'),
+    reading: p.get('reading'),
+    tab: p.get('tab'),
+  };
+}
+
+const key = (s) => String(s.asOf) + '|' + String(s.takenAt);
+
+// Snapshots earlier than the As of point, ordered by (asOf, takenAt), latest first.
+export function compareCandidates(snapshots, asOf) {
+  const list = snapshots || [];
+  let out = list;
+  if (asOf !== 'today') {
+    const ref = list.find(s => s.id === asOf);
+    out = ref ? list.filter(s => key(s) < key(ref)) : [];
+  }
+  return out.slice().sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
+}
+
+// Latest month_end dated before the As of date; else the latest candidate of any kind; else null.
+export function defaultCompare(snapshots, asOf) {
+  const cands = compareCandidates(snapshots, asOf);
+  if (!cands.length) return null;
+  const ref = asOf === 'today' ? null : (snapshots || []).find(s => s.id === asOf);
+  const monthEnd = cands.find(s => s.kind === 'month_end' && (!ref || s.asOf < ref.asOf));
+  return (monthEnd || cands[0]).id;
+}
+
+export function resolveReportingState({ url, years, snapshots, storedYear, currentYear }) {
+  const u = url || {};
+  const snaps = snapshots || [];
+  const year = resolvePipelineYear({ urlYear: u.year, storedYear, availableYears: years, currentYear });
+  const asOf = typeof u.asOf === 'string' && snaps.some(s => s.id === u.asOf) ? u.asOf : 'today';
+  const cands = compareCandidates(snaps, asOf);
+  const compare = typeof u.compare === 'string' && cands.some(s => s.id === u.compare)
+    ? u.compare : defaultCompare(snaps, asOf);
+  const reading = READINGS.includes(u.reading) ? u.reading : 'total';
+  return { year, asOf, compare, reading, tab: 'overview' };
+}
+
+export function reportingSearch(state, snapshots) {
+  const parts = ['year=' + encodeURIComponent(state.year)];
+  if (state.asOf !== 'today') parts.push('asOf=' + encodeURIComponent(state.asOf));
+  if (state.compare && state.compare !== defaultCompare(snapshots, state.asOf)) {
+    parts.push('compare=' + encodeURIComponent(state.compare));
+  }
+  if (state.reading !== 'total') parts.push('reading=' + encodeURIComponent(state.reading));
+  return '?' + parts.join('&');
+}
+
+export function yearPill(py, currentYear) {
+  if (py.active === false) return 'Hidden';
+  return py.year < currentYear ? 'Closed' : 'Current';
+}
+
+export function offersLabel(py) {
+  if (typeof py.offers !== 'number') return '';
+  return py.offers === 1 ? '1 offer' : py.offers + ' offers';
+}
+
+// A request counter: a response is shown only while its token is the latest one issued, so a quick
+// series of selections never ends on the data of an earlier selection that answered late.
+export function createRequestCounter() {
+  let last = 0;
+  return {
+    next() { last += 1; return last; },
+    isLatest(token) { return token === last; },
+  };
+}
+
+// ---- Overview tiles and stage bar ----
+const STAGES_BAR = ['Committed', 'Anticipated', 'Expected', 'SIP'];
+const WEIGHT_ORDER = ['sip', 'expected', 'anticipated', 'committed'];
+const MINUS = '−';
+
+const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
+const pct = (part, whole) => Math.round(part * 100 / whole);
+const dealWord = (n) => n + (n === 1 ? ' deal' : ' deals');
+const weightsText = (w) => WEIGHT_ORDER.map(k => w[k]).join(' · ');
+const sameWeights = (a, b) => WEIGHT_ORDER.every(k => a[k] === b[k]);
+const fourStageCount = (r) => STAGES_BAR.reduce((n, k) => n + (r.stages[k].count || 0), 0);
+
+// Signed change text. A zero (at whole euros) reads "No change vs …". `sign` overrides the direction of
+// the shown change (the gap tile shows the change of what it displays, not of target - amount).
+function moneyChange(delta, vs, tone, currencies) {
+  if (Math.round(Math.abs(delta)) === 0) return { text: 'No change ' + vs, arrow: null, tone: 'neutral' };
+  const up = delta > 0;
+  return {
+    text: (up ? '+ ' : MINUS + ' ') + formatMoney(Math.abs(delta), 'EUR', currencies, { rounded: true }) + ' ' + vs,
+    arrow: up ? '▲' : '▼',
+    tone: tone === 'neutral' ? 'neutral' : (tone === 'up' ? (up ? 'good' : 'bad') : (up ? 'bad' : 'good')),
+  };
+}
+
+function coverageText(c, currencies) {
+  return c.toLocaleString(currencyInfo('EUR', currencies).locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'x';
+}
+
+export function buildTiles({ now, then, reading, currencies }) {
+  const weighted = reading === 'weighted';
+  const vs = then ? 'vs ' + shortDay(then.asOf) : null;
+  const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
+  const target = now.target;
+  const thenTarget = then ? then.target : null;
+  const shown = weighted ? now.weighted : now.total;
+  const committed = now.stages.Committed;
+
+  let weightsNote = null;
+  if (weighted && then && !sameWeights(now.weights, then.weights)) {
+    weightsNote = 'Weights differ between these dates · each date is read with its own weights: '
+      + shortDay(then.asOf) + ' ' + weightsText(then.weights) + ' %, '
+      + shortDay(now.asOf) + ' ' + weightsText(now.weights) + ' %';
+  }
+
+  // target
+  const tTile = { key: 'target', label: 'Pipeline target', value: '', sub: '', link: null, change: null, over: false, note: null };
+  if (target) {
+    tTile.value = money(target.amount);
+    tTile.sub = 'In force since ' + formatDayText(target.effectiveDate);
+    if (thenTarget) tTile.change = moneyChange(target.amount - thenTarget.amount, vs, 'neutral', currencies);
+  } else {
+    tTile.value = 'No target set';
+    tTile.link = { text: 'Set it in Master Data', href: '/master-pipelines.html' };
+  }
+
+  // committed
+  const cTile = {
+    key: 'committed', label: 'Committed', value: money(committed.total),
+    sub: target ? pct(committed.total, target.amount) + '% of target · ' + dealWord(committed.count) : dealWord(committed.count),
+    link: null, change: null, over: false, note: null,
+  };
+  if (then) cTile.change = moneyChange(committed.total - then.stages.Committed.total, vs, 'up', currencies);
+
+  // amount
+  const aTile = {
+    key: 'amount', label: weighted ? 'Weighted amount' : 'Total amount', value: money(shown),
+    sub: weighted ? 'Weights ' + weightsText(now.weights) + ' %' : dealWord(fourStageCount(now)) + ' in four stages',
+    link: null, change: null, over: false, note: null,
+  };
+  if (then) aTile.change = moneyChange(shown - (weighted ? then.weighted : then.total), vs, 'up', currencies);
+
+  // coverage (always on total)
+  const covOk = target && typeof now.coverage === 'number';
+  const vTile = {
+    key: 'coverage', label: 'Coverage', value: covOk ? coverageText(now.coverage, currencies) : '—',
+    sub: 'Total amount / target · always on total', link: null, change: null, over: false, note: null,
+  };
+  if (covOk && then && thenTarget && typeof then.coverage === 'number') {
+    const d = Math.round(now.coverage * 100) - Math.round(then.coverage * 100);
+    if (d === 0) vTile.change = { text: 'No change ' + vs, arrow: null, tone: 'neutral' };
+    else {
+      vTile.change = {
+        text: (d > 0 ? '+' : MINUS) + coverageText(Math.abs(d) / 100, currencies) + ' ' + vs,
+        arrow: d > 0 ? '▲' : '▼',
+        tone: d > 0 ? 'good' : 'bad',
+      };
+    }
+  }
+
+  // to be identified / over target
+  const tbi = target && now.toBeIdentified ? now.toBeIdentified[weighted ? 'weighted' : 'total'] : null;
+  const over = !!(tbi && tbi.over);
+  const suffix = weighted ? 'weighted' : 'total';
+  const gTile = {
+    key: 'gap', label: (over ? 'Over target · ' : 'To be identified · ') + suffix, value: '—', sub: '',
+    link: null, change: null, over, note: null,
+  };
+  if (tbi) {
+    gTile.value = over ? '+ ' + money(tbi.surplus) : money(tbi.gap);
+    gTile.sub = over
+      ? pct(tbi.surplus, target.amount) + '% above target'
+      : pct(tbi.gap, target.amount) + '% of target still to find';
+    if (then && thenTarget) {
+      // favourable = a decrease of (target - amount shown); the text shows the change of the shown figure
+      const dm = (target.amount - shown) - (thenTarget.amount - (weighted ? then.weighted : then.total));
+      const c = moneyChange(over ? -dm : dm, vs, 'up', currencies);
+      if (c.arrow) c.tone = dm < 0 ? 'good' : 'bad';
+      gTile.change = c;
+    }
+    if (thenTarget && thenTarget.amount !== target.amount) {
+      gTile.note = 'Target changed ' + formatMoneyCompact(thenTarget.amount, 'EUR', currencies) + ' → '
+        + formatMoneyCompact(target.amount, 'EUR', currencies) + ' on ' + formatDayText(target.effectiveDate)
+        + ': part of this change is the target, not the deals';
+    } else if (then && !thenTarget) {
+      gTile.note = 'Target set on ' + formatDayText(target.effectiveDate);
+    }
+  }
+
+  return { tiles: [tTile, cTile, aTile, vTile, gTile], weightsNote };
+}
+
+export function buildStageBar(now, reading, currencies) {
+  const weighted = reading === 'weighted';
+  const target = now.target;
+  const shown = weighted ? now.weighted : now.total;
+  const cents = (n) => Math.round(n * 100) / 100;
+  const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
+  const dealCount = fourStageCount(now);
+  const scale = Math.max(target ? target.amount : 0, shown) * 1.04;
+
+  const base = {
+    empty: dealCount === 0, scale, achievement: null, segments: [], gap: null,
+    target: target && scale > 0 ? { label: 'Target ' + formatMoneyCompact(target.amount, 'EUR', currencies), pct: target.amount / scale * 100 } : null,
+    ariaLabel: (weighted ? 'Weighted amount ' : 'Total amount ') + money(shown)
+      + (target ? ' against target ' + money(target.amount) : ' with no target set'),
+  };
+  if (dealCount === 0) return { ...base, scale: 0, target: null };
+
+  const segments = STAGES_BAR.map((stage) => {
+    const st = now.stages[stage];
+    const w = now.weights[stage.toLowerCase()];
+    const value = weighted ? cents(st.total * w / 100) : st.total;
+    return {
+      stage, count: st.count, value, pct: value / scale * 100,
+      legend: weighted ? '(' + money(st.total) + ' × ' + w + '%)' : '',
+    };
+  });
+  const tbi = target && now.toBeIdentified ? now.toBeIdentified[weighted ? 'weighted' : 'total'] : null;
+  return {
+    ...base,
+    segments,
+    achievement: target ? pct(shown, target.amount) + '%' : null,
+    gap: tbi && !tbi.over && tbi.gap > 0 ? { value: tbi.gap, pct: tbi.gap / scale * 100 } : null,
+    ariaLabel: base.ariaLabel + ': ' + segments.map(s => s.stage + ' ' + money(s.value) + ' (' + dealWord(s.count) + ')').join(', '),
+  };
+}
+
+if (typeof window !== 'undefined') {
+  window.parseReportingUrl = parseReportingUrl;
+  window.resolveReportingState = resolveReportingState;
+  window.reportingSearch = reportingSearch;
+  window.compareCandidates = compareCandidates;
+  window.defaultCompare = defaultCompare;
+  window.yearPill = yearPill;
+  window.offersLabel = offersLabel;
+  window.createRequestCounter = createRequestCounter;
+  window.buildTiles = buildTiles;
+  window.buildStageBar = buildStageBar;
+}

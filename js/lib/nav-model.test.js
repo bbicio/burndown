@@ -33,7 +33,7 @@ describe('navIcon', () => {
   });
   it('defines every icon the navigation uses', () => {
     for (const n of ['pipeline', 'portfolio', 'planning', 'config', 'timesheets', 'user', 'team', 'tag',
-      'dbreset', 'terms', 'notify', 'key', 'signout', 'bell', 'lock', 'chevronLeft', 'chevronRight']) {
+      'dbreset', 'terms', 'notify', 'key', 'reporting', 'signout', 'bell', 'lock', 'chevronLeft', 'chevronRight']) {
       expect(nav.navIcon(n), n).not.toBe('');
     }
   });
@@ -59,6 +59,23 @@ describe('buildNavHtml', () => {
     expect(labels(el)).toEqual(['Pipeline', 'Portfolio', 'Planning']);
     expect(el.querySelector('.pd-nav-group')).toBeNull();
     expect(el.querySelector('.pd-nav-sep')).toBeNull();
+  });
+  it.each(['admin', 'sysadmin'])('%s: Pipeline reporting follows Planning in the main entries', (role) => {
+    const el = build(role);
+    expect(labels(el).slice(0, 4)).toEqual(['Pipeline', 'Portfolio', 'Planning', 'Pipeline reporting']);
+    const link = [...el.querySelectorAll('.pd-nav-item')].find(a => a.textContent.includes('Pipeline reporting'));
+    expect(link.getAttribute('href')).toBe('/pipeline-reporting.html');
+    expect(link.querySelector('svg')).not.toBeNull();
+  });
+  it('user: no Pipeline reporting entry anywhere', () => {
+    expect(build('user').innerHTML).not.toContain('pipeline-reporting.html');
+  });
+  it('marks Pipeline reporting as the current page for tab pipelinereporting', () => {
+    const el = build('admin', 'pipelinereporting');
+    const act = el.querySelectorAll('.pd-nav-item.active');
+    expect(act.length).toBe(1);
+    expect(act[0].getAttribute('href')).toBe('/pipeline-reporting.html');
+    expect(act[0].getAttribute('aria-current')).toBe('page');
   });
   it('admin: Admin group with the 5 entries, no Sysadmin group', () => {
     const el = build('admin');

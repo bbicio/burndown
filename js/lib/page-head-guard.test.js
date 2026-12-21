@@ -146,12 +146,12 @@ const inlineStyles = html =>
   [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n');
 
 describe('page discovery', () => {
-  it('finds the 20 pages that call initNav (20 checked)', () => {
-    expect(pages.length).toBe(20);
+  it('finds the 21 pages that call initNav (21 checked)', () => {
+    expect(pages.length).toBe(21);
     expect(EXCLUDED.size).toBe(0);
     for (const p of EXCLUDED) expect(pages).toContain(p);
     for (const p of PENDING) expect(pages).toContain(p);
-    expect(checked.length + PENDING.size + EXCLUDED.size).toBe(20);
+    expect(checked.length + PENDING.size + EXCLUDED.size).toBe(21);
   });
 });
 

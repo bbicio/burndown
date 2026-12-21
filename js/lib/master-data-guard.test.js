@@ -119,7 +119,7 @@ describe.each(PAGES)('Master Data page: $file', ({ file, active, section, api, m
 
   it('loads the sub-nav module after the icon library', () => {
     const icons = html.indexOf('<script type="module" src="js/lib/icons.js');
-    const subnav = html.indexOf('<script type="module" src="js/lib/md-subnav.js?v=7"></script>');
+    const subnav = html.indexOf('<script type="module" src="js/lib/md-subnav.js?v=8"></script>');
     expect(icons).toBeGreaterThan(-1);
     expect(subnav).toBeGreaterThan(icons);
   });
@@ -204,7 +204,7 @@ describe('master-roles.html (Roles & rates)', () => {
     expect(html).not.toContain('globalError(msg)');
   });
   it('loads its helpers module and carries the list copy', () => {
-    expect(html).toContain('<script type="module" src="js/lib/master-roles.js?v=3"></script>');
+    expect(html).toContain('<script type="module" src="js/lib/master-roles.js?v=5"></script>');
     expect(html).toContain('Missing rates');
     expect(html).toContain('No roles match the current search.');
     expect(html).toContain('No roles yet. Roles define columns in Cost Grid and drive rate calculations.');
@@ -276,7 +276,7 @@ describe('master-clients.html (Clients & groups)', () => {
     expect(html).toMatch(/:disabled="[^"]*_moving/);
   });
   it('loads the pure module', () => {
-    expect(html).toContain('<script type="module" src="js/lib/master-clients.js?v=2"></script>');
+    expect(html).toContain('<script type="module" src="js/lib/master-clients.js?v=4"></script>');
   });
   describe('responsive layout', () => {
     const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n');

@@ -2,7 +2,7 @@
 // validateWeights mirrors api/src/lib/pipeline-reporting.js (same rule, same messages; js/lib/pipeline-targets.test.js
 // pins the parity). No other part of the server's calculation library has a client twin.
 import { formatDayText, effectiveDateError, todayLocal, actualDay } from './dates.js?v=9';
-import { readMoneyInput } from './money.js?v=6';
+import { readMoneyInput } from './money.js?v=8';
 
 const WEIGHT_KEYS = ['sip', 'expected', 'anticipated', 'committed'];
 const WEIGHT_LABELS = { sip: 'SIP', expected: 'Expected', anticipated: 'Anticipated', committed: 'Committed' };

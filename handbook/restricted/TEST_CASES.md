@@ -1488,6 +1488,25 @@ Spec: `docs/superpowers/specs/2026-11-20-save-c7-account-admin-rest-design.md`. 
 | ACW-11 | The same on a project | ACW-07 to ACW-10 on `/api/projects/:id/shares` | As above | ✓ |
 | ACW-12 | Change password answers its date | Change the password | 200 with `password_changed_at` equal to the stored one | ✓ |
 
+## 36. Pipeline reporting — Overview (`pipeline-reporting.html`, 2026-12-21)
+
+Spec: `docs/superpowers/specs/2026-12-21-pipeline-reporting-c4-overview-design.md`. Admin and sysadmin only; read only, nothing on the page writes. All manual (browser), except the source guards in `js/lib/pipeline-reporting-page.test.js`.
+
+| ID | Scenario | Steps | Expected | Auto |
+|---|---|---|---|---|
+| PRO-01 | Menu entry by role | Sign in as admin, as sysadmin and as a user; look for "Pipeline reporting" in the open sidebar, the rail and the small-screen bar | Admin and sysadmin see it right after Planning on all three; the user sees the navigation as before | |
+| PRO-02 | A user is sent away | As a user open `/pipeline-reporting.html` | Redirected to `/pipeline.html` | ✓ (vitest) |
+| PRO-03 | Shareable URL | Pick a year, an As of snapshot, a Compare snapshot and Weighted; copy the URL into another tab; then edit the URL to an unknown `asOf` and `compare` | The other tab shows the same view; the unknown values fall back to Today and the default Compare and the URL is corrected | |
+| PRO-04 | Compare with | Open the Compare with menu with two or more earlier snapshots; choose another one | The default is the latest month-end before the As of date, marked "· month-end before"; choosing another recomputes the change on the tiles and the Movements | |
+| PRO-05 | Compare without an earlier snapshot | Open a year with no snapshot, then As of the oldest snapshot | The menu is disabled and reads "No earlier snapshot to compare with"; tiles show no change; Movements read "Movements appear once there is an earlier snapshot to compare with." | |
+| PRO-06 | Tiles without a target | Open a year with no target | Pipeline target reads "No target set" with "Set it in Master Data" linking to `/master-pipelines.html`; Coverage and To be identified read "—"; the bar has no target tick and no dashed part | |
+| PRO-07 | Tiles, Total and Weighted | With a target and a Compare snapshot, switch Total / Weighted | Five tiles with ▲ / ▼ and a + / − sign; the amount tile and the last tile take the reading; Coverage stays on Total; over target the last tile reads "Over target" with the surplus in green; no request is made by the switch | |
+| PRO-08 | Target and weights notes | Compare two dates with different targets; then two with different weights in Weighted | The last tile adds "Target changed … : part of this change is the target, not the deals"; under the tiles "Weights differ between these dates" with both sets | |
+| PRO-09 | Stage bar | Read the bar in Total and in Weighted | Committed, Anticipated, Expected, SIP (striped) in their stage colours, a dashed "To be identified" up to the target and a navy target tick; the legend lists count and amount per stage, in Weighted with "(stage total × weight)"; a screen reader announces the bar through its label | |
+| PRO-10 | Movements and reconciliation | With a Compare snapshot, expand each row that has deals | Seven rows always present, a row at 0 shown as "—" and not expandable; a deal name opens its proposal (plain text in Removed); the "from" pill reads "—" for an absent deal; "Total amount … the rows above add up to this change" equals the sum of the row changes; "Weighted amount" shows its change and, when the weights differ, says so | |
+| PRO-11 | Read only on a snapshot | Choose a snapshot in As of; then "Back to today" | Banner "Viewing the … snapshot · read only", subtitle "· read only", no control writes anything; Back to today restores Today and recomputes Compare | |
+| PRO-12 | States and small screens | Open a year with no deals and a year with one snapshot; make a request fail; open the page at 1024 and 390 px | No deals: "No deals in Pipeline … yet" in place of the bar; one snapshot: the PR-25c line in Movements; a failed request: banner with Retry and no figures; tablet keeps five tiles in a row; phone shows two tile columns with the last tile full width, deals on two lines and no horizontal page scroll | |
+
 ---
 
 ## 17. Regression — Cross-feature

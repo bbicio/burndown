@@ -12,7 +12,7 @@ const PAGES = {
   'master-roles.html': 'config', 'master-currencies.html': 'config',
   'timesheets.html': 'timesheets', 'admin.html': 'admin', 'team.html': 'team',
   'attribute-lists.html': 'attributelists', '_db-reset.html': 'dbreset', '_terms-editor.html': 'termseditor',
-  'program.html': 'portfolio',
+  'program.html': 'portfolio', 'pipeline-reporting.html': 'pipelinereporting',
 };
 const labelOf = id => [...nav.NAV_MAIN, ...nav.NAV_GROUPS.flatMap(g => g.items)].find(i => i.id === id).label;
 
@@ -32,7 +32,7 @@ describe('menu entry = <title> = breadcrumb', () => {
   }
   it('labels match the agreed list', () => {
     expect([...nav.NAV_MAIN, ...nav.NAV_GROUPS.flatMap(g => g.items)].map(i => i.label)).toEqual([
-      'Pipeline', 'Portfolio', 'Planning', 'Master Data', 'Timesheets', 'User Admin', 'Team', 'Attribute Lists',
+      'Pipeline', 'Portfolio', 'Planning', 'Pipeline reporting', 'Master Data', 'Timesheets', 'User Admin', 'Team', 'Attribute Lists',
       'DB Reset', 'Terms & Conditions']);
   });
 });

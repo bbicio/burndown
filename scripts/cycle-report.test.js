@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EVENTS, sanitize, parseLog, durations, renderLines } from './cycle-report.mjs';
 
-vi.setConfig({ testTimeout: 60000 }); // builds temp git repos; slow on Windows
+vi.setConfig({ testTimeout: 180000 }); // builds temp git repos; slow on Windows, slower inside the full suite
 
 const SCRIPT = join(import.meta.dirname, 'cycle-report.mjs');
 const made = [];
