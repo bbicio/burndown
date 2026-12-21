@@ -201,7 +201,7 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('loads the chart module before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=2"');
+    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=3"');
     expect(chart).toBeGreaterThan(-1);
     expect(raw.slice(raw.lastIndexOf('<script', chart), chart)).toContain('type="module"');
     expect(chart).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
@@ -314,6 +314,39 @@ describe('pipeline-reporting page script behaviour', () => {
       expect(span.querySelector('img')).toBeNull();
       expect(span.children).toHaveLength(0);
       expect(span.textContent).toBe(error);
+    });
+  });
+
+  describe('retry and the caches', () => {
+    it('retry loads the current selection, so the tab chosen after the failure is kept', async () => {
+      const load = vi.fn();
+      const ctx = { _lastUrl: { year: 2026, tab: null }, state: { year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'snapshots' }, load };
+      ctx.currentUrl = opts.methods.currentUrl.bind(ctx);
+      await opts.methods.retry.call(ctx);
+      expect(load).toHaveBeenCalledWith(expect.objectContaining({ year: 2026, tab: 'snapshots' }));
+    });
+
+    it('invalidateAfterWrite drops the cached target histories, and so does an explicit year change', async () => {
+      const ctx = {
+        _snapshotCache: new Map(), _readingCache: new Map(), _historyCache: new Map(), targets: { 2026: [{ x: 1 }] },
+        state: { year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'overview' },
+        closeMenu() {}, load: vi.fn(), statusMessage: '', retryMessage: '', snapshots: [], failedMonthEnd: null,
+      };
+      ctx.currentUrl = opts.methods.currentUrl.bind(ctx);
+      opts.methods.invalidateAfterWrite.call(ctx);
+      expect(ctx.targets).toEqual({});
+      ctx.targets = { 2026: [{ x: 1 }], 2027: [] };
+      window.storePipelineYear = vi.fn();
+      await opts.methods.selectYear.call(ctx, 2027);
+      expect(ctx.targets).toEqual({});
+      expect(ctx.load).toHaveBeenCalled();
+    });
+
+    it('observes the chart card with a ResizeObserver and disconnects it on unmount, with no resize listener', () => {
+      expect(src).toContain('new ResizeObserver(');
+      expect(src).toContain('this._chartObserver.disconnect()');
+      expect(src).not.toContain("addEventListener('resize'");
+      expect(page).toContain('ref="evoCard"');
     });
   });
 
@@ -476,7 +509,7 @@ describe('pipeline-reporting.html deal history drawer source', () => {
   });
 
   it('loads the history module and binds every name and label as text', () => {
-    expect(page).toMatch(/<script type="module" src="js\/lib\/pipeline-deal-history\.js\?v=2">/);
+    expect(page).toMatch(/<script type="module" src="js\/lib\/pipeline-deal-history\.js\?v=3">/);
     expect(script).toContain('window.buildDealHistory(');
     expect(script).toContain('Api.pipelineReporting.dealHistory(');
     expect(script).not.toMatch(/innerHTML/);

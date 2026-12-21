@@ -177,3 +177,31 @@ describe('days and gaps', () => {
     expect(m.items[2].fee).toBe('—');
   });
 });
+
+describe('header without a client or a name', () => {
+  it('writes No client instead of the word null', () => {
+    const m = build(answer({ clientName: null }));
+    expect(m.header.meta).toBe('No client · Acme POT · owner Eva Verdi');
+    expect(m.header.meta).not.toMatch(/null|undefined/);
+  });
+  it('falls back to a name when the proposal has none', () => {
+    expect(build(answer({ proposalName: null })).header.name).toBe('Untitled proposal');
+  });
+});
+
+describe('order of events by instant', () => {
+  it('puts the snapshot of a Rome day after every event of it, and an event just after Rome midnight after the day before', () => {
+    const m = build(answer({
+      events: [
+        stage('2026-12-20T23:30:00.000Z', { to: 'Anticipated' }),   // 00:30 on Dec 21 in Rome
+        stage('2026-12-21T10:00:00.000Z', { to: 'Committed' }),
+        snap('2026-12-21'),
+        snap('2026-12-20'),
+      ],
+    }));
+    const order = m.items.filter(i => i.kind !== 'today').map(i => i.kind + ':' + i.stage);
+    expect(order).toEqual(['snapshot:Expected', 'stage:Committed', 'stage:Anticipated', 'snapshot:Expected']);
+    const dates = m.items.filter(i => i.kind !== 'today').map(i => i.dateText);
+    expect(dates).toEqual(['Dec 21, 2026', 'Dec 21, 2026', 'Dec 21, 2026', 'Dec 20, 2026']);
+  });
+});

@@ -1,6 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { structureFee, stageEvents, inStageSince } = require('./deal-history');
+const { structureFee, stageEvents, inStageSince, romeDayEnd, eventInstant } = require('./deal-history');
+
+test('a snapshot is the end of its Rome day, in summer and winter time', () => {
+  assert.equal(new Date(romeDayEnd('2026-07-15')).toISOString(), '2026-07-15T21:59:59.999Z');
+  assert.equal(new Date(romeDayEnd('2026-12-21')).toISOString(), '2026-12-21T22:59:59.999Z');
+});
+
+test('a same-day stage change sorts before the snapshot of that Rome day, one after midnight Rome sorts after the day before', () => {
+  const snap = { type: 'snapshot', date: '2026-12-21' };
+  assert.ok(eventInstant({ type: 'stage', at: '2026-12-21T20:00:00.000Z' }) < eventInstant(snap));
+  assert.ok(eventInstant({ type: 'stage', at: '2026-12-20T23:30:00.000Z' }) > eventInstant({ type: 'snapshot', date: '2026-12-20' }));
+});
 
 // entityId = the cost-grid version, version = the change-log counter of that version.
 let seq = 0;

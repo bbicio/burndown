@@ -174,6 +174,7 @@ Pure rules of a deal's history, read from `change_log` snapshots:
 - `structureFee(snapshot)` → the fee of a version from its `structure.phases[].tasks[].roles[]`: `Σ days × (rate_override ?? hourly_rate ?? 0)` (the `/budgets` rule without the ratecard entry), divided by `Number(currency_rate) || 1`, rounded to the cent; NUMERIC values may be strings; no structure → 0.
 - `stageEvents(rows)` → events newest first. `rows` are `{ entityId, version, id, action, at, userName, snapshot }` in any order, `entityId` being the cost-grid version; sorted by `(entityId, version, id)`, `delete` rows ignored. A `create` row not in Draft → `versionCreated`; a stage change from Draft → `published`; from one non-Draft stage to another → `stage` (`from`, `to`, `feeBefore`, `feeAfter`); a change to Draft → no event. Comparison never crosses versions.
 - `inStageSince(events, versionId, stage)` → `{ date, recorded }`: the `at` of the version's latest event that brings it to `stage`; none → `{ date: null, recorded: false }`.
+- `romeDayEnd(day)` / `eventInstant(event)` → the order key of the answer's events, an instant in ms: a snapshot is the end of its `Europe/Rome` day, any other event its `at`. The page twin is `keyOf` in `js/lib/pipeline-deal-history.js`.
 
 Tests: `deal-history.test.js`.
 

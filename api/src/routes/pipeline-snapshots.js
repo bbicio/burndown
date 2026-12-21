@@ -44,13 +44,14 @@ router.post('/pipeline-snapshots', requireAuth, requireAdmin, async (req, res, n
     if (!verdict.allowed) {
       return res.status(429).json({ error: 'Too many snapshots in a short time. Try again in a few minutes.', code: 'SNAPSHOT_RATE' });
     }
+    let header;
     try {
-      const header = await snapshots.takeOnRequest({ asOf: todayInRome(), label: clean, userId: req.user.id });
-      res.status(201).json(await snapshots.snapshotItem(header.id, currentYear()));
+      header = await snapshots.takeOnRequest({ asOf: todayInRome(), label: clean, userId: req.user.id });
     } catch (e) {
       snapshotLimiter.refund(req.user.id, Date.now(), verdict.window);
       throw e;
     }
+    res.status(201).json(await snapshots.snapshotItem(header.id, currentYear()));
   } catch (e) { next(e); }
 });
 

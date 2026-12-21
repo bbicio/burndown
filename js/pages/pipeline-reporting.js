@@ -187,8 +187,6 @@
       this._onKeydown = e => { if (e.key === 'Escape' && this.openMenu) { e.preventDefault(); this.closeMenu(true); } };
       document.addEventListener('click', this._onDocClick);
       document.addEventListener('keydown', this._onKeydown);
-      this._onResize = () => this.measureChart();
-      window.addEventListener('resize', this._onResize);
 
       await this.load(this._lastUrl);
     },
@@ -196,17 +194,27 @@
     beforeUnmount() {
       document.removeEventListener('click', this._onDocClick);
       document.removeEventListener('keydown', this._onKeydown);
-      window.removeEventListener('resize', this._onResize);
+      if (this._chartObserver) this._chartObserver.disconnect();
     },
 
-    // The chart is drawn 1 unit = 1 px: measure its card once rendered and again after a resize.
-    updated() { this.measureChart(); },
+    // The chart is drawn 1 unit = 1 px: its card is observed once rendered (it appears with the first reading).
+    updated() { this.observeChart(); },
 
     methods: {
-      measureChart() {
-        const svg = document.querySelector('.pr-evo-svg');
-        const w = svg ? Math.round(svg.getBoundingClientRect().width) : 0;
-        if (w > 0 && Math.abs(w - this.chartWidth) > 2) this.chartWidth = w;
+      observeChart() {
+        const card = this.$refs.evoCard || null;
+        if (card === this._observedCard) return;
+        this._observedCard = card;
+        if (typeof ResizeObserver === 'undefined') return;
+        if (!this._chartObserver) {
+          this._chartObserver = new ResizeObserver((entries) => {
+            const e = entries[entries.length - 1];
+            this.chartWidth = window.nextChartWidth(this.chartWidth, Math.round(e.contentRect.width));
+          });
+        } else {
+          this._chartObserver.disconnect();
+        }
+        if (card) this._chartObserver.observe(card);
       },
       snapshotLabel(s) { return window.formatDayText(s.asOf) + (s.label ? ' · ' + s.label : ''); },
 
@@ -252,6 +260,7 @@
         this._snapshotCache.clear();
         for (const key of [...this._readingCache.keys()]) if (key.endsWith('|today')) this._readingCache.delete(key);
         this._historyCache.clear();
+        this.targets = {};
       },
 
       // The URL of the current selection with its Compare spelled out, so a reload keeps it.
@@ -336,7 +345,7 @@
         }
       },
 
-      retry() { return this.load(this._lastUrl); },
+      retry() { return this.load(this.currentUrl()); },
 
       // Every selection keeps the tab it was made on and clears the status line and the Retry message.
       selectYear(year) {
@@ -344,6 +353,7 @@
         this.statusMessage = ''; this.retryMessage = '';
         if (year === this.state.year) return;
         window.storePipelineYear(year);
+        this.targets = {};   // a reload asks the server again, so a Master Data edit made elsewhere shows
         this.snapshots = [];
         this.failedMonthEnd = null;
         this.state = { ...this.state, year, asOf: 'today', compare: null };

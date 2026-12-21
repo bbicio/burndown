@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildEvolutionChart, CHART_BOX } from './pipeline-evolution-chart.js';
+import { buildEvolutionChart, CHART_BOX, COMPACT_BELOW, chartBox, nextChartWidth } from './pipeline-evolution-chart.js';
 import { formatMoney, formatMoneyCompact } from './money.js';
 
 const C = [{ code: 'EUR', symbol: '€', locale: 'it-IT' }];
@@ -180,5 +180,29 @@ describe('visual verification fixes', () => {
     expect(m.target.endLabel).toBe(compact(5000000));
     expect(build().box).toBe(CHART_BOX);
     expect(build({ width: 0 }).box).toBe(CHART_BOX);
+  });
+});
+
+describe('nextChartWidth (hysteresis around COMPACT_BELOW)', () => {
+  it('takes the first measure and ignores a change of 2 px or less', () => {
+    expect(nextChartWidth(0, 900)).toBe(900);
+    expect(nextChartWidth(900, 902)).toBe(900);
+    expect(nextChartWidth(900, 903)).toBe(903);
+    expect(nextChartWidth(900, 0)).toBe(900);
+  });
+
+  it('goes compact at once below the threshold', () => {
+    expect(nextChartWidth(720, COMPACT_BELOW - 1)).toBe(COMPACT_BELOW - 1);
+  });
+
+  it('does not come back to full for a gain smaller than a scrollbar, so the chart cannot flip', () => {
+    let w = nextChartWidth(705, 681);
+    expect(chartBox(w).height).toBe(230);
+    w = nextChartWidth(w, 705);
+    expect(chartBox(w).height).toBe(230);
+    expect(w).toBeLessThan(COMPACT_BELOW);
+    w = nextChartWidth(w, COMPACT_BELOW + 40);
+    expect(w).toBe(COMPACT_BELOW + 40);
+    expect(chartBox(w).height).toBe(300);
   });
 });

@@ -1,6 +1,7 @@
 // js/lib/pipeline-evolution-chart.js
 // Pure model of the evolution chart of pipeline-reporting.html: columns, scale, target steps, milestones,
-// scheduled change, weight markers. Coordinates are in units of the viewBox "0 0 1000 300".
+// scheduled change, weight markers. Coordinates are in units of the viewBox that `chartBox(width)` returns
+// for the measured card width (`CHART_BOX` before the first measure).
 // Native ES module with a window bridge; read the bridge only after DOMContentLoaded.
 import { formatMoney, formatMoneyCompact } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
@@ -13,6 +14,18 @@ export function chartBox(width) {
   if (!(width > 0)) return CHART_BOX;
   if (width >= COMPACT_BELOW) return { width, height: 300, left: 64, right: width - 120, top: 36, bottom: 260 };
   return { width, height: 230, left: 40, right: width - 56, top: 30, bottom: 196 };
+}
+
+// The width the page keeps after a measure: a change of 2 px or less is ignored, and a compact chart goes back to
+// full only once the card is wider than COMPACT_BELOW by more than a scrollbar (the taller chart may be what
+// adds the scrollbar), so the chart cannot flip back and forth near the switch.
+const SCROLLBAR_GAP = 24;
+export function nextChartWidth(prev, measured) {
+  if (!(measured > 0)) return prev;
+  const wasCompact = prev > 0 && prev < COMPACT_BELOW;
+  const target = wasCompact && measured >= COMPACT_BELOW && measured < COMPACT_BELOW + SCROLLBAR_GAP
+    ? COMPACT_BELOW - 1 : measured;
+  return prev > 0 && Math.abs(target - prev) <= 2 ? prev : target;
 }
 
 const STACK = ['Committed', 'Anticipated', 'Expected', 'SIP'];
@@ -190,5 +203,6 @@ export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, 
 if (typeof window !== 'undefined') {
   window.CHART_BOX = CHART_BOX;
   window.chartBox = chartBox;
+  window.nextChartWidth = nextChartWidth;
   window.buildEvolutionChart = buildEvolutionChart;
 }

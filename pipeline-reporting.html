@@ -215,7 +215,7 @@
       </section>
 
       <!-- evolution (PR-09, PR-25b, PR-25g, PR-25h): the month-end snapshots and today, with the target line -->
-      <section v-if="chart" class="pr-card pr-evo-card" aria-label="Evolution">
+      <section v-if="chart" ref="evoCard" class="pr-card pr-evo-card" aria-label="Evolution">
         <div class="pr-card-head">
           <h2 class="pr-h2">Evolution</h2>
           <span class="pr-card-sub">{{ readingName }} amount at each month-end snapshot · <span class="pr-desktop-only">click a month to view the pipeline as of that date</span><span class="pr-touch-only">tap a month to view it</span></span>
@@ -541,8 +541,8 @@
 <script type="module" src="js/lib/pipeline-year.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-movements.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-reporting-view.js?v=2"></script>
-<script type="module" src="js/lib/pipeline-evolution-chart.js?v=2"></script>
-<script type="module" src="js/lib/pipeline-deal-history.js?v=2"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=5"></script>
+<script type="module" src="js/lib/pipeline-evolution-chart.js?v=3"></script>
+<script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=6"></script>
 </body>
 </html>

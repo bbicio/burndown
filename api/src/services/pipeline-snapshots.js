@@ -10,7 +10,7 @@ const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const {
   targetInForce, coverage, toBeIdentified, lastMonthEnd, isLate, aggregateDeals,
 } = require('../lib/pipeline-reporting');
-const { stageEvents, inStageSince } = require('../lib/deal-history');
+const { stageEvents, inStageSince, eventInstant } = require('../lib/deal-history');
 const { phasingByVersion, projectMonths, roundMonth, phasingReading } = require('../lib/phasing');
 const { versionPhasingRows, projectPhasingRows } = require('./phasing');
 
@@ -291,7 +291,15 @@ async function readDealHistory(costGridId) {
   const ids = idRows.map((r) => r.id);
   const { rows: logRows } = ids.length
     ? await query(
-      `SELECT l.entity_id, l.version, l.id, l.action, l.at, l.snapshot, u.first_name, u.last_name
+      `SELECT l.entity_id, l.version, l.id, l.action, l.at, u.first_name, u.last_name,
+              jsonb_build_object(
+                'pipeline', l.snapshot->'pipeline', 'label', l.snapshot->'label', 'currency_rate', l.snapshot->'currency_rate',
+                'structure', jsonb_build_object('phases', jsonb_build_array(jsonb_build_object('tasks', jsonb_build_array(
+                  jsonb_build_object('roles', (
+                    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                      'days', r->'days', 'rate_override', r->'rate_override', 'hourly_rate', r->'hourly_rate')), '[]'::jsonb)
+                    FROM jsonb_path_query(l.snapshot, '$.structure.phases[*].tasks[*].roles[*]') r)))))))
+                AS snapshot
        FROM change_log l LEFT JOIN users u ON u.id = l.user_id
        WHERE l.entity_type = 'cost_grid_version' AND l.entity_id = ANY($1::text[])
        ORDER BY l.entity_id, l.version, l.id`, [ids])
@@ -341,11 +349,6 @@ async function readDealHistory(costGridId) {
   } else if (snapRows.length) {
     proposalName = snapRows[0].proposal_name;
     clientName = snapRows[0].client_name;
-  } else {
-    const { rows } = await query(
-      `SELECT snapshot->>'name' AS name FROM change_log
-       WHERE entity_type = 'cost_grid' AND entity_id = $1 ORDER BY id DESC LIMIT 1`, [costGridId]);
-    proposalName = rows[0] ? rows[0].name : null;
   }
 
   let pot = null;
@@ -355,15 +358,12 @@ async function readDealHistory(costGridId) {
        WHERE p.year = $2 AND p.client_id = $1
        UNION ALL
        SELECT 'group', g.name FROM pots p JOIN client_groups g ON g.id = p.client_group_id
-       WHERE p.year = $2 AND g.id = $3`, [live.client_id, live.pipeline_year, live.client_group_id]);
+       WHERE p.year = $2 AND g.id = $3
+       ORDER BY (kind = 'client') DESC LIMIT 1`, [live.client_id, live.pipeline_year, live.client_group_id]);
     if (rows[0]) pot = { name: rows[0].name, kind: rows[0].kind };
   }
 
-  const events = [...stageRows, ...snapEvents].sort((a, b) => {
-    const x = a.at || a.date;
-    const y = b.at || b.date;
-    return x < y ? 1 : x > y ? -1 : 0;
-  });
+  const events = [...stageRows, ...snapEvents].sort((a, b) => eventInstant(b) - eventInstant(a));
   return {
     costGridId, proposalName, clientName, ownerName, pot, current,
     inStageSince: current ? inStageSince(stageRows, current.versionId, current.stage) : { date: null, recorded: false },

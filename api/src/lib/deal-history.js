@@ -69,4 +69,17 @@ function inStageSince(events, versionId, stage) {
   return best === null ? { date: null, recorded: false } : { date: best, recorded: true };
 }
 
-module.exports = { structureFee, stageEvents, inStageSince };
+// The instant of an event of the answer, in ms: a snapshot counts as the end of its Europe/Rome day, any other
+// event as its own `at`. Its twin on the page is `instantOf` in js/lib/pipeline-deal-history.js.
+function romeDayEnd(day) {
+  const [y, m, d] = String(day).split('-').map(Number);
+  const noon = new Date(Date.UTC(y, m - 1, d, 12));
+  const hourInRome = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }).format(noon));
+  return Date.UTC(y, m - 1, d, 23, 59, 59, 999) - (hourInRome - 12) * 3600000;
+}
+
+function eventInstant(e) {
+  return e.type === 'snapshot' ? romeDayEnd(e.date) : Date.parse(e.at);
+}
+
+module.exports = { structureFee, stageEvents, inStageSince, romeDayEnd, eventInstant };

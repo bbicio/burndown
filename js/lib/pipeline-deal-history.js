@@ -15,8 +15,15 @@ const dayOf = (ts) => (DAY.test(String(ts)) ? String(ts)
   : new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' }));
 const who = (name) => name || 'unknown user';
 
-// Sort key of an event: a snapshot is as of the end of its day; a timestamp keeps its own time.
-const keyOf = (e) => (e.type === 'snapshot' ? e.date + 'T24:00:00' : dayOf(e.at) + 'T' + String(e.at).slice(11));
+// The end of a Europe/Rome day as an instant in ms (its twin on the server is romeDayEnd in api/src/lib/deal-history.js).
+function romeDayEnd(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  const noon = new Date(Date.UTC(y, m - 1, d, 12));
+  const hourInRome = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }).format(noon));
+  return Date.UTC(y, m - 1, d, 23, 59, 59, 999) - (hourInRome - 12) * 3600000;
+}
+// Order key of an event, an instant: a snapshot counts as the end of its Rome day, any other event as its own time.
+const keyOf = (e) => (e.type === 'snapshot' ? romeDayEnd(e.date) : Date.parse(e.at));
 const dayOfEvent = (e) => (e.type === 'snapshot' ? e.date : dayOf(e.at));
 
 function eventItem(e, labelOf, money) {
@@ -57,8 +64,8 @@ function pointOf(e) {
 
 function buildLine(answer, todayIso, money) {
   const raw = answer.events.map(pointOf).filter(p => p && typeof p.fee === 'number');
-  if (answer.current) raw.push({ key: todayIso + 'T24:00:01', day: todayIso, stage: answer.current.stage, fee: answer.current.feeEur });
-  raw.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  if (answer.current) raw.push({ key: romeDayEnd(todayIso) + 1, day: todayIso, stage: answer.current.stage, fee: answer.current.feeEur });
+  raw.sort((a, b) => a.key - b.key);
 
   const dayNum = (d) => Date.parse(d + 'T00:00:00Z') / 86400000;
   const t0 = raw.length ? dayNum(raw[0].day) : 0;
@@ -102,9 +109,9 @@ export function buildDealHistory(answer, { todayIso, currencies }) {
   const labelOf = versions.size > 1;
 
   const header = {
-    name: answer.proposalName,
-    meta: answer.clientName + ' · ' + (answer.pot ? answer.pot.name + ' POT' : 'No POT')
-      + (answer.ownerName ? ' · owner ' + answer.ownerName : ''),
+    name: answer.proposalName || 'Untitled proposal',
+    meta: [answer.clientName || 'No client', answer.pot ? answer.pot.name + ' POT' : 'No POT',
+      answer.ownerName ? 'owner ' + answer.ownerName : null].filter(Boolean).join(' · '),
   };
 
   const since = answer.inStageSince;
@@ -117,7 +124,7 @@ export function buildDealHistory(answer, { todayIso, currencies }) {
     sinceSub: answer.historyStartsAt ? 'History starts ' + formatDayText(dayOf(answer.historyStartsAt)) : 'No history recorded',
   };
 
-  const sorted = events.slice().sort((x, y) => (keyOf(x) < keyOf(y) ? 1 : keyOf(x) > keyOf(y) ? -1 : 0));
+  const sorted = events.slice().sort((x, y) => keyOf(y) - keyOf(x));
   const items = [];
   if (cur) {
     items.push({

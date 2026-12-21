@@ -1151,7 +1151,7 @@ async function testPipelineYears() {
 }
 
 // SNP-20..23 (spec 2026-12-21-pipeline-reporting-c5-chart-drawer-snapshots §10, §11): stages in the snapshot
-// list, the deal-history route and the rate limit of Take snapshot. SNP-23 runs last: it exhausts the limiter.
+// list, the deal-history route and the rate limit of Take snapshot. SNP-23 runs last, as the sysadmin: it exhausts that account's limiter.
 async function testDealHistory() {
   section('Pipeline deal history');
   const year = 2083;   // unused elsewhere
@@ -1204,10 +1204,13 @@ async function testDealHistory() {
     `SNP-22 the history has a snapshot event of the snapshot just taken (got ${snap.status} ${JSON.stringify(se)})`);
 
   // SNP-23 the rate limit: a 429 within six accepted-or-refused attempts, and no snapshot is written by it.
+  // It runs as the sysadmin account, whose limiter slots nothing else here uses, so the main admin keeps its own
+  // (the limiter is per user and in memory; a second run inside the window still finds its 429 at once).
+  const limitedCookie = sysadminCookie || adminCookie;
   let limited = null, before = null;
   for (let i = 0; i < 6 && !limited; i++) {
     before = (await q(`/api/pipeline-snapshots?year=${year}`)).data?.snapshots?.length;
-    const r = await api('POST', '/api/pipeline-snapshots', { label: `rate ${i}` }, adminCookie);
+    const r = await api('POST', '/api/pipeline-snapshots', { label: `rate ${i}` }, limitedCookie);
     if (r.status === 429) limited = r;
   }
   const after = (await q(`/api/pipeline-snapshots?year=${year}`)).data?.snapshots?.length;
