@@ -4,6 +4,9 @@
   // Detail: docs/pages/pipeline-reporting.md.
 
   const FALLBACK_CURRENCIES = [{ code: 'EUR', symbol: '€', locale: 'it-IT', name: 'Euro', active: true }];
+  const FAILED_ERROR_MAX = 160;   // the banner shows this many characters of the recorded error; the title has all of it
+  const TAB_ORDER = ['overview', 'clients', 'phasing', 'snapshots'];
+  const TAB_SELECTABLE = ['overview', 'snapshots'];   // Clients and Phasing are not built yet
 
   Vue.createApp({
     data() {
@@ -26,6 +29,14 @@
         todayIso: null,          // the date of the live reading, once one has been loaded
         openMenu: null,          // 'year' | 'asof' | 'compare' | null
         expanded: {},            // Movements rows opened, by row key
+        targets: {},             // target history by year number, newest first (Api.pipelineYears.targets)
+        statusMessage: '',       // the role="status" line above the body; cleared by every selection
+        retrying: false,         // the failed month-end Retry is in flight
+        retryMessage: '',        // the refusal shown under the failed month-end banner
+        todayReading: null,      // the live reading, always (the chart's Today column) beside `now` at As of
+        chartWidth: 0,           // the evolution chart's measured width (0: not measured yet), see box()
+        snapModal: { open: false, label: '', sending: false, error: '', unknown: false },   // Take snapshot (PR-14)
+        drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
       };
     },
 
@@ -100,6 +111,58 @@
           : 'weights ' + [w.sip, w.expected, w.anticipated, w.committed].join(' · ') + ' on both dates; not split by deal';
       },
       weightedDelta() { return Math.round((this.now.weighted - this.then.weighted) * 100) / 100; },
+
+      // ── Snapshots tab, Target history, failed month-end banner ──
+      snapshotRows() { return window.buildSnapshotRows(this.snapshots, this.failedMonthEnd, this.currencies); },
+      targetRevisions() { return this.targets[this.state.year] || []; },
+      failedDayText() { return this.failedMonthEnd ? window.formatDayText(this.failedMonthEnd.asOf) : ''; },
+      failedDayShort() { return this.failedDayText.replace(/, \d{4}$/, ''); },
+      // "Dec 1, 00:05": the attempt's Europe/Rome time, from the failed row of the table (no year)
+      failedAttemptText() {
+        const row = this.snapshotRows.find(r => r.failed);
+        return row ? row.takenText.replace('Attempted ', '').replace(/, \d{4} · /, ', ') : '';
+      },
+      // ── Evolution chart (Spec 4) ──
+      // The chart's coordinate box (js/lib/pipeline-evolution-chart.js), the model's own once there is one.
+      box() { return this.chart ? this.chart.box : window.chartBox(this.chartWidth); },
+      chart() {
+        if (!this.todayReading || !this.now) return null;
+        return window.buildEvolutionChart({
+          width: this.chartWidth,
+          snapshots: this.snapshots, today: this.todayReading, targets: this.targetRevisions,
+          reading: this.state.reading, asOf: this.state.asOf, currencies: this.currencies,
+        });
+      },
+      // The vertical joins between two neighbouring target steps that sit at different heights.
+      stepJoins() {
+        const steps = this.chart && this.chart.target ? this.chart.target.steps : [];
+        const joins = [];
+        for (let i = 0; i + 1 < steps.length; i++) {
+          if (steps[i].x2 === steps[i + 1].x1 && steps[i].y !== steps[i + 1].y) joins.push({ x: steps[i].x2, y1: steps[i].y, y2: steps[i + 1].y });
+        }
+        return joins;
+      },
+
+      // ── Deal history drawer ──
+      dealModel() {
+        if (!this.drawer.answer) return null;
+        return window.buildDealHistory(this.drawer.answer, { todayIso: this.todayIso, currencies: this.currencies });
+      },
+      dealLinePoints() { return this.dealModel ? this.dealModel.line.points.map(p => p.x + ',' + p.y).join(' ') : ''; },
+
+      // ── Take snapshot ──
+      todayDayText() { return this.todayIso ? window.formatDayText(this.todayIso) : ''; },
+      // The last day of the current month: when the first month-end snapshot is taken automatically.
+      monthEndText() {
+        if (!this.todayIso) return '';
+        const [y, m] = this.todayIso.split('-').map(Number);
+        return window.formatDayText(new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10));
+      },
+
+      failedErrorText() {
+        const e = this.failedMonthEnd ? String(this.failedMonthEnd.error || '') : '';
+        return e.length > FAILED_ERROR_MAX ? e.slice(0, FAILED_ERROR_MAX - 1) + '…' : e;
+      },
     },
 
     async created() {
@@ -107,7 +170,10 @@
       this._counter = window.createRequestCounter();
       this._snapshotCache = new Map();   // year -> { snapshots, failedMonthEnd }
       this._readingCache = new Map();    // `${year}|${asOf}` -> { reading, deals }
-      this._userReading = null;          // the Total / Weighted choice made on this page
+      this._historyCache = new Map();    // costGridId -> deal history (filled by the drawer)
+      this._dealToken = 0;               // counts drawer requests: only the latest answer is shown
+      this._drawerOrigin = null;         // the deal name button that opened the drawer
+      this._userReading = null;         // the Total / Weighted choice made on this page
       this._lastUrl = window.parseReportingUrl(window.location.search);
 
       const user = await initNav('pipelinereporting', { breadcrumbs: [
@@ -128,9 +194,28 @@
     beforeUnmount() {
       document.removeEventListener('click', this._onDocClick);
       document.removeEventListener('keydown', this._onKeydown);
+      if (this._chartObserver) this._chartObserver.disconnect();
     },
 
+    // The chart is drawn 1 unit = 1 px: its card is observed once rendered (it appears with the first reading).
+    updated() { this.observeChart(); },
+
     methods: {
+      observeChart() {
+        const card = this.$refs.evoCard || null;
+        if (card === this._observedCard) return;
+        this._observedCard = card;
+        if (typeof ResizeObserver === 'undefined') return;
+        if (!this._chartObserver) {
+          this._chartObserver = new ResizeObserver((entries) => {
+            const e = entries[entries.length - 1];
+            this.chartWidth = window.nextChartWidth(this.chartWidth, Math.round(e.contentRect.width));
+          });
+        } else {
+          this._chartObserver.disconnect();
+        }
+        if (card) this._chartObserver.observe(card);
+      },
       snapshotLabel(s) { return window.formatDayText(s.asOf) + (s.label ? ' · ' + s.label : ''); },
 
       async fetchCurrencies() {
@@ -161,6 +246,35 @@
         return this._readingCache.get(key);
       },
 
+      // The target history of a year, from the memory cache or `Api.pipelineYears.targets`. A year the list does
+      // not know has no history.
+      async getTargets(year, years) {
+        if (this.targets[year]) return this.targets[year];
+        const py = years.find(y => y.year === year);
+        return py ? Api.pipelineYears.targets(py.id) : [];
+      },
+
+      // After a write (Take snapshot, Retry): the snapshot lists of every year (snapshots are global), the live
+      // readings and the drawer's histories are stale; a snapshot's own readings never change and stay cached.
+      invalidateAfterWrite() {
+        this._snapshotCache.clear();
+        for (const key of [...this._readingCache.keys()]) if (key.endsWith('|today')) this._readingCache.delete(key);
+        this._historyCache.clear();
+        this.targets = {};
+      },
+
+      // The URL of the current selection with its Compare spelled out, so a reload keeps it.
+      currentUrl() {
+        const s = this.state;
+        return { year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null };
+      },
+
+      // Drops what a write made stale and loads the current selection again, keeping the chosen Compare.
+      reloadAfterWrite() {
+        this.invalidateAfterWrite();
+        return this.load(this.currentUrl());
+      },
+
       syncUrl() {
         history.replaceState(null, '', window.reportingSearch(this.state, this.snapshots));
       },
@@ -173,7 +287,7 @@
         this._lastUrl = url;
         this.loading = true;
         this.error = null;
-        this.now = this.then = this.nowDeals = this.thenDeals = null;
+        this.now = this.then = this.nowDeals = this.thenDeals = this.todayReading = null;
         this.expanded = {};
         try {
           const stored = window.readStoredPipelineYear();
@@ -208,16 +322,21 @@
           this.ready = true;
           this.syncUrl();
 
-          const [nowR, thenR] = await Promise.all([
+          // the live reading is the chart's Today column: when As of is Today it is `now`, otherwise it loads here
+          const [nowR, thenR, targetList, todayR] = await Promise.all([
             this.getReading(state.year, state.asOf),
             state.compare ? this.getReading(state.year, state.compare) : null,
+            this.getTargets(state.year, years),
+            state.asOf === 'today' ? null : this.getReading(state.year, 'today'),
           ]);
           if (!latest()) return;
+          this.targets = { ...this.targets, [state.year]: targetList };
           this.now = nowR.reading;
           this.nowDeals = nowR.deals;
           this.then = thenR ? thenR.reading : null;
           this.thenDeals = thenR ? thenR.deals : null;
-          if (state.asOf === 'today' && nowR.reading.asOf) this.todayIso = nowR.reading.asOf;
+          this.todayReading = todayR ? todayR.reading : nowR.reading;
+          if (this.todayReading.asOf) this.todayIso = this.todayReading.asOf;
           this.loading = false;
         } catch (e) {
           if (!latest()) return;
@@ -226,28 +345,208 @@
         }
       },
 
-      retry() { return this.load(this._lastUrl); },
+      // The first load of a deep link retries that link; later the current selection, so the tab chosen since is kept.
+      retry() { return this.load(this.ready ? this.currentUrl() : this._lastUrl); },
 
+      // Every selection keeps the tab it was made on and clears the status line and the Retry message.
       selectYear(year) {
         this.closeMenu(true);
+        this.statusMessage = ''; this.retryMessage = '';
         if (year === this.state.year) return;
         window.storePipelineYear(year);
+        this.targets = {};   // a reload asks the server again, so a Master Data edit made elsewhere shows
         this.snapshots = [];
+        this.failedMonthEnd = null;
         this.state = { ...this.state, year, asOf: 'today', compare: null };
-        return this.load({ year, asOf: null, compare: null, reading: this.state.reading, tab: null });
+        return this.load({ ...this.currentUrl(), year, asOf: null, compare: null });
       },
       selectAsOf(asOf) {
         this.closeMenu(true);
+        this.statusMessage = ''; this.retryMessage = '';
         if (asOf === this.state.asOf) return;
         this.state = { ...this.state, asOf, compare: null };
-        return this.load({ year: this.state.year, asOf: asOf === 'today' ? null : asOf, compare: null, reading: this.state.reading, tab: null });
+        return this.load({ ...this.currentUrl(), asOf: asOf === 'today' ? null : asOf, compare: null });
       },
       selectCompare(compare) {
         this.closeMenu(true);
+        this.statusMessage = ''; this.retryMessage = '';
         if (compare === this.state.compare) return;
         this.state = { ...this.state, compare };
-        return this.load({ year: this.state.year, asOf: this.state.asOf === 'today' ? null : this.state.asOf, compare, reading: this.state.reading, tab: null });
+        return this.load({ ...this.currentUrl(), compare });
       },
+
+      // ── tabs (WAI-ARIA tabs, manual activation) ──
+      // Changes the tab and the URL, loads nothing. Clients and Phasing are not selectable.
+      selectTab(tab) {
+        if (!TAB_SELECTABLE.includes(tab) || tab === this.state.tab) return;
+        this.state = { ...this.state, tab };
+        // Before the first load succeeds, Retry reloads `_lastUrl`: it keeps the tab picked meanwhile.
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, tab };
+        this.syncUrl();
+      },
+      // ←/→ move the focus between the four tabs (wrapping), Home/End go to the first/last; Enter and Space
+      // activate through the button's own click.
+      onTabKeydown(e) {
+        const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        if (!keys.includes(e.key)) return;
+        e.preventDefault();
+        const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+        const at = Math.max(0, tabs.indexOf(document.activeElement));
+        const last = TAB_ORDER.length - 1;
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? last
+          : e.key === 'ArrowRight' ? (at + 1) % TAB_ORDER.length : (at + last) % TAB_ORDER.length;
+        if (tabs[next]) tabs[next].focus();
+      },
+
+      // ── failed month-end Retry ──
+      async retryMonthEnd() {
+        if (this.retrying) return;
+        this.retrying = true;
+        this.retryMessage = '';
+        const asOfText = this.failedDayText;
+        try {
+          const out = await window.apiSave('POST', '/pipeline-snapshots/retry');
+          if (out.kind === 'ok') {
+            await this.reloadAfterWrite();
+            this.statusMessage = 'Month-end snapshot of ' + asOfText + ' taken.';
+          } else if (out.kind === 'error' && out.status === 409 && out.data && out.data.code === 'SNAPSHOT_EXISTS') {
+            await this.reloadAfterWrite();
+            this.statusMessage = 'The ' + asOfText + ' month-end snapshot already exists.';
+          } else if (out.kind === 'error' && out.status === 409 && out.data && out.data.code === 'SNAPSHOT_BUSY') {
+            this.retryMessage = out.message;
+          } else {
+            // the attempt may have failed again: the reloaded list carries the new error
+            this.retryMessage = out.message;
+            await this.reloadAfterWrite();
+          }
+        } finally {
+          this.retrying = false;
+        }
+      },
+
+      // ── Evolution chart helpers ──
+      stackTop(c) { return c.segments[c.segments.length - 1].y; },
+
+      // ── Take snapshot (Spec 6): the modal, its focus and the outcomes of the POST ──
+      openSnapshotModal(origin) {
+        if (this.readOnly || this.controlsDisabled || this.snapModal.open) return;
+        this._modalOrigin = origin || null;
+        this.snapModal = { open: true, label: '', sending: false, error: '', unknown: false };
+        this.$nextTick(() => { const f = this.$refs.snapLabel; if (f) f.focus(); });
+      },
+      closeSnapshotModal() {
+        if (this.snapModal.sending) return;
+        this.snapModal = { open: false, label: '', sending: false, error: '', unknown: false };
+        this.$nextTick(() => {
+          // the origin may be gone (Take first snapshot leaves once a snapshot exists): the head button is the fallback
+          let el = this._modalOrigin;
+          if (!el || !el.isConnected || el.disabled) el = this.$refs.takeBtn;
+          if (el && el.focus) el.focus();
+        });
+      },
+      onModalKeydown(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeSnapshotModal(); return; }
+        if (e.key !== 'Tab') return;
+        // keep Tab inside the dialog
+        const items = [...e.currentTarget.querySelectorAll('input, button, [href]')].filter(x => !x.disabled);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      },
+      async submitSnapshot() {
+        const m = this.snapModal;
+        if (m.sending) return;
+        m.sending = true;
+        m.error = '';
+        m.unknown = false;
+        let out;
+        try {
+          out = await window.apiSave('POST', '/pipeline-snapshots', { label: m.label });
+        } finally {
+          m.sending = false;
+        }
+        if (out.kind === 'ok') {
+          const day = out.data && out.data.asOf ? window.formatDayText(out.data.asOf) : this.todayDayText;
+          this.closeSnapshotModal();
+          await this.reloadAfterWrite();
+          this.statusMessage = 'Snapshot of ' + day + ' taken.';
+        } else if (out.kind === 'unknown') {
+          m.unknown = true;
+          m.error = out.message;
+        } else if (out.kind === 'error' && out.status === 429) {
+          m.error = 'You have taken several snapshots in a short time. Try again in a few minutes.';
+        } else {
+          m.error = out.message;   // rule refusals and any other error carry the server's message
+        }
+      },
+      reloadPage() { window.location.reload(); },
+
+      // ── Deal history drawer (Spec 5.2): opened from a deal name in Movements ──
+      async openDeal(costGridId, ev) {
+        this._drawerOrigin = (ev && ev.currentTarget) || null;
+        this.drawer = { open: true, loading: false, error: '', costGridId, answer: null };
+        this.$nextTick(() => this.focusDrawer());
+        await this.loadDeal(costGridId);
+      },
+      // The answer comes from the per-deal cache or one request; only the latest call (and an open drawer) writes.
+      async loadDeal(costGridId) {
+        const token = ++this._dealToken;
+        const cached = this._historyCache.get(costGridId);
+        if (cached) {
+          this.drawer = { ...this.drawer, loading: false, error: '', answer: cached };
+          return;
+        }
+        this.drawer = { ...this.drawer, loading: true, error: '', answer: null };
+        try {
+          const answer = await Api.pipelineReporting.dealHistory(costGridId);
+          if (token !== this._dealToken) return;
+          this._historyCache.set(costGridId, answer);
+          this.drawer = { ...this.drawer, loading: false, answer };
+        } catch (e) {
+          if (token !== this._dealToken) return;
+          this.drawer = { ...this.drawer, loading: false, error: (e && e.message) || 'The deal history could not be loaded.' };
+        }
+      },
+      retryDeal() { return this.loadDeal(this.drawer.costGridId); },
+      closeDeal() {
+        if (!this.drawer.open) return;
+        this._dealToken++;
+        this.drawer = { open: false, loading: false, error: '', costGridId: null, answer: null };
+        this.$nextTick(() => {
+          const el = this._drawerOrigin;
+          if (el && el.isConnected && el.focus) el.focus();
+        });
+      },
+      // The first visible close control: the X on desktop, the back arrow on a phone.
+      focusDrawer() {
+        const btn = [this.$refs.drawerClose, this.$refs.drawerBack].find(b => b && getComputedStyle(b).display !== 'none');
+        if (btn) btn.focus();
+      },
+      onDrawerKeydown(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeDeal(); return; }
+        if (e.key !== 'Tab') return;
+        const items = [...e.currentTarget.querySelectorAll('button, a[href]')]
+          .filter(x => !x.disabled && getComputedStyle(x).display !== 'none');
+        if (!items.length) { e.preventDefault(); return; }
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !e.currentTarget.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (document.activeElement === last || !e.currentTarget.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+      },
+      // Text anchor of a date label under the fee line, so the end labels stay inside the box.
+      anchorOf(x) { return x < 40 ? 'start' : x > 480 ? 'end' : 'middle'; },
+
+      // ── Snapshots tab / Target history helpers ──
+      dayText(iso) { return window.formatDayText(iso); },
+      kindPill(r) { return r.kind === 'on_request' ? 'On request' : 'Month-end'; },
+      kindClass(r) { return r.kind === 'on_request' ? 'is-on-request' : 'is-month-end'; },
+      enteredText(rev) {
+        const day = new Date(rev.enteredAt).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
+        return 'Entered ' + window.formatDayText(day) + (rev.enteredBy && rev.enteredBy.name ? ' by ' + rev.enteredBy.name : '');
+      },
+      previousTarget(rev) { return rev.change === null || rev.change === undefined ? null : rev.amount - rev.change; },
       backToToday() { return this.selectAsOf('today'); },
       // Total / Weighted changes what is shown, not what is loaded: no request.
       setReading(reading) {

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=1">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=5">
 </head>
 <body>
 <div id="app-shell">
@@ -72,15 +72,25 @@
           <button type="button" class="md-seg-btn" :class="{ active: state.reading === 'weighted' }" :aria-pressed="state.reading === 'weighted'"
                   :disabled="controlsDisabled" @click="setReading('weighted')">Weighted</button>
         </div>
+        <!-- Take snapshot (PR-14): text from 1280px, icon only below -->
+        <button type="button" class="pr-take" ref="takeBtn" aria-label="Take snapshot" :disabled="readOnly || controlsDisabled"
+                :title="readOnly ? 'Go back to today to take a snapshot' : 'Take snapshot'" @click="openSnapshotModal($event.currentTarget)">
+          <svg class="pd-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M2 5.5h2.5L6 3.5h4l1.5 2H14v7.5H2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="9" r="2.2" stroke="currentColor" stroke-width="1.4"/></svg>
+          <span class="pr-take-text">Take snapshot</span>
+        </button>
       </div>
     </div>
   </div>
 
-  <div class="pr-tabs" role="tablist" aria-label="Report sections">
-    <button type="button" role="tab" class="pr-tab is-active" aria-selected="true">Overview</button>
-    <button type="button" role="tab" class="pr-tab" aria-selected="false" aria-disabled="true" tabindex="0" title="Coming soon">Clients</button>
-    <button type="button" role="tab" class="pr-tab" aria-selected="false" aria-disabled="true" tabindex="0" title="Coming soon">Phasing</button>
-    <button type="button" role="tab" class="pr-tab" aria-selected="false" aria-disabled="true" tabindex="0" title="Coming soon">Snapshots</button>
+  <div class="pr-tabs" role="tablist" aria-label="Report sections" @keydown="onTabKeydown">
+    <button type="button" role="tab" id="pr-tab-overview" class="pr-tab" :class="{ 'is-active': state.tab === 'overview' }" aria-controls="pr-panel-overview"
+            :aria-selected="state.tab === 'overview'" :tabindex="state.tab === 'overview' ? 0 : -1" @click="selectTab('overview')">Overview</button>
+    <button type="button" role="tab" id="pr-tab-clients" class="pr-tab" aria-controls="pr-panel-clients" aria-selected="false" aria-disabled="true"
+            :tabindex="-1" title="Coming soon">Clients</button>
+    <button type="button" role="tab" id="pr-tab-phasing" class="pr-tab" aria-controls="pr-panel-phasing" aria-selected="false" aria-disabled="true"
+            :tabindex="-1" title="Coming soon">Phasing</button>
+    <button type="button" role="tab" id="pr-tab-snapshots" class="pr-tab" :class="{ 'is-active': state.tab === 'snapshots' }" aria-controls="pr-panel-snapshots"
+            :aria-selected="state.tab === 'snapshots'" :tabindex="state.tab === 'snapshots' ? 0 : -1" @click="selectTab('snapshots')">Snapshots</button>
   </div>
 
   <div class="pr-body">
@@ -92,6 +102,18 @@
       <button type="button" class="pr-link" @click="backToToday">Back to today</button>
     </div>
 
+    <!-- failed month-end snapshot (PR-25f): above both tabs, only on the live reading -->
+    <div v-if="failedMonthEnd && state.asOf === 'today' && !error" class="pr-banner is-warn pr-failed-banner" role="alert">
+      <ph-icon name="warning" :size="15"></ph-icon>
+      <span>The <strong>{{ failedDayText }}</strong> month-end snapshot failed ({{ failedAttemptText }} · <span :title="failedMonthEnd.error">{{ failedErrorText }}</span>). Until it is taken again, {{ failedDayShort }} is missing from the chart and from Compare with.</span>
+      <span class="pr-spacer"></span>
+      <button type="button" class="pr-retry" :disabled="retrying" @click="retryMonthEnd">Retry snapshot</button>
+    </div>
+    <div v-if="retryMessage && failedMonthEnd && state.asOf === 'today' && !error" class="pr-retry-message" role="status">{{ retryMessage }}</div>
+
+    <!-- one-line outcome of a write (Retry, later Take snapshot); cleared by every selection -->
+    <div v-if="statusMessage" class="pr-status" role="status">{{ statusMessage }}</div>
+
     <!-- request failed (PR-25e): no numbers -->
     <div v-if="error" class="pr-banner is-danger" role="alert">
       <ph-icon name="warning" :size="15"></ph-icon>
@@ -100,19 +122,23 @@
       <button type="button" class="pr-retry" @click="retry">Retry</button>
     </div>
 
+    <div id="pr-panel-overview" role="tabpanel" aria-labelledby="pr-tab-overview" class="pr-panel" v-show="state.tab === 'overview'">
     <!-- loading (PR-25a) -->
-    <div v-else-if="loading" class="pr-skeleton" aria-busy="true" aria-label="Loading">
+    <div v-if="loading && !error" class="pr-skeleton" aria-busy="true" aria-label="Loading">
       <div class="pr-sk-tiles"><div class="pr-sk pr-sk-tile" v-for="n in 5" :key="n"></div></div>
       <div class="pr-sk pr-sk-bar"></div>
+      <div class="pr-sk pr-sk-chart"></div>
       <div class="pr-sk pr-sk-movements"></div>
     </div>
 
     <!-- Overview body (Spec 5): Compare with, tiles, weights note, stage bar, Movements -->
-    <section v-else-if="now" id="pr-overview" class="pr-overview" aria-label="Overview">
+    <section v-else-if="now && !error" id="pr-overview" class="pr-overview" aria-label="Overview">
 
       <!-- no snapshots yet (PR-25b) -->
       <div v-if="snapshots.length === 0" class="pr-empty-banner" role="status">
-        <span>No snapshots yet. The first one is taken automatically at the end of the month.</span>
+        <span><strong>No snapshots yet.</strong> The first month-end snapshot, as of {{ monthEndText }}, is taken automatically. Until then there is nothing to compare with and the chart shows only today.</span>
+        <span class="pr-spacer"></span>
+        <button type="button" class="pr-retry pr-take-first" :disabled="readOnly" @click="openSnapshotModal($event.currentTarget)">Take first snapshot</button>
       </div>
 
       <!-- key figures + Compare with -->
@@ -188,6 +214,69 @@
         <span class="pr-footnote">Fees only, in EUR (other currencies at each version’s rate). Draft and Canceled are outside every total. Coverage is always Total amount / target.</span>
       </section>
 
+      <!-- evolution (PR-09, PR-25b, PR-25g, PR-25h): the month-end snapshots and today, with the target line -->
+      <section v-if="chart" ref="evoCard" class="pr-card pr-evo-card" aria-label="Evolution">
+        <div class="pr-card-head">
+          <h2 class="pr-h2">Evolution</h2>
+          <span class="pr-card-sub">{{ readingName }} amount at each month-end snapshot · <span class="pr-desktop-only">click a month to view the pipeline as of that date</span><span class="pr-touch-only">tap a month to view it</span></span>
+        </div>
+        <div class="pr-evo-legend">
+          <span v-for="s in ['Committed', 'Anticipated', 'Expected', 'SIP']" :key="s" class="pr-legend-item"><span class="pr-swatch" :class="'is-' + s.toLowerCase()" aria-hidden="true"></span>{{ s }}</span>
+          <template v-if="chart.target">
+            <span class="pr-legend-item"><span class="pr-evo-lg-line" aria-hidden="true"></span>Target in force</span>
+            <span class="pr-legend-item"><span class="pr-evo-lg-diamond" aria-hidden="true"></span>Target change</span>
+          </template>
+        </div>
+        <svg class="pr-evo-svg" :view-box.camel="'0 0 ' + box.width + ' ' + box.height" role="group" aria-label="Evolution of the pipeline">
+          <defs>
+            <pattern id="pr-sip-stripes" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect class="pr-evo-stripe-bg" width="8" height="8"></rect>
+              <rect class="pr-evo-stripe" width="4" height="8"></rect>
+            </pattern>
+          </defs>
+          <g class="pr-evo-grid" aria-hidden="true">
+            <g v-for="t in chart.ticks" :key="t.y">
+              <line :x1="box.left" :x2="box.right" :y1="t.y" :y2="t.y"></line>
+              <text class="pr-evo-tick" :x="box.left - 8" :y="t.y + 3.5" text-anchor="end">{{ t.label }}</text>
+            </g>
+          </g>
+          <line class="pr-evo-axis" :x1="box.left" :x2="box.right" :y1="box.bottom" :y2="box.bottom" aria-hidden="true"></line>
+          <g v-for="c in chart.columns" :key="c.id" class="pr-evo-col" :class="{ 'is-selected': c.selected, 'is-today': c.isToday }"
+             role="button" tabindex="0" :aria-label="c.ariaLabel" @click="selectAsOf(c.id)" @keydown.enter.prevent="selectAsOf(c.id)" @keydown.space.prevent="selectAsOf(c.id)">
+            <rect v-if="c.selected && !c.isToday" class="pr-evo-band" :x="c.hitX" :y="box.top - 24" :width="c.hitW" :height="box.bottom - box.top + 54"></rect>
+            <rect class="pr-evo-hit" :x="c.hitX" y="0" :width="c.hitW" :height="box.height"></rect>
+            <rect v-for="s in c.segments" :key="s.stage" class="pr-evo-seg" :class="'is-' + s.stage.toLowerCase()" :x="c.x" :y="s.y" :width="c.width" :height="s.height">
+              <title>{{ s.stage }} {{ money(s.value) }}</title>
+            </rect>
+            <rect v-if="c.selected" class="pr-evo-sel" :x="c.x - 2" :y="stackTop(c) - 2" :width="c.width + 4" :height="box.bottom - stackTop(c) + 4"></rect>
+            <text class="pr-evo-val" :x="c.x + c.width / 2" :y="stackTop(c) - 6" text-anchor="middle">{{ c.valueText }}</text>
+            <text class="pr-evo-date" :x="c.x + c.width / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.dateText }}</text>
+          </g>
+          <line class="pr-evo-today" :x1="chart.todayX" :x2="chart.todayX" :y1="box.top - 14" :y2="box.bottom" aria-hidden="true"></line>
+          <g v-if="chart.target" class="pr-evo-target">
+            <line v-for="(s, i) in chart.target.steps" :key="'s' + i" class="pr-evo-step" :x1="s.x1" :x2="s.x2" :y1="s.y" :y2="s.y"></line>
+            <line v-for="(j, i) in stepJoins" :key="'j' + i" class="pr-evo-step" :x1="j.x" :x2="j.x" :y1="j.y1" :y2="j.y2"></line>
+            <g v-for="(m, i) in chart.target.milestones" :key="'m' + i" role="img" :aria-label="m.title ? m.label + '. ' + m.title : m.label">
+              <rect class="pr-evo-diamond" :x="m.x - 5" :y="m.y - 5" width="10" height="10" :transform="'rotate(45 ' + m.x + ' ' + m.y + ')'"><title>{{ m.title || m.label }}</title></rect>
+              <text class="pr-evo-ms" :x="m.x" :y="m.y - 12" text-anchor="middle">{{ m.label }}</text>
+            </g>
+            <g v-if="chart.target.scheduled" role="img" :aria-label="chart.target.scheduled.title ? chart.target.scheduled.label + '. ' + chart.target.scheduled.title : chart.target.scheduled.label">
+              <line class="pr-evo-step is-scheduled" :x1="chart.target.scheduled.x1" :x2="chart.target.scheduled.x" :y1="chart.target.scheduled.y" :y2="chart.target.scheduled.y"></line>
+              <rect class="pr-evo-diamond is-hollow" :x="chart.target.scheduled.x - 5" :y="chart.target.scheduled.y - 5" width="10" height="10"
+                    :transform="'rotate(45 ' + chart.target.scheduled.x + ' ' + chart.target.scheduled.y + ')'"><title>{{ chart.target.scheduled.title || chart.target.scheduled.label }}</title></rect>
+              <text class="pr-evo-ms" :x="chart.target.scheduled.x + 10" :y="chart.target.scheduled.y - 12" text-anchor="end">{{ chart.target.scheduled.label }}</text>
+              <text class="pr-evo-date pr-evo-sched-date" :x="chart.target.scheduled.x" :y="box.bottom + 20" text-anchor="middle">{{ chart.target.scheduled.dateText }}</text>
+            </g>
+            <text v-if="chart.target.endLabel" class="pr-evo-end" :x="box.right + 8" :y="chart.target.endY + 3.5">{{ chart.target.endLabel }}</text>
+          </g>
+          <g v-for="(w, i) in chart.weightMarkers" :key="'w' + i" class="pr-evo-wmark" role="img" :aria-label="w.title">
+            <circle :cx="w.x" cy="16" r="9"></circle>
+            <text :x="w.x" y="19.5" text-anchor="middle">W</text>
+            <title>{{ w.title }}</title>
+          </g>
+        </svg>
+      </section>
+
       <!-- movements -->
       <section class="pr-card pr-movements" aria-label="Movements">
         <div class="pr-card-head pr-movements-head">
@@ -211,8 +300,7 @@
             <div v-if="isExpanded(row)" :id="'pr-mv-' + row.key" class="pr-mv-deals">
               <div v-for="d in row.deals" :key="d.costGridId" class="pr-deal">
                 <span class="pr-deal-name">
-                  <a v-if="row.key !== 'removed'" :href="'/costgrid.html?cgId=' + encodeURIComponent(d.costGridId) + '&verId=' + encodeURIComponent(d.versionId)">{{ d.proposalName }}</a>
-                  <span v-else>{{ d.proposalName }}</span>
+                  <button type="button" class="pr-deal-open" @click="openDeal(d.costGridId, $event)">{{ d.proposalName }}</button>
                 </span>
                 <span class="pr-deal-client">{{ d.clientName }}</span>
                 <span class="pr-deal-stages">
@@ -233,14 +321,214 @@
         </template>
       </section>
     </section>
+    </div><!-- #pr-panel-overview -->
+
+    <div id="pr-panel-snapshots" role="tabpanel" aria-labelledby="pr-tab-snapshots" class="pr-panel" v-show="state.tab === 'snapshots'">
+      <div v-if="loading && !error" class="pr-skeleton" aria-busy="true" aria-label="Loading">
+        <div class="pr-sk pr-sk-bar"></div>
+        <div class="pr-sk pr-sk-movements"></div>
+      </div>
+
+      <section v-else-if="now && !error" class="pr-snapshots" aria-label="Snapshots">
+        <div class="pr-lockline">
+          <ph-icon name="lock" :size="14"></ph-icon>
+          <span class="pr-wide-only">Snapshots are taken at every month-end and on request. They are never edited or deleted.</span>
+          <span class="pr-phone-only">Snapshots are never edited or deleted.</span>
+        </div>
+
+        <div class="pr-snap-layout">
+          <section class="pr-card pr-snap-card-wrap" aria-label="Snapshot list">
+            <div v-if="snapshotRows.length === 0" class="pr-snap-empty" role="status">
+              <span>No snapshots yet.</span>
+              <button type="button" class="pr-retry pr-take-first" :disabled="readOnly" @click="openSnapshotModal($event.currentTarget)">Take first snapshot</button>
+            </div>
+            <template v-else>
+              <div class="pr-snap-scroll">
+                <div class="pr-snap-table" role="table" aria-label="Snapshots">
+                  <div class="pr-snap-row pr-snap-head pr-lbl" role="row">
+                    <span role="columnheader">As of</span><span role="columnheader">Kind</span><span role="columnheader">Label</span><span role="columnheader">Taken</span>
+                    <span role="columnheader" class="is-num">Deals</span><span role="columnheader" class="is-num">Total</span><span role="columnheader" class="is-num">Weighted</span><span role="columnheader">Weights</span>
+                  </div>
+                  <div v-for="r in snapshotRows" :key="r.key" class="pr-snap-row" :class="{ 'is-failed': r.failed }" role="row">
+                    <span role="cell" class="pr-snap-asof">{{ r.asOfText }}</span>
+                    <span role="cell" class="pr-snap-pills">
+                      <span class="pr-pill" :class="kindClass(r)">{{ kindPill(r) }}</span>
+                      <span v-if="r.late" class="pr-pill is-late">Late</span>
+                      <span v-if="r.failed" class="pr-pill is-failed">Failed</span>
+                    </span>
+                    <span role="cell" class="pr-snap-label" :title="r.label">{{ r.label }}</span>
+                    <span role="cell" class="pr-snap-taken"><span>{{ r.takenText }}</span><span v-if="!r.failed" class="pr-muted">{{ r.takenBy }}</span></span>
+                    <span role="cell" class="is-num">{{ r.failed ? '—' : r.deals }}</span>
+                    <span role="cell" class="is-num pr-snap-total">{{ r.failed ? '—' : money(r.total) }}</span>
+                    <span role="cell" class="is-num">{{ r.failed ? '—' : money(r.weighted) }}</span>
+                    <span role="cell" class="pr-snap-weights">{{ r.failed ? '—' : r.weights }}</span>
+                  </div>
+                </div>
+              </div>
+              <!-- smartphone (PR-24): cards instead of the table -->
+              <ul class="pr-snap-cards" aria-label="Snapshots">
+                <li v-for="r in snapshotRows" :key="r.key" class="pr-snap-card" :class="{ 'is-failed': r.failed }">
+                  <div class="pr-snap-card-top">
+                    <span class="pr-snap-card-date">{{ r.asOfText }}</span>
+                    <span class="pr-pill" :class="kindClass(r)">{{ kindPill(r) }}</span>
+                    <span v-if="r.late" class="pr-pill is-late">Late</span>
+                    <span v-if="r.failed" class="pr-pill is-failed">Failed</span>
+                  </div>
+                  <span v-if="r.failed" class="pr-snap-card-line" :title="r.label">{{ r.label }} · {{ r.takenText }}</span>
+                  <span v-else-if="r.label" class="pr-snap-card-line">{{ r.label }} · {{ r.takenBy }} · {{ r.deals }} {{ r.deals === 1 ? 'deal' : 'deals' }}</span>
+                  <span v-else class="pr-snap-card-line">{{ r.takenBy }} · {{ r.takenText }} · {{ r.deals }} {{ r.deals === 1 ? 'deal' : 'deals' }}</span>
+                  <div v-if="!r.failed" class="pr-snap-card-amounts"><span>Total <strong>{{ money(r.total) }}</strong></span><span>Weighted <strong>{{ money(r.weighted) }}</strong></span></div>
+                </li>
+              </ul>
+              <div class="pr-snap-note">Weights are shown as SIP · Expected · Anticipated · Committed, in %. Each snapshot is read with the weights it was taken with.</div>
+            </template>
+          </section>
+
+          <!-- Target history (PR-19): edited in Master Data -->
+          <section class="pr-target-card" aria-label="Target history">
+            <div class="pr-card-head"><h2 class="pr-h2">Target history</h2><span class="pr-spacer"></span><span class="pr-card-sub">Edited in Master Data</span></div>
+            <div v-if="targetRevisions.length === 0" class="pr-target-empty">No target set for Pipeline {{ state.year }}. <a href="/master-pipelines.html">Set it in Master Data</a></div>
+            <ol v-else class="pr-target-list">
+              <li v-for="rev in targetRevisions" :key="rev.id" class="pr-target-item">
+                <span class="pr-target-rail" aria-hidden="true"><span class="pr-target-dot" :class="'is-' + rev.status"></span></span>
+                <div class="pr-target-body">
+                  <span class="pr-target-eff">Effective <strong>{{ dayText(rev.effectiveDate) }}</strong>
+                    <span v-if="rev.status === 'scheduled'" class="pr-pill is-scheduled">Scheduled</span>
+                    <span v-else-if="rev.status === 'inForce'" class="pr-pill is-current">In force</span></span>
+                  <span class="pr-target-amount">
+                    <span class="pr-muted">{{ previousTarget(rev) === null ? '—' : money(previousTarget(rev)) }}</span> → <strong>{{ money(rev.amount) }}</strong>
+                    <span v-if="previousTarget(rev) === null" class="pr-target-change">initial</span>
+                    <span v-else class="pr-target-change" :class="rev.change > 0 ? 'is-up' : rev.change < 0 ? 'is-down' : ''">{{ signed(rev.change) }}</span>
+                  </span>
+                  <span v-if="rev.reason" class="pr-target-reason">“{{ rev.reason }}”</span>
+                  <span v-else-if="previousTarget(rev) === null" class="pr-target-reason">Initial target · set when the pipeline was created</span>
+                  <span class="pr-target-entered">{{ enteredText(rev) }}</span>
+                </div>
+              </li>
+            </ol>
+          </section>
+        </div>
+
+        <!-- smartphone (PR-24): full-width button at the bottom of the tab -->
+        <div class="pr-take-bottom">
+          <button type="button" class="pr-take-bottom-btn" :disabled="readOnly || controlsDisabled"
+                  :title="readOnly ? 'Go back to today to take a snapshot' : 'Take snapshot'" @click="openSnapshotModal($event.currentTarget)">Take snapshot</button>
+        </div>
+      </section>
+    </div><!-- #pr-panel-snapshots -->
   </div>
+
+  <!-- Take snapshot (PR-14) -->
+  <div v-if="snapModal.open" class="pr-modal-backdrop" @mousedown.self="closeSnapshotModal">
+    <div class="pr-modal" role="dialog" aria-modal="true" aria-labelledby="pr-snap-title" aria-describedby="pr-snap-desc" @keydown="onModalKeydown">
+      <div class="pr-modal-head"><h2 id="pr-snap-title" class="pr-modal-title">Take snapshot</h2></div>
+      <div class="pr-modal-body">
+        <span id="pr-snap-desc" class="pr-modal-text">Records every deal of <strong>Pipeline {{ state.year }}</strong> (stage, fee, currency, EUR value, weight in force) and the monthly phasing, as of <strong>today, {{ todayDayText }}</strong>. A snapshot cannot be edited or deleted.</span>
+        <label class="pr-field" for="pr-snap-label">Label <span class="pr-field-note">optional · shown in the As of menu</span></label>
+        <input id="pr-snap-label" ref="snapLabel" class="pr-input" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Board review prep"
+               v-model="snapModal.label" :aria-invalid="snapModal.error ? 'true' : 'false'" aria-describedby="pr-snap-error" @keydown.enter.prevent="submitSnapshot">
+        <div id="pr-snap-error" class="pr-field-error" role="alert">{{ snapModal.error }}<button v-if="snapModal.unknown" type="button" class="pr-link" @click="reloadPage">Reload</button></div>
+      </div>
+      <div class="pr-modal-foot">
+        <button type="button" class="pr-btn" :disabled="snapModal.sending" @click="closeSnapshotModal">Cancel</button>
+        <button type="button" class="pr-primary" :disabled="snapModal.sending" @click="submitSnapshot">Take snapshot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Deal history drawer (PR-13, PR-24) -->
+  <template v-if="drawer.open">
+    <div class="pr-drawer-scrim" @mousedown.self="closeDeal"></div>
+    <aside class="pr-drawer" role="dialog" aria-modal="true" aria-labelledby="pr-drawer-title" @keydown="onDrawerKeydown">
+      <div class="pr-drawer-bar">
+        <button type="button" class="pr-drawer-back" ref="drawerBack" @click="closeDeal">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"></path></svg>
+          <span>Movements</span>
+        </button>
+      </div>
+      <div class="pr-drawer-head">
+        <div class="pr-drawer-titles">
+          <span class="pr-lbl pr-drawer-kicker"><span class="pr-dh-wide">Deal history · Pipeline {{ state.year }}</span><span class="pr-dh-narrow">Deal history</span></span>
+          <h2 v-if="dealModel" id="pr-drawer-title" class="pr-drawer-name">{{ dealModel.header.name }}</h2>
+          <h2 v-else id="pr-drawer-title" class="pr-drawer-name">Deal history</h2>
+          <span v-if="dealModel" class="pr-drawer-meta">{{ dealModel.header.meta }}</span>
+        </div>
+        <button type="button" class="pr-drawer-close" ref="drawerClose" aria-label="Close" @click="closeDeal">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+        </button>
+      </div>
+
+      <div class="pr-drawer-body">
+        <div v-if="drawer.loading" class="pr-skeleton" aria-busy="true" aria-label="Loading">
+          <div class="pr-sk pr-sk-dh-tiles"></div><div class="pr-sk pr-sk-dh-line"></div><div class="pr-sk pr-sk-dh-list"></div>
+        </div>
+        <div v-else-if="drawer.error" class="pr-banner is-danger" role="alert">
+          <ph-icon name="warning" :size="15"></ph-icon>
+          <span>{{ drawer.error }}</span>
+          <span class="pr-spacer"></span>
+          <button type="button" class="pr-retry" @click="retryDeal">Retry</button>
+        </div>
+        <template v-else-if="dealModel">
+          <div class="pr-dh-tiles">
+            <div class="pr-dh-tile">
+              <span class="pr-lbl"><span class="pr-dh-wide">Current stage</span><span class="pr-dh-narrow">Stage</span></span>
+              <span><span v-if="dealModel.tiles.stage" class="pr-stagepill" :class="stageClass(dealModel.tiles.stage)">{{ dealModel.tiles.stageText }}</span><span v-else class="pr-dh-value is-text">{{ dealModel.tiles.stageText }}</span></span>
+            </div>
+            <div class="pr-dh-tile">
+              <span class="pr-lbl">Fee</span>
+              <span class="pr-dh-value">{{ dealModel.tiles.fee }}</span>
+              <span v-if="dealModel.tiles.feeOriginal" class="pr-dh-sub">{{ dealModel.tiles.feeOriginal }}</span>
+            </div>
+            <div class="pr-dh-tile pr-dh-wide">
+              <span class="pr-lbl">In stage since</span>
+              <span class="pr-dh-value is-date">{{ dealModel.tiles.since }}</span>
+              <span class="pr-dh-sub">{{ dealModel.tiles.sinceSub }}</span>
+            </div>
+          </div>
+
+          <section class="pr-dh-line" aria-label="Fee over time">
+            <span class="pr-lbl">Fee over time</span>
+            <template v-if="dealModel.line.enough">
+              <svg role="img" viewBox="0 0 520 110" class="pr-dh-svg"
+                   :aria-label="'Fee over time: ' + dealModel.line.points[0].title + ' to ' + dealModel.line.points[dealModel.line.points.length - 1].title">
+                <polyline class="pr-dh-poly" :points="dealLinePoints"></polyline>
+                <circle v-for="(p, i) in dealModel.line.points" :key="i" class="pr-dh-dot" :class="stageClass(p.stage)" :cx="p.x" :cy="p.y" r="3.5"><title>{{ p.title }}</title></circle>
+                <text v-for="(l, i) in dealModel.line.labels" :key="'l' + i" class="pr-dh-axis" :x="l.x" y="106" :text-anchor="anchorOf(l.x)">{{ l.text }}</text>
+              </svg>
+            </template>
+            <p v-else class="pr-dh-empty">Not enough history for a line yet.</p>
+          </section>
+
+          <section class="pr-dh-timeline" aria-label="Snapshots and stage changes">
+            <span class="pr-lbl pr-dh-tl-head">Snapshots and stage changes</span>
+            <ol class="pr-dh-items">
+              <li v-for="(it, i) in dealModel.items" :key="i" class="pr-dh-item" :class="'is-' + it.kind">
+                <span class="pr-dh-spine" aria-hidden="true"><span class="pr-dh-marker"></span></span>
+                <span class="pr-dh-main">
+                  <span class="pr-dh-title">{{ it.dateText }} <span class="pr-dh-kind">· {{ it.title }}</span></span>
+                  <span class="pr-dh-itemsub">{{ it.sub || '—' }}</span>
+                </span>
+                <span v-if="it.stage" class="pr-stagepill" :class="stageClass(it.stage)">{{ it.stage }}</span>
+                <span v-if="it.fee" class="pr-dh-fee">{{ it.fee }}</span>
+              </li>
+            </ol>
+            <p v-if="dealModel.recordedFrom" class="pr-dh-recorded">{{ dealModel.recordedFrom }}</p>
+          </section>
+        </template>
+      </div>
+
+      <div v-if="dealModel && dealModel.costGridHref" class="pr-drawer-foot">
+        <a v-if="dealModel.costGridHref" class="pr-drawer-open" :href="dealModel.costGridHref" target="_blank" rel="noopener">Open cost grid ↗</a>
+      </div>
+    </aside>
+  </template><!-- /drawer -->
 </div><!-- #app -->
 
 </div><!-- /#app-main -->
 </div><!-- /#app-shell -->
 <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script defer src="https://unpkg.com/vue@3.5.45/dist/vue.global.prod.js" integrity="sha384-K2FjvpG1y48yCE+7CBPhnKc16ShPmT3dlNwvoA3dhjV18+L5ugI0P8PWPvdjm/Fa" crossorigin="anonymous"></script>
-<script defer src="js/api.js?v=25"></script>
+<script defer src="js/api.js?v=26"></script>
 <script defer src="js/core.js?v=18"></script>
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
@@ -252,7 +540,9 @@
 <script type="module" src="js/lib/dates.js?v=9"></script>
 <script type="module" src="js/lib/pipeline-year.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-movements.js?v=1"></script>
-<script type="module" src="js/lib/pipeline-reporting-view.js?v=1"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=1"></script>
+<script type="module" src="js/lib/pipeline-reporting-view.js?v=2"></script>
+<script type="module" src="js/lib/pipeline-evolution-chart.js?v=3"></script>
+<script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=8"></script>
 </body>
 </html>

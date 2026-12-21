@@ -50,7 +50,8 @@ export function resolveReportingState({ url, years, snapshots, storedYear, curre
   const compare = typeof u.compare === 'string' && cands.some(s => s.id === u.compare)
     ? u.compare : defaultCompare(snaps, asOf);
   const reading = READINGS.includes(u.reading) ? u.reading : 'total';
-  return { year, asOf, compare, reading, tab: 'overview' };
+  const tab = u.tab === 'snapshots' ? 'snapshots' : 'overview';
+  return { year, asOf, compare, reading, tab };
 }
 
 export function reportingSearch(state, snapshots) {
@@ -60,6 +61,7 @@ export function reportingSearch(state, snapshots) {
     parts.push('compare=' + encodeURIComponent(state.compare));
   }
   if (state.reading !== 'total') parts.push('reading=' + encodeURIComponent(state.reading));
+  if (state.tab === 'snapshots') parts.push('tab=snapshots');
   return '?' + parts.join('&');
 }
 
@@ -240,7 +242,60 @@ export function buildStageBar(now, reading, currencies) {
   };
 }
 
+// ---- Snapshots table ----
+const ROME = 'Europe/Rome';
+const romeStamp = (iso) => {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString('en-CA', { timeZone: ROME });
+  const time = d.toLocaleTimeString('en-GB', { timeZone: ROME, hour: '2-digit', minute: '2-digit' });
+  return formatDayText(day) + ' · ' + time;
+};
+
+// Rows of the Snapshots table, newest first (the list comes newest first). A failed month-end attempt
+// is one extra row placed by its date; its numbers are null.
+export function buildSnapshotRows(snapshots, failedMonthEnd, currencies) {
+  const rows = (snapshots || []).map(s => ({
+    key: s.id,
+    asOf: s.asOf,
+    asOfText: formatDayText(s.asOf),
+    kind: s.kind,
+    kindText: s.kind === 'month_end' ? 'Month end' : 'On request',
+    late: !!s.late,
+    failed: false,
+    label: s.label,
+    takenText: romeStamp(s.takenAt),
+    takenBy: s.takenBy && s.takenBy.name ? s.takenBy.name : 'Automatic',
+    deals: s.deals,
+    total: s.total,
+    weighted: s.weighted,
+    weights: weightsText(s.weights),
+  }));
+  if (failedMonthEnd) {
+    const f = failedMonthEnd;
+    const row = {
+      key: 'failed-' + f.asOf,
+      asOf: f.asOf,
+      asOfText: formatDayText(f.asOf),
+      kind: 'month_end',
+      kindText: 'Month end',
+      late: false,
+      failed: true,
+      label: f.error,
+      takenText: 'Attempted ' + romeStamp(f.attemptedAt),
+      takenBy: 'Automatic',
+      deals: null,
+      total: null,
+      weighted: null,
+      weights: null,
+    };
+    const at = rows.findIndex(r => r.asOf < f.asOf);
+    rows.splice(at === -1 ? rows.length : at, 0, row);
+  }
+  return rows;
+}
+
 if (typeof window !== 'undefined') {
+  window.buildSnapshotRows = buildSnapshotRows;
   window.parseReportingUrl = parseReportingUrl;
   window.resolveReportingState = resolveReportingState;
   window.reportingSearch = reportingSearch;

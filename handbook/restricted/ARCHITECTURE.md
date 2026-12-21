@@ -1165,11 +1165,12 @@ Append-only, no `PUT`/`PATCH`/`DELETE`; detail in `docs/api/pipeline-snapshots.m
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| GET | /api/pipeline-snapshots?year= | admin | Snapshots newest first, each with the year's `deals`/`total`/`weighted`, `late`, `weights`; `failedMonthEnd` when the last month end failed and has no snapshot |
-| POST | /api/pipeline-snapshots | admin | On-request snapshot as of today in `Europe/Rome`, optional `label` (≤ 80, `400 SNAPSHOT_RULE`); `201` |
+| GET | /api/pipeline-snapshots?year= | admin | Snapshots newest first, each with the year's `deals`/`total`/`weighted`/`stages`, `late`, `weights`; `failedMonthEnd` when the last month end failed and has no snapshot |
+| POST | /api/pipeline-snapshots | admin | On-request snapshot as of today in `Europe/Rome`, optional `label` (≤ 80, `400 SNAPSHOT_RULE`); `201`; per-user rate limit, `429 SNAPSHOT_RATE` |
 | POST | /api/pipeline-snapshots/retry | admin | Month-end snapshot of the last month end; `201`, `409 SNAPSHOT_EXISTS`, `409 SNAPSHOT_BUSY` |
 | GET | /api/pipeline-reporting/reading?year=&asOf= | admin | Per-stage counts and totals, `total`, `weighted`, target in force at `asOf`, `coverage`, `toBeIdentified`; `asOf` = `today` or a snapshot id (`404` otherwise) |
 | GET | /api/pipeline-reporting/deals?year=&asOf= | admin | The deal rows of a snapshot or live, Canceled included |
+| GET | /api/pipeline-reporting/deal-history?costGridId= | admin | One proposal's history: stage changes from the change log, its snapshot rows, the live deal (`current`, `null` out of the pipeline), POT, in-stage-since; `400` for a non-UUID id, `404` when nothing is known |
 | GET | /api/pipeline-reporting/phasing?year=&asOf=&kind= | admin | Monthly phasing of the year's proposals (`kind=proposal`) or projects (`kind=project`) as of a snapshot or today, Canceled listed but out of the totals; `400` for a bad `year`/`kind`, `404` for an unknown `asOf` |
 
 ### Client Groups

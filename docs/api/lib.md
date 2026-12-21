@@ -167,6 +167,17 @@ Two CTE generators (2026-10-29, POT reference version cycle; they replaced `feeE
 
 Every route of `routes/pots.js` (`/pipeline-summary`, `/year-totals`, `/summary`, `GET /`, `/:id/details`) opens `WITH ${potVersionsCte()}` and reads `pot_v`, so a proposal counts once, with the stage, year, client and value of its reference version; `/:id/details` also leaves Canceled out. `routes/pipeline-years.js` counts `offers` on `ref_v`. `pots.js` contains no `currency_rate` and no direct read of `cost_grid_versions`. Tests: `pot-fee-sql.test.js` (pins both facts and the CTE shape); the route values are covered by `test-api.js` `POT-13..POT-21`.
 
+## deal-history.js (2026-12-21, pipeline reporting cycle 5)
+
+Pure rules of a deal's history, read from `change_log` snapshots:
+
+- `structureFee(snapshot)` → the fee of a version from its `structure.phases[].tasks[].roles[]`: `Σ days × (rate_override ?? hourly_rate ?? 0)` (the `/budgets` rule without the ratecard entry), divided by `Number(currency_rate) || 1`, rounded to the cent; NUMERIC values may be strings; no structure → 0.
+- `stageEvents(rows)` → events newest first. `rows` are `{ entityId, version, id, action, at, userName, snapshot }` in any order, `entityId` being the cost-grid version; sorted by `(entityId, version, id)`, `delete` rows ignored. A `create` row not in Draft → `versionCreated`; a stage change from Draft → `published`; from one non-Draft stage to another → `stage` (`from`, `to`, `feeBefore`, `feeAfter`); a change to Draft → no event. Comparison never crosses versions.
+- `inStageSince(events, versionId, stage)` → `{ date, recorded }`: the `at` of the version's latest event that brings it to `stage`; none → `{ date: null, recorded: false }`.
+- `romeDayEnd(day)` / `eventInstant(event)` → the order key of the answer's events, an instant in ms: a snapshot is the end of its `Europe/Rome` day, any other event its `at`. The page twin is `keyOf` in `js/lib/pipeline-deal-history.js`.
+
+Tests: `deal-history.test.js`.
+
 ## version-rate.js (2026-10-29, POT reference version cycle)
 
 `versionRate(currency, currencyRow)` → `{ rate }` or `{ error }`: EUR is always 1; an active currency takes its `current_rate`; an inactive or unknown one is `{ error: 'Currency <code> is not active' }`. Exports `CURRENCY_RULE_CODE = 'CURRENCY_RULE'`.

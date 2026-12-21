@@ -7,11 +7,14 @@ const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { isUuid } = require('../lib/input-rules');
 const { todayInRome } = require('../lib/dates');
 const { lastMonthEnd, snapshotLabelError } = require('../lib/pipeline-reporting');
+const { createLimiter } = require('../lib/rate-limit');
 const snapshots = require('../services/pipeline-snapshots');
 
 const router = express.Router();
 
 const SNAPSHOT_RULE = 'SNAPSHOT_RULE';
+// On-request snapshots per user: counted after the label check, before any write; a failed write is refunded.
+const snapshotLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: 5 });
 const yearError = (y) => (/^\d{4}$/.test(String(y ?? '')) ? null : 'year must be a four-digit integer');
 const currentYear = () => Number(todayInRome().slice(0, 4));
 
@@ -37,7 +40,17 @@ router.post('/pipeline-snapshots', requireAuth, requireAdmin, async (req, res, n
     const err = snapshotLabelError(label);
     if (err) return res.status(400).json({ error: err, code: SNAPSHOT_RULE });
     const clean = typeof label === 'string' && label.trim() ? label.trim() : null;
-    const header = await snapshots.takeOnRequest({ asOf: todayInRome(), label: clean, userId: req.user.id });
+    const verdict = snapshotLimiter.hit(req.user.id);
+    if (!verdict.allowed) {
+      return res.status(429).json({ error: 'Too many snapshots in a short time. Try again in a few minutes.', code: 'SNAPSHOT_RATE' });
+    }
+    let header;
+    try {
+      header = await snapshots.takeOnRequest({ asOf: todayInRome(), label: clean, userId: req.user.id });
+    } catch (e) {
+      snapshotLimiter.refund(req.user.id, Date.now(), verdict.window);
+      throw e;
+    }
     res.status(201).json(await snapshots.snapshotItem(header.id, currentYear()));
   } catch (e) { next(e); }
 });
@@ -97,6 +110,17 @@ router.get('/pipeline-reporting/phasing', requireAuth, requireAdmin, async (req,
     const reading = await snapshots.readPhasing({ year: Number(req.query.year), snapshotId, kind });
     if (!reading) return res.status(404).json({ error: 'Snapshot not found' });
     res.json(reading);
+  } catch (e) { next(e); }
+});
+
+// GET /api/pipeline-reporting/deal-history?costGridId=<uuid> (spec 2026-12-21-pipeline-reporting-c5 §5.1)
+router.get('/pipeline-reporting/deal-history', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const { costGridId } = req.query;
+    if (!isUuid(costGridId)) return res.status(400).json({ error: 'costGridId must be a UUID' });
+    const history = await snapshots.readDealHistory(costGridId);
+    if (!history) return res.status(404).json({ error: 'Proposal not found' });
+    res.json(history);
   } catch (e) { next(e); }
 });
 

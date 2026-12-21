@@ -220,7 +220,7 @@ Select tasks in the editor and choose **Generate project**. Each role's hours be
 
 ### Pipeline reporting (admin)
 
-**Pipeline reporting**, after Planning in the menu, shows how a pipeline year stands against its target. Pick the year, the date in **As of** (Today or a saved snapshot) and **Total** or **Weighted**; nothing on the page can be changed. Viewing a snapshot shows a "read only" banner with **Back to today**. The address bar keeps your choices, so a copied link opens the same view.
+**Pipeline reporting**, after Planning in the menu, shows how a pipeline year stands against its target. Pick the year, the date in **As of** (Today or a saved snapshot) and **Total** or **Weighted**. A snapshot cannot be changed; the only things you can do on the page are **Take snapshot** and **Retry snapshot**. Viewing a snapshot shows a "read only" banner with **Back to today**. The address bar keeps your choices, so a copied link opens the same view.
 
 <details>
 <summary>Details</summary>
@@ -228,9 +228,13 @@ Select tasks in the editor and choose **Generate project**. Each role's hours be
 - **Compare with** picks the earlier snapshot the changes are measured against; it starts on the latest month-end snapshot before your As of date. Without an earlier snapshot it reads "No earlier snapshot to compare with".
 - The five tiles show the Pipeline target, Committed, the Total or Weighted amount, Coverage (always total amount / target) and what is still To be identified, or how far the pipeline is Over target. Each tile shows its change since the compared date with ▲ / ▼, green when the change is good. A year without a target shows "No target set" with a link to Master Data.
 - **Progress to target** splits the amount by stage up to the target; in Weighted each stage counts at its weight.
-- **Movements** sorts every deal that changed between the two dates into one row (Lost, Won, New, Advanced, Moved back, Value changed, Removed), with its real fee change. Open a row to see its deals; a deal name opens the offer. The last lines show that the rows add up to the change of the Total amount. Movements show the change between the two dates, not every step a deal went through.
+- **Movements** sorts every deal that changed between the two dates into one row (Lost, Won, New, Advanced, Moved back, Value changed, Removed), with its real fee change. Open a row to see its deals; a deal name opens that deal's history. The last lines show that the rows add up to the change of the Total amount. Movements show the change between the two dates, not every step a deal went through.
+- **Evolution** shows the Total or Weighted amount at each month-end snapshot, stacked by stage, with the target as a line and a mark wherever the target or the weights changed. Click a month to see the pipeline as of that date, or Today to come back.
+- **A deal's history**: click a deal name in Movements. The side panel shows the deal's stage, fee and how long it has been in its stage, a line of its fee over time and a timeline of its snapshots and stage changes. **Open cost grid** opens the offer in a new tab. Esc or a click outside closes the panel. Stage changes are only recorded from the day the change log started; older deals show "Not recorded".
+- **Take snapshot** saves the pipeline of the year as it stands today, with an optional label shown in the As of menu. A snapshot cannot be edited or deleted, and only a few can be taken in a short time.
+- **Snapshots tab** lists every snapshot (month-end or on request) with who took it, its deals, its Total and Weighted amounts and the stage weights in force, and shows the history of the pipeline target. If a month-end snapshot failed, a banner offers **Retry snapshot**.
 - Snapshots are taken automatically at the end of each month; before the first one the page says so.
-- Clients, Phasing and Snapshots are shown as "Coming soon".
+- Clients and Phasing are shown as "Coming soon".
 
 </details>
 

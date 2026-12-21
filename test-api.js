@@ -1150,6 +1150,74 @@ async function testPipelineYears() {
   ok((await offersFor(adminCookie, emptyYear)) === 0, 'PY-14 year with no proposals has offers = 0');
 }
 
+// SNP-20..23 (spec 2026-12-21-pipeline-reporting-c5-chart-drawer-snapshots §10, §11): stages in the snapshot
+// list, the deal-history route and the rate limit of Take snapshot. SNP-23 runs last, as the sysadmin: it exhausts that account's limiter.
+async function testDealHistory() {
+  section('Pipeline deal history');
+  const year = 2083;   // unused elsewhere
+  const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 0.01;
+  const q = (path) => api('GET', path, null, adminCookie);
+  const py = await api('POST', '/api/pipeline-years', { year, target: 1000000 }, adminCookie);
+  if (py.data?.id) later('DELETE', `/api/pipeline-years/${py.data.id}`);
+  const role = await makeTestRole(`DH${Date.now()}`);
+  const rc = await api('POST', '/api/clients', { name: `__test_dh_client_${Date.now()}__` }, adminCookie);
+  const clientId = rc.data?.id;
+  if (clientId) later('DELETE', `/api/clients/${clientId}`);
+  const g = await api('POST', '/api/cost-grids', { name: `__test_dh_${Date.now()}__` }, adminCookie);
+  const cgId = g.data?.id;
+  if (cgId) later('POST', `/api/admin/reset/cost-grid/${cgId}`);
+  const v = cgId ? await api('POST', `/api/cost-grids/${cgId}/versions`, { label: 'v1', clientId, currency: 'EUR', pipelineYear: year }, adminCookie) : null;
+  const vId = v?.data?.id;
+  if (!ok(py.status === 201 && !!role.id && !!clientId && !!vId, 'SNP-21 setup: year, role, client, proposal and version')) return;
+  const vPath = `/api/cost-grids/${cgId}/versions/${vId}`;
+  await putStructure(`${vPath}/structure`, {
+    phases: [{ title: 'P1', tasks: [{ title: 'T1', roles: [{ roleId: role.id, days: 10, rateOverride: 100 }] }] }],
+  }, adminCookie);
+  await api('POST', `${vPath}/publish`, null, adminCookie);
+  const moved = await patchVersion(vPath, { pipeline: 'Expected' }, adminCookie);
+
+  // SNP-20 stages in the list.
+  const list = await q(`/api/pipeline-snapshots?year=${year}`);
+  const keys = ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled'];
+  const shaped = list.status === 200 && (list.data?.snapshots || []).every(s => keys.every(k => s.stages?.[k]
+    && typeof s.stages[k].count === 'number' && typeof s.stages[k].total === 'number'));
+  const summed = (list.data?.snapshots || []).every(s => near(['SIP', 'Expected', 'Anticipated', 'Committed'].reduce((n, k) => n + s.stages[k].total, 0), s.total));
+  ok(shaped && summed, `SNP-20 every list item has the five stages and the four open ones add up to total (got ${list.status})`);
+
+  // SNP-21 the route.
+  const plain = await getPlainUserCookie();
+  if (plain) ok((await api('GET', `/api/pipeline-reporting/deal-history?costGridId=${cgId}`, null, plain)).status === 403, 'SNP-21 a plain user → 403');
+  ok((await q('/api/pipeline-reporting/deal-history?costGridId=abc')).status === 400, 'SNP-21 costGridId=abc → 400');
+  ok((await q('/api/pipeline-reporting/deal-history?costGridId=00000000-0000-4000-8000-000000000000')).status === 404, 'SNP-21 an unknown UUID → 404');
+  const h = await q(`/api/pipeline-reporting/deal-history?costGridId=${cgId}`);
+  const ev = (h.data?.events || []).find(e => e.type === 'stage');
+  ok(moved.status === 200 && h.status === 200 && ev?.from === 'SIP' && ev?.to === 'Expected' && !!ev?.by
+    && typeof ev?.feeBefore === 'number' && typeof ev?.feeAfter === 'number' && h.data?.inStageSince?.recorded === true
+    && h.data?.current?.stage === 'Expected' && h.data?.current?.pipelineYear === year,
+    `SNP-21 SIP → Expected: a stage event with by and fees, inStageSince recorded (got ${moved.status} ${h.status} ${JSON.stringify(h.data?.events?.slice(0, 2))})`);
+
+  // SNP-22 a snapshot entry after a POST.
+  const snap = await api('POST', '/api/pipeline-snapshots', { label: 'history' }, adminCookie);
+  const h2 = await q(`/api/pipeline-reporting/deal-history?costGridId=${cgId}`);
+  const se = (h2.data?.events || []).find(e => e.type === 'snapshot' && e.snapshotId === snap.data?.id);
+  ok(snap.status === 201 && se?.stage === 'Expected' && se?.kind === 'on_request' && typeof se?.weight === 'number',
+    `SNP-22 the history has a snapshot event of the snapshot just taken (got ${snap.status} ${JSON.stringify(se)})`);
+
+  // SNP-23 the rate limit: a 429 within six accepted-or-refused attempts, and no snapshot is written by it.
+  // It runs as the sysadmin account, so the slots it uses up are not the main admin's. The limiter is per user and
+  // in memory: the admin's own snapshot POSTs of this suite still count, so a second run inside the window can 429 them.
+  const limitedCookie = sysadminCookie || adminCookie;
+  let limited = null, before = null;
+  for (let i = 0; i < 6 && !limited; i++) {
+    before = (await q(`/api/pipeline-snapshots?year=${year}`)).data?.snapshots?.length;
+    const r = await api('POST', '/api/pipeline-snapshots', { label: `rate ${i}` }, limitedCookie);
+    if (r.status === 429) limited = r;
+  }
+  const after = (await q(`/api/pipeline-snapshots?year=${year}`)).data?.snapshots?.length;
+  ok(limited?.data?.code === 'SNAPSHOT_RATE' && typeof limited?.data?.error === 'string' && after === before,
+    `SNP-23 a 429 SNAPSHOT_RATE within six POSTs, and the list did not grow (got ${limited?.status} ${JSON.stringify(limited?.data)}, ${before} → ${after})`);
+}
+
 // ── Pipeline stage weights (SW-01..SW-05), pipeline reporting cycle 1 ──
 async function testStageWeights() {
   section('Pipeline stage weights');
@@ -7695,6 +7763,7 @@ async function main() {
     await testPipelineTargets();
     await testPipelineSnapshots();
     await testPhasingRoutes();
+    await testDealHistory();
     await testStageWeights();
     await testClients();
     await testClientGroups();

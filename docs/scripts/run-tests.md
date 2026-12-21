@@ -29,3 +29,7 @@ The override also sets `PASSWORD_BREACH_CHECK: "off"` on `api`: the password rou
 ## Image reuse follows the lockfile and the shared image (2026-11-16, security c4)
 
 Since `api/Dockerfile` installs with `npm ci`, the hash that decides `--build` covers `api/Dockerfile`, `api/package.json` and `api/package-lock.json`. Every checkout shares the `pdash_test` compose project, so one `pdash_test-api` image: `.run-tests-image-hash` stores `<hash> <image id>` (`docker image inspect`), and the build is skipped only when both match. An id that cannot be read (no image, or a name Compose no longer uses) prints `No pdash_test-api image found: building it.` and builds. Pinned by `scripts/run-tests-image-hash.test.js`.
+
+## SNP cases and the snapshot limiter
+
+The SNP cases take snapshots through the per-user limiter of `api/src/routes/pipeline-snapshots.js` (`snapshotLimiter`, in memory). Run `test-api.js` against an API process that no other run has used in the last minutes; `run-tests.sh` starts a fresh one.
