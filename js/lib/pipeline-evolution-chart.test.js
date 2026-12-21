@@ -213,6 +213,41 @@ describe('target', () => {
     expect(m.target.steps).toHaveLength(8);
     expect(m.max).toBeGreaterThanOrEqual(12000000);
   });
+  it('anchors the scheduled label to the right in the first half of the year, to the left in the second, and after December', () => {
+    const at = (date) => build({ snapshots: snaps, targets: [
+      T('a', 10000000, '2026-01-01', 'inForce'), T('s', 12000000, date, 'scheduled')] }).target.scheduled;
+    const jan = at('2026-01-15');
+    expect(jan.anchor).toBe('start');
+    expect(jan.labelX).toBeCloseTo(jan.x - 10);
+    expect(at('2026-06-15').anchor).toBe('start');
+    const jul = at('2026-07-01');
+    expect(jul.anchor).toBe('end');
+    expect(jul.labelX).toBeCloseTo(jul.x + 10);
+    const after = at('2027-01-01');
+    expect(after.anchor).toBe('end');
+    expect(after.labelX).toBeCloseTo(after.x + 10);
+  });
+  it('draws the target end label at the end of the last solid step when a scheduled revision sits inside the year', () => {
+    const m = build({ snapshots: snaps, targets: [
+      T('a', 10000000, '2026-01-01', 'inForce'), T('s', 12000000, '2026-09-01', 'scheduled')] });
+    const last = m.target.steps[m.target.steps.length - 1];
+    expect(m.target.endX).toBeCloseTo(last.x2);
+    expect(m.target.endY).toBeCloseTo(last.y);
+    expect(m.target.endLabel).toBe('Target ' + money(10000000));
+    const plain = build({ snapshots: snaps, targets: [T('a', 10000000, '2026-01-01', 'inForce')] });
+    expect(plain.target.endX).toBeCloseTo(plain.box.right);
+  });
+  it('keeps the in-force step of Today\'s band when the scheduled revision is dated in Today\'s month', () => {
+    const m = build({ snapshots: snaps, targets: [
+      T('a', 10000000, '2026-01-01', 'inForce'), T('s', 12000000, '2026-12-28', 'scheduled')] });
+    expect(m.months[11].isToday).toBe(true);
+    expect(m.target.steps).toHaveLength(12);
+    expect(m.months[11].ariaLabel).toContain('target ' + money(10000000));
+    const s = m.target.scheduled;
+    expect(s.x).toBeGreaterThanOrEqual(m.months[11].hitX);
+    expect(s.x).toBeLessThanOrEqual(m.months[11].hitX + m.months[11].hitW);
+    expect(s.x1).toBeCloseTo(m.box.right);
+  });
   it('a scheduled revision adds a slot after December', () => {
     const base = build({ snapshots: snaps, targets: [T('a', 12000000, '2026-01-01')] });
     const m = build({ snapshots: snaps, targets: [

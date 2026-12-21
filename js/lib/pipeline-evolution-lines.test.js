@@ -100,6 +100,12 @@ describe('mix, target and scale', () => {
     expect(m.target.scheduledPath).toContain('M' + sep.x + ' ');
     expect(m.ticks.at(-1).label).toBe(formatMoneyCompact(50000000, 'EUR', C));
   });
+  it('a scheduled revision dated in Today\'s month keeps Today\'s solid step', () => {
+    const s = { id: 's', amount: 40000000, change: 0, effectiveDate: '2026-12-28', reason: 'r', enteredAt: '2026-05-01T08:00:00Z', enteredBy: null, status: 'scheduled' };
+    const m = build({ snapshots: snaps, targets: [T(12000000, '2026-01-01'), s] });
+    expect(m.target.path.split('M').filter(Boolean)).toHaveLength(12);
+    expect(m.target.scheduledPath).toContain('M' + m.box.right + ' ');
+  });
   it('a scheduled revision after December leaves the target line as it is', () => {
     const s = { id: 's', amount: 40000000, change: 0, effectiveDate: '2027-01-01', reason: 'r', enteredAt: '2026-05-01T08:00:00Z', enteredBy: null, status: 'scheduled' };
     const m = build({ snapshots: snaps, targets: [T(12000000, '2026-01-01'), s] });
@@ -138,7 +144,7 @@ describe('on-request and hits', () => {
   });
   it('two on-request snapshots of the same day keep their dots 9 units apart and their hit areas apart, on a phone too', () => {
     const two = [snap('a', '2026-10-31'), snap('x', '2026-11-15', 'on_request'), snap('y', '2026-11-15', 'on_request')];
-    for (const width of [900, 375]) {
+    for (const width of [900, 375, 343, 330]) {
       const m = build({ snapshots: two, includeOnRequest: true, width });
       const xs = ['x', 'y'].map(id => m.onRequestDots.find(d => d.id === id));
       const band = m.hits[10];

@@ -110,6 +110,9 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
   const bandLeft = (i) => box.left + slot * i;
   const todayIndex = list.findIndex(m => m.source === 'today');
   const todayX = todayIndex >= 0 ? bandLeft(todayIndex + 1) : null;
+  // The solid steps run up to this month (exclusive): the scheduled month, or one more when it is Today's, whose
+  // band keeps the step in force that its aria-label states.
+  const stopIdx = schedIdx === null ? n : schedIdx + (schedIdx === todayIndex ? 1 : 0);
 
   // scale: amounts, or 0-100 in Mix
   let max;
@@ -183,7 +186,7 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
   if (hasTarget) {
     const steps = [];
     list.forEach((m, i) => {
-      if (m.target === null || (schedIdx !== null && i >= schedIdx)) return;
+      if (m.target === null || i >= stopIdx) return;
       steps.push({ x1: bandLeft(i), x2: bandLeft(i + 1), y: yOf(m.target) });
     });
 
@@ -214,17 +217,25 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
       const label = 'Scheduled · ' + shortDay(nextScheduled.effectiveDate) + ' · '
         + (cur !== null ? compact(cur) + ' → ' : '') + compact(nextScheduled.amount);
       sched = {
-        x1: bandLeft(inYear ? schedIdx : n), x2: inYear ? bandLeft(n) : x,
+        x1: bandLeft(inYear ? stopIdx : n), x2: inYear ? bandLeft(n) : x,
+        anchor: inYear && schedIdx < n / 2 ? 'start' : 'end', labelX: inYear && schedIdx < n / 2 ? x - 10 : x + 10,
         y: yOf(inYear || cur === null ? nextScheduled.amount : cur), x, amount: nextScheduled.amount,
         label, title: nextScheduled.reason || '', dateText: inYear ? '' : shortDay(nextScheduled.effectiveDate),
-        monthIndex: schedIdx,
+        monthIndex: schedIdx, stopIndex: inYear ? stopIdx : null,
       };
     }
     target = {
       steps, milestones, scheduled: sched,
       endLabel: now !== null ? (phone ? compact(now) : 'Target ' + money(now)) : null,
       endY: now !== null ? yOf(now) : null,
+      endX: box.right,
     };
+    // with a scheduled revision inside the year the target line ends with its last solid step: the label follows it
+    if (schedIdx !== null && now !== null && steps.length) {
+      const last = steps[steps.length - 1];
+      target.endX = last.x2;
+      target.endY = last.y;
+    }
   }
 
   // weight markers: between a month with data and the next one with data whose weights differ

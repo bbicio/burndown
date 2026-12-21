@@ -201,7 +201,7 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('loads the chart module before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=8"');
+    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=9"');
     expect(chart).toBeGreaterThan(-1);
     expect(raw.slice(raw.lastIndexOf('<script', chart), chart)).toContain('type="module"');
     expect(chart).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
@@ -282,7 +282,7 @@ describe('pipeline-reporting.html Evolution views source', () => {
   it('loads the series and lines modules as modules before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
     const pageAt = raw.indexOf('src="js/pages/pipeline-reporting.js');
-    for (const f of ['js/lib/pipeline-evolution-series.js?v=2', 'js/lib/pipeline-evolution-lines.js?v=5']) {
+    for (const f of ['js/lib/pipeline-evolution-series.js?v=2', 'js/lib/pipeline-evolution-lines.js?v=6']) {
       const at = raw.indexOf('src="' + f + '"');
       expect(at, f).toBeGreaterThan(-1);
       expect(raw.slice(raw.lastIndexOf('<script', at), at), f).toContain('type="module"');
