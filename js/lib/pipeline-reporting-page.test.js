@@ -451,6 +451,177 @@ describe('pipeline-reporting Evolution views behaviour', () => {
   });
 });
 
+describe('pipeline-reporting.html Evolution column detail source', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+
+  it('has one tooltip popover with a stable id, inside the Evolution card, bound as text', () => {
+    const card = page.slice(page.indexOf('ref="evoCard"'), page.indexOf('<!-- movements -->'));
+    expect(card).toMatch(/id="pr-evo-pop"[^>]*role="tooltip"|role="tooltip"[^>]*id="pr-evo-pop"/);
+    expect(card).toContain('v-if="hoverModel && !phone"');
+    expect(card).toContain('{{ hoverModel.title }}');
+    expect(card).toContain('{{ r.amountText }}');
+    expect(page).not.toContain('v-html');
+  });
+
+  it('points aria-describedby of each chart shape at the popover only while it is shown', () => {
+    expect(page).toContain(':aria-describedby="describedBy(c.id)"');
+    expect(page).toContain(':aria-describedby="describedBy(h.id)"');
+    expect(page).toMatch(/@mouseenter="showHover\(c\.id, \$event\)"/);
+    expect(page).toMatch(/@focus="showHover\(c\.id, \$event\)"/);
+    expect(page).toMatch(/@blur="hideHover"/);
+    expect(page).toMatch(/@mouseleave="hideHover"/);
+  });
+
+  it('puts the pinned detail between the Evolution card and Movements as a named region with a close button', () => {
+    const at = page.indexOf('id="pr-evo-detail"');
+    expect(at).toBeGreaterThan(page.indexOf('ref="evoCard"'));
+    expect(at).toBeLessThan(page.indexOf('<!-- movements -->'));
+    const block = page.slice(at - 200, page.indexOf('<!-- movements -->'));
+    expect(block).toContain(":role=\"phone ? 'dialog' : 'region'\"");
+    expect(block).toContain('aria-labelledby="pr-evo-detail-title"');
+    expect(block).toContain(':aria-modal="phone ? \'true\' : null"');
+    expect(block).toContain('{{ detailModel.title }}');
+    expect(block).toContain('ref="detailClose"');
+    expect(block).toContain('@click="closeDetail"');
+    expect(block).toContain('class="pr-sheet-scrim"');
+  });
+
+  it('every shape that selects carries its id, so the focus can come back to it', () => {
+    expect((page.match(/:data-evo-id="/g) || []).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('decides the phone layout once, from the 768px media query, and clears the pinned detail on any other As of change', () => {
+    expect(src).toContain("PHONE_QUERY = '(max-width: 767.98px)'");
+    expect(src).toContain('matchMedia(PHONE_QUERY)');
+    expect(css).toContain('@media (max-width: 767.98px)');
+    expect(src).toMatch(/selectAsOf\(asOf\) \{\s*this\.closeMenu\(true\);\s*this\.pinnedDetail = null;/);
+  });
+
+  it('styles the popover, region and sheet on tokens and locks the page scroll under the sheet', () => {
+    expect(css).toContain('.pr-evo-pop');
+    expect(css).toContain('.pr-evo-detail');
+    expect(css).toContain('.pr-sheet-scrim');
+    expect(css).toContain('body.pr-sheet-open');
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+describe('pipeline-reporting Evolution column detail behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, {});
+    return o;
+  };
+  function instance(extra = {}) {
+    const ctx = { hoverDetail: null, pinnedDetail: null, phone: false, $refs: {}, $nextTick: (f) => f() };
+    for (const [k, f] of Object.entries(opts.methods)) ctx[k] = f.bind(ctx);
+    return Object.assign(ctx, extra);   // the test's own stubs replace the page's methods
+  }
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  beforeEach(async () => { await import('./pipeline-evolution-series.js'); opts = loadOpts(); });
+
+  it('shows a popover for a shape, never takes the focus, and describes only the shown shape', () => {
+    const shape = { getBoundingClientRect: () => rect(300, 120, 40, 200), focus: vi.fn() };
+    const card = { getBoundingClientRect: () => rect(100, 100, 800, 400) };
+    const ctx = instance({ $refs: { evoCard: card } });
+    ctx.showHover('snap-1', { currentTarget: shape });
+    expect(ctx.hoverDetail.id).toBe('snap-1');
+    expect(shape.focus).not.toHaveBeenCalled();
+    expect(ctx.describedBy('snap-1')).toBe('pr-evo-pop');
+    expect(ctx.describedBy('snap-2')).toBeNull();
+    ctx.hideHover();
+    expect(ctx.hoverDetail).toBeNull();
+    expect(ctx.describedBy('snap-1')).toBeNull();
+  });
+
+  it('keeps the popover inside the card edges at both ends', () => {
+    const card = { getBoundingClientRect: () => rect(100, 100, 800, 400) };
+    const at = (left) => {
+      const ctx = instance({ $refs: { evoCard: card } });
+      ctx.showHover('a', { currentTarget: { getBoundingClientRect: () => rect(left, 120, 30, 200) } });
+      return ctx.hoverDetail;
+    };
+    const first = at(100);
+    expect(first.left).toBeGreaterThanOrEqual(8);
+    const last = at(870);
+    expect(last.left + 240).toBeLessThanOrEqual(800 - 8);
+    expect(first.top).toBeGreaterThanOrEqual(8);
+  });
+
+  it('shows no popover on a phone or for a month without a snapshot', () => {
+    const card = { getBoundingClientRect: () => rect(0, 0, 400, 400) };
+    const shape = { getBoundingClientRect: () => rect(10, 10, 20, 100) };
+    const phone = instance({ phone: true, $refs: { evoCard: card } });
+    phone.showHover('a', { currentTarget: shape });
+    expect(phone.hoverDetail).toBeNull();
+    const ctx = instance({ $refs: { evoCard: card } });
+    ctx.showHover(null, { currentTarget: shape });
+    expect(ctx.hoverDetail).toBeNull();
+  });
+
+  it('Esc hides the popover; it closes a sheet only on a phone', () => {
+    const ctx = instance({ hoverDetail: { id: 'a', left: 0, top: 0 }, pinnedDetail: 'a' });
+    const e = { key: 'Escape', preventDefault: vi.fn() };
+    ctx.onEscape(e);
+    expect(ctx.hoverDetail).toBeNull();
+    expect(ctx.pinnedDetail).toBe('a');
+    ctx.phone = true;
+    ctx.onEscape(e);
+    expect(ctx.pinnedDetail).toBeNull();
+  });
+
+  it('closeDetail clears the pin and returns the focus to the shape that opened it', () => {
+    document.body.innerHTML = '<div id="root"><g tabindex="0" data-evo-id="snap-1"></g></div>';
+    const shape = document.querySelector('[data-evo-id="snap-1"]');
+    const ctx = instance({ pinnedDetail: 'snap-1', $el: document.getElementById('root') });
+    ctx.closeDetail();
+    expect(ctx.pinnedDetail).toBeNull();
+    expect(document.activeElement).toBe(shape);
+  });
+
+  it('selectEvo on a phone puts the focus on the sheet close button once loaded', async () => {
+    const close = { focus: vi.fn() };
+    const ctx = instance({ phone: true, selectAsOf: vi.fn(() => Promise.resolve()), $refs: { detailClose: close }, hoverDetail: { id: 'x' } });
+    await ctx.selectEvo('snap-1');
+    expect(ctx.pinnedDetail).toBe('snap-1');
+    expect(ctx.hoverDetail).toBeNull();
+    expect(close.focus).toHaveBeenCalled();
+  });
+
+  it('any As of change not made by selectEvo, and a year change, clears the pinned detail', () => {
+    const ctx = instance({ pinnedDetail: 'snap-1', state: { asOf: 'today', year: 2026, evo: {} }, statusMessage: '', retryMessage: '', closeMenu: vi.fn(), load: vi.fn(), currentUrl: () => ({}) });
+    ctx.selectAsOf('snap-2');
+    expect(ctx.pinnedDetail).toBeNull();
+    ctx.pinnedDetail = 'snap-1';
+    ctx.selectYear(2025);
+    expect(ctx.pinnedDetail).toBeNull();
+  });
+
+  it('keeps Tab on the close button while the sheet is open', () => {
+    const ctx = instance({ phone: true });
+    const e = { key: 'Tab', shiftKey: false, preventDefault: vi.fn() };
+    ctx.onSheetKeydown(e);
+    expect(e.preventDefault).toHaveBeenCalled();
+  });
+
+  it('the detail text comes from columnDetail and a label with markup stays a plain string', () => {
+    const label = '<img src=x onerror=1>';
+    const item = { asOf: '2026-05-10', label, stages: [], total: 0, target: null, weights: null };
+    const model = window.columnDetail(item, { reading: 'total', mix: false, currencies: [] });
+    expect(model.title).toContain(label);
+    const ctx = {
+      hoverDetail: { id: 'or-1' }, pinnedDetail: 'or-1', state: { reading: 'total', evo: { mix: false } }, currencies: [],
+      series: { months: [{ snapshotId: null, onRequest: [{ id: 'or-1', ...item }] }] },
+    };
+    ctx.findEvoItem = opts.methods.findEvoItem.bind(ctx);
+    expect(opts.computed.hoverModel.call(ctx).title).toContain(label);
+    expect(opts.computed.detailModel.call(ctx).title).toContain(label);
+  });
+});
+
 // Behaviour: the page script is run with a stub of Vue.createApp that hands back its options, so the
 // computed properties and methods can be called on a minimal instance without a CDN build of Vue.
 describe('pipeline-reporting page script behaviour', () => {

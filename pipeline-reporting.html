@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=7">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=8">
 </head>
 <body>
 <div id="app-shell">
@@ -265,8 +265,10 @@
           </g>
           <line class="pr-evo-axis" :x1="box.left" :x2="box.right" :y1="box.bottom" :y2="box.bottom" aria-hidden="true"></line>
           <template v-for="c in stacked.months" :key="c.month">
-            <g v-if="c.id" class="pr-evo-col" :class="{ 'is-selected': c.selected, 'is-today': c.isToday }"
-               role="button" tabindex="0" :aria-label="c.ariaLabel" @click="selectEvo(c.id)" @keydown.enter.prevent="selectEvo(c.id)" @keydown.space.prevent="selectEvo(c.id)">
+            <g v-if="c.id" class="pr-evo-col" :class="{ 'is-selected': c.selected, 'is-today': c.isToday }" :data-evo-id="c.id"
+               role="button" tabindex="0" :aria-label="c.ariaLabel" :aria-describedby="describedBy(c.id)"
+               @mouseenter="showHover(c.id, $event)" @mouseleave="hideHover" @focus="showHover(c.id, $event)" @blur="hideHover"
+               @click="selectEvo(c.id)" @keydown.enter.prevent="selectEvo(c.id)" @keydown.space.prevent="selectEvo(c.id)">
               <rect v-if="c.selected && !c.isToday" class="pr-evo-band" :x="c.hitX" :y="box.top - 24" :width="c.hitW" :height="box.bottom - box.top + 54"></rect>
               <rect class="pr-evo-hit" :x="c.hitX" y="0" :width="c.hitW" :height="box.height"></rect>
               <rect v-for="s in c.segments" :key="s.stage" class="pr-evo-seg" :class="'is-' + s.stage.toLowerCase()" :x="c.x" :y="s.y" :width="c.width" :height="s.height">
@@ -279,8 +281,9 @@
             <g v-else class="pr-evo-col is-empty" role="img" :aria-label="c.ariaLabel">
               <text class="pr-evo-date is-empty" :x="c.hitX + c.hitW / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.label }}</text>
             </g>
-            <g v-for="o in c.onRequest" :key="o.id" class="pr-evo-or" :class="{ 'is-selected': o.selected }"
-               role="button" tabindex="0" :aria-label="onRequestLabel(o.id)" @click="selectEvo(o.id)" @keydown.enter.prevent="selectEvo(o.id)" @keydown.space.prevent="selectEvo(o.id)">
+            <g v-for="o in c.onRequest" :key="o.id" class="pr-evo-or" :class="{ 'is-selected': o.selected }" :data-evo-id="o.id"
+               role="button" tabindex="0" :aria-label="onRequestLabel(o.id)" :aria-describedby="describedBy(o.id)"
+               @mouseenter="showHover(o.id, $event)" @mouseleave="hideHover" @focus="showHover(o.id, $event)" @blur="hideHover" @click="selectEvo(o.id)" @keydown.enter.prevent="selectEvo(o.id)" @keydown.space.prevent="selectEvo(o.id)">
               <rect class="pr-evo-hit" :x="o.x - 2" :y="box.top" :width="o.width + 4" :height="box.bottom - box.top"></rect>
               <rect v-for="s in o.segments" :key="s.stage" class="pr-evo-seg" :class="'is-' + s.stage.toLowerCase()" :x="o.x" :y="s.y" :width="o.width" :height="s.height"></rect>
               <rect v-if="o.selected" class="pr-evo-sel" :x="o.x - 2" :y="stackTop(o) - 2" :width="o.width + 4" :height="box.bottom - stackTop(o) + 4"></rect>
@@ -331,8 +334,9 @@
             <text v-if="l.endLabel" class="pr-evo-endlabel" :class="'is-' + l.stage.toLowerCase()" :x="l.endLabel.x" :y="l.endLabel.y + 3.5">{{ l.endLabel.text }}</text>
           </template>
           <template v-for="h in lines.hits" :key="'h' + h.month">
-            <g v-if="h.id" class="pr-evo-col" :class="{ 'is-selected': h.selected }"
-               role="button" tabindex="0" :aria-label="h.ariaLabel" @click="selectEvo(h.id)" @keydown.enter.prevent="selectEvo(h.id)" @keydown.space.prevent="selectEvo(h.id)">
+            <g v-if="h.id" class="pr-evo-col" :class="{ 'is-selected': h.selected }" :data-evo-id="h.id"
+               role="button" tabindex="0" :aria-label="h.ariaLabel" :aria-describedby="describedBy(h.id)"
+               @mouseenter="showHover(h.id, $event)" @mouseleave="hideHover" @focus="showHover(h.id, $event)" @blur="hideHover" @click="selectEvo(h.id)" @keydown.enter.prevent="selectEvo(h.id)" @keydown.space.prevent="selectEvo(h.id)">
               <rect class="pr-evo-hit" :x="h.x" y="0" :width="h.width" :height="box.height"></rect>
             </g>
           </template>
@@ -341,8 +345,9 @@
             <circle v-for="p in l.points" :key="p.month" class="pr-evo-pt" :cx="p.x" :cy="p.y" r="7"
                     @click="selectEvo(series.months[p.month - 1].snapshotId)"><title>{{ p.title }}</title></circle>
           </template>
-          <g v-for="g in linesOnRequest" :key="g.id" class="pr-evo-or" :class="{ 'is-selected': g.id === state.asOf }"
-             role="button" tabindex="0" :aria-label="onRequestLabel(g.id)" @click="selectEvo(g.id)" @keydown.enter.prevent="selectEvo(g.id)" @keydown.space.prevent="selectEvo(g.id)">
+          <g v-for="g in linesOnRequest" :key="g.id" class="pr-evo-or" :class="{ 'is-selected': g.id === state.asOf }" :data-evo-id="g.id"
+             role="button" tabindex="0" :aria-label="onRequestLabel(g.id)" :aria-describedby="describedBy(g.id)"
+             @mouseenter="showHover(g.id, $event)" @mouseleave="hideHover" @focus="showHover(g.id, $event)" @blur="hideHover" @click="selectEvo(g.id)" @keydown.enter.prevent="selectEvo(g.id)" @keydown.space.prevent="selectEvo(g.id)">
             <rect class="pr-evo-hit" :x="g.x - 8" :y="box.top" width="16" :height="box.bottom - box.top"></rect>
             <circle v-for="d in g.dots" :key="d.stage" class="pr-evo-dot is-onrequest" :class="'is-' + d.stage.toLowerCase()" :cx="d.x" :cy="d.y" r="3.5"><title>{{ d.title }}</title></circle>
             <title>{{ onRequestLabel(g.id) }}</title>
@@ -364,14 +369,66 @@
               <tbody>
                 <tr v-for="r in evoRows.rows" :key="r.id" class="pr-evo-row" :class="{ 'is-selected': r.selected, 'is-onrequest': r.kind === 'onRequest', 'is-today': r.kind === 'today' }"
                     @click="selectEvo(r.id)">
-                  <th scope="row"><span class="pr-evo-cell-date"><button type="button" class="pr-evo-rowbtn" :aria-label="rowLabel(r)" @click.stop="selectEvo(r.id)">{{ r.dateText }}</button><span v-if="r.kind === 'onRequest'" class="pr-pill is-on-request">On request</span><span v-if="r.label" class="pr-evo-cell-label">{{ r.label }}</span></span></th>
+                  <th scope="row"><span class="pr-evo-cell-date"><button type="button" class="pr-evo-rowbtn" :data-evo-id="r.id" :aria-label="rowLabel(r)" @click.stop="selectEvo(r.id)">{{ r.dateText }}</button><span v-if="r.kind === 'onRequest'" class="pr-pill is-on-request">On request</span><span v-if="r.label" class="pr-evo-cell-label">{{ r.label }}</span></span></th>
                   <td v-for="(cell, i) in r.cells" :key="i" class="is-num">{{ cell }}</td>
                 </tr>
               </tbody>
             </table>
           </template>
         </div>
+
+        <!-- hover or focus detail of a chart shape: never takes the focus; wide screens only -->
+        <div v-if="hoverModel && !phone" id="pr-evo-pop" class="pr-evo-pop" role="tooltip" :style="{ left: hoverDetail.left + 'px', top: hoverDetail.top + 'px' }">
+          <span class="pr-evo-pop-title">{{ hoverModel.title }}</span>
+          <span v-for="r in hoverModel.rows" :key="r.stage" class="pr-evo-pop-row">
+            <span class="pr-swatch" :class="'is-' + r.stage.toLowerCase()" aria-hidden="true"></span>
+            <span class="pr-evo-pop-stage">{{ r.stage }}</span>
+            <span class="pr-evo-pop-amount">{{ r.amountText }}</span>
+            <span class="pr-evo-pop-share">{{ r.shareText }}</span>
+            <span v-if="r.weightText" class="pr-evo-pop-weight">{{ r.weightText }}</span>
+          </span>
+          <span class="pr-evo-pop-foot"><span>Total</span><strong>{{ hoverModel.totalText }}</strong></span>
+          <span class="pr-evo-pop-foot"><span>Target</span><strong>{{ hoverModel.targetText }}</strong></span>
+          <span v-if="hoverModel.gapText" class="pr-evo-pop-foot"><span>To target</span><strong>{{ hoverModel.gapText }}</strong></span>
+        </div>
       </section>
+
+      <!-- pinned detail of the selected column: a region under the card, a bottom sheet below 768px -->
+      <template v-if="pinnedDetail && detailModel">
+        <div v-if="phone" class="pr-sheet-scrim" @mousedown.self="closeDetail"></div>
+        <section id="pr-evo-detail" class="pr-card pr-evo-detail" :class="{ 'is-sheet': phone }" :role="phone ? 'dialog' : 'region'"
+                 aria-labelledby="pr-evo-detail-title" :aria-modal="phone ? 'true' : null" @keydown="onSheetKeydown">
+          <div class="pr-card-head">
+            <h2 id="pr-evo-detail-title" class="pr-h2">{{ detailModel.title }}</h2>
+            <span class="pr-card-sub">{{ readingName }} reading</span>
+            <span class="pr-spacer"></span>
+            <button type="button" class="pr-evo-detail-close" ref="detailClose" aria-label="Close detail" @click="closeDetail">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+            </button>
+          </div>
+          <table class="pr-evo-dtable">
+            <thead>
+              <tr>
+                <th scope="col">Stage</th><th scope="col" class="is-num">Amount</th><th scope="col" class="is-num">Share</th>
+                <th v-if="detailModel.rows.some(r => r.weightText)" scope="col" class="is-num">Weight</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in detailModel.rows" :key="r.stage">
+                <th scope="row"><span class="pr-swatch" :class="'is-' + r.stage.toLowerCase()" aria-hidden="true"></span>{{ r.stage }}</th>
+                <td class="is-num">{{ r.amountText }}</td>
+                <td class="is-num">{{ r.shareText }}</td>
+                <td v-if="r.weightText" class="is-num">{{ r.weightText }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="pr-evo-dfoot">
+            <span>Total <strong>{{ detailModel.totalText }}</strong></span>
+            <span>Target <strong>{{ detailModel.targetText }}</strong></span>
+            <span v-if="detailModel.gapText">To target <strong>{{ detailModel.gapText }}</strong></span>
+          </div>
+        </section>
+      </template>
 
       <!-- movements -->
       <section class="pr-card pr-movements" aria-label="Movements">
@@ -641,6 +698,6 @@
 <script type="module" src="js/lib/pipeline-evolution-chart.js?v=5"></script>
 <script type="module" src="js/lib/pipeline-evolution-lines.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=10"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=11"></script>
 </body>
 </html>

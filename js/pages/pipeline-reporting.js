@@ -8,6 +8,18 @@
   const TAB_ORDER = ['overview', 'clients', 'phasing', 'snapshots'];
   const TAB_SELECTABLE = ['overview', 'snapshots'];   // Clients and Phasing are not built yet
 
+  const POPOVER_WIDTH = 240;       // px, as .pr-evo-pop in the stylesheet
+  const POPOVER_HEIGHT = 200;      // px, an upper estimate used only to keep it inside the card
+  const POPOVER_MARGIN = 8;        // px kept free between the popover and the card edges
+  const PHONE_QUERY = '(max-width: 767.98px)';   // the same breakpoint as the stylesheet's phone block
+
+  // The detail text of the series item with this id, or null.
+  function detailText(ctx, id) {
+    if (!id) return null;
+    const item = ctx.findEvoItem(id);
+    return item ? window.columnDetail(item, { reading: ctx.state.reading, mix: ctx.state.evo.mix, currencies: ctx.currencies }) : null;
+  }
+
   Vue.createApp({
     data() {
       const url = window.parseReportingUrl(window.location.search);
@@ -26,6 +38,8 @@
           evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
         },
         pinnedDetail: null,      // the month or on-request snapshot whose detail is pinned (id, or null); drawn by the detail region
+        hoverDetail: null,       // the popover: { id, left, top } of the hovered or focused chart shape, or null
+        phone: false,            // below 768px: the detail is a bottom sheet and there is no popover
         now: null,               // reading at state.asOf
         then: null,              // reading at state.compare, or null
         nowDeals: null,          // deals at state.asOf
@@ -175,6 +189,10 @@
         if (year < this.currentYear) return 'No month-end snapshot of ' + year + '.';
         return 'No month-end snapshot of ' + year + ' yet.' + (year === this.currentYear ? ' Months fill in as each month ends.' : '');
       },
+      // The text of the popover and of the pinned detail (columnDetail), from the series item with that id.
+      hoverModel() { return detailText(this, this.hoverDetail && this.hoverDetail.id); },
+      detailModel() { return detailText(this, this.pinnedDetail); },
+      sheetOpen() { return !!(this.phone && this.pinnedDetail && this.detailModel); },
       // The on-request snapshots of the Lines view, grouped by snapshot (one dot per stage each).
       linesOnRequest() {
         const groups = [];
@@ -228,6 +246,13 @@
       this._userReading = null;         // the Total / Weighted choice made on this page
       this._lastUrl = window.parseReportingUrl(window.location.search);
 
+      if (typeof window.matchMedia === 'function') {
+        this._phoneQuery = window.matchMedia(PHONE_QUERY);
+        this.phone = this._phoneQuery.matches;
+        this._onPhoneChange = e => { this.phone = e.matches; if (e.matches) this.hoverDetail = null; };
+        this._phoneQuery.addEventListener('change', this._onPhoneChange);
+      }
+
       const user = await initNav('pipelinereporting', { breadcrumbs: [
         { label: 'Home', href: '/pipeline.html' },
         { label: 'Pipeline reporting' },
@@ -236,7 +261,11 @@
       if (!['admin', 'sysadmin'].includes(user.role)) { window.location.href = '/pipeline.html'; return; }
 
       this._onDocClick = e => { if (this.openMenu && !(e.target.closest && e.target.closest('.pr-menu'))) this.openMenu = null; };
-      this._onKeydown = e => { if (e.key === 'Escape' && this.openMenu) { e.preventDefault(); this.closeMenu(true); } };
+      this._onKeydown = e => {
+        if (e.key !== 'Escape') return;
+        if (this.openMenu) { e.preventDefault(); this.closeMenu(true); return; }
+        this.onEscape(e);
+      };
       document.addEventListener('click', this._onDocClick);
       document.addEventListener('keydown', this._onKeydown);
 
@@ -246,7 +275,14 @@
     beforeUnmount() {
       document.removeEventListener('click', this._onDocClick);
       document.removeEventListener('keydown', this._onKeydown);
+      if (this._phoneQuery) this._phoneQuery.removeEventListener('change', this._onPhoneChange);
+      document.body.classList.remove('pr-sheet-open');
       if (this._chartObserver) this._chartObserver.disconnect();
+    },
+
+    // The page behind the bottom sheet does not scroll while it is open.
+    watch: {
+      sheetOpen(open) { document.body.classList.toggle('pr-sheet-open', open); },
     },
 
     // The chart is drawn 1 unit = 1 px: its card is observed once rendered (it appears with the first reading).
@@ -409,6 +445,7 @@
       selectYear(year) {
         this.closeMenu(true);
         this.statusMessage = ''; this.retryMessage = '';
+        this.pinnedDetail = null; this.hoverDetail = null;
         if (year === this.state.year) return;
         window.storePipelineYear(year);
         this.targets = {};   // a reload asks the server again, so a Master Data edit made elsewhere shows
@@ -419,6 +456,7 @@
       },
       selectAsOf(asOf) {
         this.closeMenu(true);
+        this.pinnedDetail = null;   // selectEvo pins its own detail after this call
         this.statusMessage = ''; this.retryMessage = '';
         if (asOf === this.state.asOf) return;
         this.state = { ...this.state, asOf, compare: null };
@@ -498,7 +536,53 @@
       selectEvo(id) {
         const loaded = this.selectAsOf(id);
         this.pinnedDetail = id;
+        this.hoverDetail = null;
+        // the page redraws once the selection is loaded: the sheet takes the focus then
+        if (this.phone) return Promise.resolve(loaded).then(() => this.$nextTick(() => this.focusSheet()));
         return loaded;
+      },
+      // The series month or on-request snapshot with this id (a month's snapshotId, 'today' included).
+      findEvoItem(id) {
+        for (const m of this.series ? this.series.months : []) {
+          if (m.snapshotId === id) return m;
+          const o = m.onRequest.find(x => x.id === id);
+          if (o) return o;
+        }
+        return null;
+      },
+      // ── column detail: popover on hover or focus, pinned region after a click, bottom sheet on a phone ──
+      showHover(id, ev) {
+        const card = this.$refs.evoCard;
+        if (this.phone || !id || !card || !ev || !ev.currentTarget) return;
+        const s = ev.currentTarget.getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        const w = Math.min(POPOVER_WIDTH, c.width - 2 * POPOVER_MARGIN);
+        const left = Math.max(POPOVER_MARGIN, Math.min(s.left - c.left + s.width / 2 - w / 2, c.width - w - POPOVER_MARGIN));
+        const top = Math.max(POPOVER_MARGIN, Math.min(s.top - c.top + 28, c.height - POPOVER_HEIGHT - POPOVER_MARGIN));
+        this.hoverDetail = { id, left, top };
+      },
+      hideHover() { this.hoverDetail = null; },
+      describedBy(id) { return this.hoverDetail && this.hoverDetail.id === id ? 'pr-evo-pop' : null; },
+      closeDetail() {
+        const id = this.pinnedDetail;
+        this.pinnedDetail = null;
+        this.$nextTick(() => {
+          const el = id && this.$el && this.$el.querySelector ? this.$el.querySelector('[data-evo-id="' + id + '"]') : null;
+          if (el && el.focus) el.focus();
+        });
+      },
+      focusSheet() {
+        const btn = this.$refs.detailClose;
+        if (btn && btn.focus) btn.focus();
+      },
+      // Esc: the popover first; on a phone the sheet too (a pinned region on a wide screen is closed by its ✕)
+      onEscape(e) {
+        if (this.hoverDetail) { this.hideHover(); return; }
+        if (this.phone && this.pinnedDetail) { e.preventDefault(); this.closeDetail(); }
+      },
+      // The sheet has one control: Tab stays on it.
+      onSheetKeydown(e) {
+        if (this.phone && e.key === 'Tab') e.preventDefault();
       },
       stackTop(c) { return c.segments.length ? c.segments[c.segments.length - 1].y : this.box.bottom; },
       shortDay(iso) { return window.formatDayText(iso).replace(/, \d{4}$/, ''); },
