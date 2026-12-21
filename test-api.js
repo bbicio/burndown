@@ -1513,6 +1513,133 @@ async function testPipelineSnapshots() {
   }
 }
 
+// ── Phasing routes (pipeline reporting cycle 3) ──────────────────────────────
+// The phasing fixture (plan 2026-12-21-pipeline-reporting-c3-snapshot-phasing, Task 1), in its own pipeline
+// year. Dates are written with sql(): the Save checks periods and task dates, the fixture needs a version
+// without dates holding tasks without dates and an arc across two years.
+//   A Committed EUR, version 208512–208603: T1 2086-01..02 20 h at 100, T2 undated 40 h at 100 (on the 4 version months)
+//   B Anticipated USD, currency_rate 2, version undated: one task 2086-11..2087-02 40 h at 50
+//   C SIP EUR, version and task undated, 10 h at 100
+//   a project generated from A, phasing {208512: 300, 208601: 1000, 208602: 500}
+async function phasingFixture() {
+  const year = 2086;
+  const tag = `PHS${Date.now()}`;
+  const py = await api('POST', '/api/pipeline-years', { year, target: 1000 }, adminCookie);
+  if (py.data?.id) later('DELETE', `/api/pipeline-years/${py.data.id}`);
+  const role = await makeTestRole(tag);
+  if (!ok(py.status === 201 && !!role.id, `PHS setup: year ${year} and role (got ${py.status})`)) return null;
+
+  async function makeProposal(name, stage, currency, tasks) {
+    const g = await api('POST', '/api/cost-grids', { name: `__test_phs_${name}_${tag}__` }, adminCookie);
+    const cgId = g.data?.id;
+    if (!cgId) return null;
+    later('POST', `/api/admin/reset/cost-grid/${cgId}`);
+    const v = await api('POST', `/api/cost-grids/${cgId}/versions`, { label: name, currency, pipelineYear: year }, adminCookie);
+    const vId = v.data?.id;
+    if (!vId) return null;
+    await putStructure(`/api/cost-grids/${cgId}/versions/${vId}/structure`, {
+      phases: [{ title: 'P1', tasks: tasks.map(t => ({ title: t.title, roles: [{ roleId: role.id, days: t.hours, rateOverride: t.rate }] })) }],
+    }, adminCookie);
+    await api('POST', `/api/cost-grids/${cgId}/versions/${vId}/publish`, null, adminCookie);
+    if (stage !== 'SIP') await patchVersion(`/api/cost-grids/${cgId}/versions/${vId}`, { pipeline: stage }, adminCookie);
+    return { cgId, vId, name: `__test_phs_${name}_${tag}__` };
+  }
+  const taskDates = (vId, title, start, end) => sql(
+    'UPDATE tasks SET start_date = $3, end_date = $4 WHERE title = $2 AND phase_id IN (SELECT id FROM phases WHERE version_id = $1)',
+    [vId, title, start, end]);
+
+  const a = await makeProposal('a', 'Committed', 'EUR', [{ title: 'T1', hours: 20, rate: 100 }, { title: 'T2', hours: 40, rate: 100 }]);
+  const b = await makeProposal('b', 'Anticipated', 'USD', [{ title: 'T1', hours: 40, rate: 50 }]);
+  const c = await makeProposal('c', 'SIP', 'EUR', [{ title: 'T1', hours: 10, rate: 100 }]);
+  if (!ok(a && b && c, 'PHS setup: proposals A, B, C created')) return null;
+
+  const gen = await api('POST', `/api/cost-grids/${a.cgId}/versions/${a.vId}/projects`, {
+    name: `__test_phs_project_${tag}__`, startDate: '208601', endDate: '208612', description: '', ptc: [],
+    tasks: [{ name: 'PT', startDate: '20860110', endDate: '20860120', resources: [{ role: role.code, soldHours: 2, hourlyRate: 100 }] }],
+    taskIds: [], taskNames: [],
+  }, adminCookie);
+  const projectId = gen.data?.id;
+  if (projectId) later('DELETE', `/api/projects/${projectId}`);
+  if (!ok(gen.status === 201 && !!projectId, `PHS setup: project generated from A (got ${gen.status} ${gen.data?.error || ''})`)) return null;
+
+  await sql('UPDATE cost_grid_versions SET start_date = $2, end_date = $3 WHERE id = $1', [a.vId, '208512', '208603']);
+  await sql('UPDATE cost_grid_versions SET start_date = NULL, end_date = NULL, currency_rate = 2 WHERE id = $1', [b.vId]);
+  await sql('UPDATE cost_grid_versions SET start_date = NULL, end_date = NULL WHERE id = $1', [c.vId]);
+  await taskDates(a.vId, 'T1', '20860101', '20860228');
+  await taskDates(a.vId, 'T2', '', '');
+  await taskDates(b.vId, 'T1', '20861101', '20870228');
+  await taskDates(c.vId, 'T1', '', '');
+  const pz = await sql(`UPDATE projects SET phasing = '{"208512":300,"208601":1000,"208602":500}' WHERE id = $1 RETURNING cg_version_id`, [projectId]);
+  if (!ok(pz?.[0]?.cg_version_id === a.vId, 'PHS setup: dates and project phasing written, the project points at A')) return null;
+  return { year, tag, role, a, b, c, projectId };
+}
+
+// PHS-01..05: the numbers of the live phasing routes, fixed before their calculation moved to api/src/lib/phasing.js.
+async function testPhasingRoutes() {
+  section('Phasing routes');
+  const fx = await phasingFixture();
+  if (!fx) return;
+  const { year, a, b, c, projectId } = fx;
+  const q = (path) => api('GET', path, null, adminCookie);
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+
+  // PHS-01 per-version months.
+  const ph = await q(`/api/reporting/phasing?year=${year}`);
+  const byV = id => (ph.data?.projects || []).find(p => p.versionId === id);
+  ok(ph.status === 200 && same(byV(a.vId)?.months, {
+    [`${year}-01`]: { hours: 20, amount: 2000 }, [`${year}-02`]: { hours: 20, amount: 2000 }, [`${year}-03`]: { hours: 10, amount: 1000 },
+  }), `PHS-01 /reporting/phasing A: Jan 20/2000, Feb 20/2000, Mar 10/1000, Dec of the year before clipped (got ${JSON.stringify(byV(a.vId)?.months)})`);
+  ok(same(byV(b.vId)?.months, { [`${year}-11`]: { hours: 10, amount: 500 }, [`${year}-12`]: { hours: 10, amount: 500 } }),
+    `PHS-01 /reporting/phasing B: Nov and Dec 10/500 in USD, next year's months clipped (got ${JSON.stringify(byV(b.vId)?.months)})`);
+  ok(byV(c.vId) && same(byV(c.vId).months, {}), `PHS-01 /reporting/phasing C (no dates): listed with months {} (got ${JSON.stringify(byV(c.vId))})`);
+
+  // PHS-02 totals in EUR.
+  const expTotals = Object.fromEntries(months.map(m => [m, { hours: 0, amount: 0 }]));
+  Object.assign(expTotals, {
+    [`${year}-01`]: { hours: 20, amount: 2000 }, [`${year}-02`]: { hours: 20, amount: 2000 }, [`${year}-03`]: { hours: 10, amount: 1000 },
+    [`${year}-11`]: { hours: 10, amount: 250 }, [`${year}-12`]: { hours: 10, amount: 250 },
+  });
+  ok(same(ph.data?.totals, expTotals) && ph.data?.totalsCurrency === 'EUR',
+    `PHS-02 /reporting/phasing totals: B converted at rate 2, totalsCurrency EUR (got ${JSON.stringify(ph.data?.totals)})`);
+
+  // PHS-03 project phasing.
+  const pp = await q(`/api/reporting/project-phasing?year=${year}`);
+  const proj = (pp.data?.projects || []).find(p => p.projectId === projectId);
+  const expProj = Object.fromEntries(months.map(m => [m, 0]));
+  expProj[`${year}-01`] = 1000; expProj[`${year}-02`] = 500;
+  ok(pp.status === 200 && same(proj?.months, expProj), `PHS-03 /reporting/project-phasing: Jan 1000, Feb 500, the rest 0 (got ${JSON.stringify(proj?.months)})`);
+  ok(same(pp.data?.totals, expProj), `PHS-03 /reporting/project-phasing totals equal (got ${JSON.stringify(pp.data?.totals)})`);
+
+  // PHS-04 the XLS export.
+  const XLSX = require('/tmp/node_modules/xlsx');
+  let wb = null;
+  try {
+    const res = await fetch(`${BASE}/api/exports/phasing?year=${year}`, { headers: { Cookie: adminCookie } });
+    if (res.status === 200) wb = XLSX.read(Buffer.from(await res.arrayBuffer()), { type: 'buffer' });
+  } catch (e) { fail(`PHS-04 FETCH ERROR: ${e.message}`); }
+  if (ok(!!wb, 'PHS-04 /exports/phasing → 200 workbook')) {
+    const aoa = name => wb.Sheets[name] ? XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1 }) : [];
+    const eur = aoa(`Phasing ${year} (€)`), hrs = aoa(`Phasing ${year} (h)`);
+    const rowOf = (sheet, name) => sheet.find(r => r[0] === name);
+    const nums = r => (r || []).slice(4);
+    ok(same(nums(eur[1]), [2000, 2000, 1000, 0, 0, 0, 0, 0, 0, 0, 250, 250, 5500]),
+      `PHS-04 € sheet TOTAL row (got ${JSON.stringify(eur[1])})`);
+    ok(nums(rowOf(eur, a.name))[12] === 5000 && nums(rowOf(eur, b.name))[12] === 500 && !rowOf(eur, c.name),
+      `PHS-04 € sheet: A total 5000, B total 500, no row for C (SIP) (got ${JSON.stringify(eur.slice(2))})`);
+    ok(same(nums(hrs[1]), [20, 20, 10, 0, 0, 0, 0, 0, 0, 0, 10, 10, 70]), `PHS-04 h sheet TOTAL row (got ${JSON.stringify(hrs[1])})`);
+  }
+
+  // PHS-05 admin only.
+  const plain = await getPlainUserCookie();
+  if (ok(!!plain, 'PHS-05 setup: a plain-user session')) {
+    for (const p of ['phasing', 'project-phasing']) {
+      const r = await api('GET', `/api/reporting/${p}?year=${year}`, null, plain);
+      ok(r.status === 403, `PHS-05 a plain user GET /api/reporting/${p} → 403 (got ${r.status})`);
+    }
+  }
+}
+
 // ── Clients ───────────────────────────────────────────────────────────────────
 
 async function testClients() {
@@ -7476,6 +7603,7 @@ async function main() {
     await testPipelineYears();
     await testPipelineTargets();
     await testPipelineSnapshots();
+    await testPhasingRoutes();
     await testStageWeights();
     await testClients();
     await testClientGroups();
