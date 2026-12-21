@@ -85,7 +85,7 @@ export function createRequestCounter() {
 
 // ---- Overview tiles and stage bar ----
 const STAGES_BAR = ['Committed', 'Anticipated', 'Expected', 'SIP'];
-const WEIGHT_ORDER = ['SIP', 'Expected', 'Anticipated', 'Committed'];
+const WEIGHT_ORDER = ['sip', 'expected', 'anticipated', 'committed'];
 const MINUS = '−';
 
 const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
@@ -223,7 +223,7 @@ export function buildStageBar(now, reading, currencies) {
 
   const segments = STAGES_BAR.map((stage) => {
     const st = now.stages[stage];
-    const w = now.weights[stage];
+    const w = now.weights[stage.toLowerCase()];
     const value = weighted ? cents(st.total * w / 100) : st.total;
     return {
       stage, count: st.count, value, pct: value / scale * 100,

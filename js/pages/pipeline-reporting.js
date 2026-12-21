@@ -91,13 +91,13 @@
       },
       weightsDiffer() {
         if (!this.then) return false;
-        return ['SIP', 'Expected', 'Anticipated', 'Committed'].some(k => this.now.weights[k] !== this.then.weights[k]);
+        return ['sip', 'expected', 'anticipated', 'committed'].some(k => this.now.weights[k] !== this.then.weights[k]);
       },
       weightedNote() {
         const w = this.now.weights;
         return this.weightsDiffer
           ? 'weights differ between these dates; each date keeps its own weights'
-          : 'weights ' + [w.SIP, w.Expected, w.Anticipated, w.Committed].join(' · ') + ' on both dates; not split by deal';
+          : 'weights ' + [w.sip, w.expected, w.anticipated, w.committed].join(' · ') + ' on both dates; not split by deal';
       },
       weightedDelta() { return Math.round((this.now.weighted - this.then.weighted) * 100) / 100; },
     },
@@ -174,6 +174,7 @@
         this.loading = true;
         this.error = null;
         this.now = this.then = this.nowDeals = this.thenDeals = null;
+        this.expanded = {};
         try {
           const stored = window.readStoredPipelineYear();
           const guess = url.year !== null && url.year !== undefined ? url.year : (stored !== null ? stored : this.currentYear);

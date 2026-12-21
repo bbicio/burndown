@@ -110,7 +110,7 @@ describe('yearPill and offersLabel', () => {
 
 // ---- tiles and stage bar ----
 const C = [{ code: 'EUR', symbol: '€', locale: 'it-IT' }];
-const W = (sip = 1) => ({ SIP: sip, Expected: 70, Anticipated: 90, Committed: 100 });
+const W = (sip = 1) => ({ sip, expected: 70, anticipated: 90, committed: 100 });
 const NOV = '2026-11-30';
 const DEC = '2026-12-17';
 const reading = (o = {}) => {
