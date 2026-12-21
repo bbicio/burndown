@@ -2,6 +2,8 @@
 // Pure view logic of pipeline-reporting.html: URL state, Compare candidates and default, year pill.
 // Native ES module with a window bridge per export; read the bridges only after DOMContentLoaded.
 import { resolvePipelineYear } from './pipeline-year.js?v=1';
+import { formatMoney, formatMoneyCompact, currencyInfo } from './money.js?v=7';
+import { formatDayText } from './dates.js?v=9';
 
 const READINGS = ['total', 'weighted'];
 
@@ -71,6 +73,163 @@ export function offersLabel(py) {
   return py.offers === 1 ? '1 offer' : py.offers + ' offers';
 }
 
+// ---- Overview tiles and stage bar ----
+const STAGES_BAR = ['Committed', 'Anticipated', 'Expected', 'SIP'];
+const WEIGHT_ORDER = ['SIP', 'Expected', 'Anticipated', 'Committed'];
+const MINUS = '−';
+
+const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
+const pct = (part, whole) => Math.round(part * 100 / whole);
+const dealWord = (n) => n + (n === 1 ? ' deal' : ' deals');
+const weightsText = (w) => WEIGHT_ORDER.map(k => w[k]).join(' · ');
+const sameWeights = (a, b) => WEIGHT_ORDER.every(k => a[k] === b[k]);
+const fourStageCount = (r) => STAGES_BAR.reduce((n, k) => n + (r.stages[k].count || 0), 0);
+
+// Signed change text. A zero (at whole euros) reads "No change vs …". `sign` overrides the direction of
+// the shown change (the gap tile shows the change of what it displays, not of target - amount).
+function moneyChange(delta, vs, tone, currencies) {
+  if (Math.round(Math.abs(delta)) === 0) return { text: 'No change ' + vs, arrow: null, tone: 'neutral' };
+  const up = delta > 0;
+  return {
+    text: (up ? '+ ' : MINUS + ' ') + formatMoney(Math.abs(delta), 'EUR', currencies, { rounded: true }) + ' ' + vs,
+    arrow: up ? '▲' : '▼',
+    tone: tone === 'neutral' ? 'neutral' : (tone === 'up' ? (up ? 'good' : 'bad') : (up ? 'bad' : 'good')),
+  };
+}
+
+function coverageText(c, currencies) {
+  return c.toLocaleString(currencyInfo('EUR', currencies).locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'x';
+}
+
+export function buildTiles({ now, then, reading, currencies }) {
+  const weighted = reading === 'weighted';
+  const vs = then ? 'vs ' + shortDay(then.asOf) : null;
+  const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
+  const target = now.target;
+  const thenTarget = then ? then.target : null;
+  const shown = weighted ? now.weighted : now.total;
+  const committed = now.stages.Committed;
+
+  let weightsNote = null;
+  if (weighted && then && !sameWeights(now.weights, then.weights)) {
+    weightsNote = 'Weights differ between these dates · each date is read with its own weights: '
+      + shortDay(then.asOf) + ' ' + weightsText(then.weights) + ' %, '
+      + shortDay(now.asOf) + ' ' + weightsText(now.weights) + ' %';
+  }
+
+  // target
+  const tTile = { key: 'target', label: 'Pipeline target', value: '', sub: '', link: null, change: null, over: false, note: null };
+  if (target) {
+    tTile.value = money(target.amount);
+    tTile.sub = 'In force since ' + formatDayText(target.effectiveDate);
+    if (thenTarget) tTile.change = moneyChange(target.amount - thenTarget.amount, vs, 'neutral', currencies);
+  } else {
+    tTile.value = 'No target set';
+    tTile.link = { text: 'Set it in Master Data', href: '/master-pipelines.html' };
+  }
+
+  // committed
+  const cTile = {
+    key: 'committed', label: 'Committed', value: money(committed.total),
+    sub: target ? pct(committed.total, target.amount) + '% of target · ' + dealWord(committed.count) : dealWord(committed.count),
+    link: null, change: null, over: false, note: null,
+  };
+  if (then) cTile.change = moneyChange(committed.total - then.stages.Committed.total, vs, 'up', currencies);
+
+  // amount
+  const aTile = {
+    key: 'amount', label: weighted ? 'Weighted amount' : 'Total amount', value: money(shown),
+    sub: weighted ? 'Weights ' + weightsText(now.weights) + ' %' : dealWord(fourStageCount(now)) + ' in four stages',
+    link: null, change: null, over: false, note: null,
+  };
+  if (then) aTile.change = moneyChange(shown - (weighted ? then.weighted : then.total), vs, 'up', currencies);
+
+  // coverage (always on total)
+  const covOk = target && typeof now.coverage === 'number';
+  const vTile = {
+    key: 'coverage', label: 'Coverage', value: covOk ? coverageText(now.coverage, currencies) : '—',
+    sub: 'Total amount / target · always on total', link: null, change: null, over: false, note: null,
+  };
+  if (covOk && then && thenTarget && typeof then.coverage === 'number') {
+    const d = Math.round(now.coverage * 100) - Math.round(then.coverage * 100);
+    if (d === 0) vTile.change = { text: 'No change ' + vs, arrow: null, tone: 'neutral' };
+    else {
+      vTile.change = {
+        text: (d > 0 ? '+' : MINUS) + coverageText(Math.abs(d) / 100, currencies) + ' ' + vs,
+        arrow: d > 0 ? '▲' : '▼',
+        tone: d > 0 ? 'good' : 'bad',
+      };
+    }
+  }
+
+  // to be identified / over target
+  const tbi = target && now.toBeIdentified ? now.toBeIdentified[weighted ? 'weighted' : 'total'] : null;
+  const over = !!(tbi && tbi.over);
+  const suffix = weighted ? 'weighted' : 'total';
+  const gTile = {
+    key: 'gap', label: (over ? 'Over target · ' : 'To be identified · ') + suffix, value: '—', sub: '',
+    link: null, change: null, over, note: null,
+  };
+  if (tbi) {
+    gTile.value = over ? '+ ' + money(tbi.surplus) : money(tbi.gap);
+    gTile.sub = over
+      ? pct(tbi.surplus, target.amount) + '% above target'
+      : pct(tbi.gap, target.amount) + '% of target still to find';
+    if (then && thenTarget) {
+      // favourable = a decrease of (target - amount shown); the text shows the change of the shown figure
+      const dm = (target.amount - shown) - (thenTarget.amount - (weighted ? then.weighted : then.total));
+      const c = moneyChange(over ? -dm : dm, vs, 'up', currencies);
+      if (c.arrow) c.tone = dm < 0 ? 'good' : 'bad';
+      gTile.change = c;
+    }
+    if (thenTarget && thenTarget.amount !== target.amount) {
+      gTile.note = 'Target changed ' + formatMoneyCompact(thenTarget.amount, 'EUR', currencies) + ' → '
+        + formatMoneyCompact(target.amount, 'EUR', currencies) + ' on ' + formatDayText(target.effectiveDate)
+        + ': part of this change is the target, not the deals';
+    } else if (then && !thenTarget) {
+      gTile.note = 'Target set on ' + formatDayText(target.effectiveDate);
+    }
+  }
+
+  return { tiles: [tTile, cTile, aTile, vTile, gTile], weightsNote };
+}
+
+export function buildStageBar(now, reading, currencies) {
+  const weighted = reading === 'weighted';
+  const target = now.target;
+  const shown = weighted ? now.weighted : now.total;
+  const cents = (n) => Math.round(n * 100) / 100;
+  const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
+  const dealCount = fourStageCount(now);
+  const scale = Math.max(target ? target.amount : 0, shown) * 1.04;
+
+  const base = {
+    empty: dealCount === 0, scale, achievement: null, segments: [], gap: null,
+    target: target && scale > 0 ? { label: 'Target ' + formatMoneyCompact(target.amount, 'EUR', currencies), pct: target.amount / scale * 100 } : null,
+    ariaLabel: (weighted ? 'Weighted amount ' : 'Total amount ') + money(shown)
+      + (target ? ' against target ' + money(target.amount) : ' with no target set'),
+  };
+  if (dealCount === 0) return { ...base, scale: 0, target: null };
+
+  const segments = STAGES_BAR.map((stage) => {
+    const st = now.stages[stage];
+    const w = now.weights[stage];
+    const value = weighted ? cents(st.total * w / 100) : st.total;
+    return {
+      stage, count: st.count, value, pct: value / scale * 100,
+      legend: weighted ? '(' + money(st.total) + ' × ' + w + '%)' : '',
+    };
+  });
+  const tbi = target && now.toBeIdentified ? now.toBeIdentified[weighted ? 'weighted' : 'total'] : null;
+  return {
+    ...base,
+    segments,
+    achievement: target ? pct(shown, target.amount) + '%' : null,
+    gap: tbi && !tbi.over && tbi.gap > 0 ? { value: tbi.gap, pct: tbi.gap / scale * 100 } : null,
+    ariaLabel: base.ariaLabel + ': ' + segments.map(s => s.stage + ' ' + money(s.value) + ' (' + dealWord(s.count) + ')').join(', '),
+  };
+}
+
 if (typeof window !== 'undefined') {
   window.parseReportingUrl = parseReportingUrl;
   window.resolveReportingState = resolveReportingState;
@@ -79,4 +238,6 @@ if (typeof window !== 'undefined') {
   window.defaultCompare = defaultCompare;
   window.yearPill = yearPill;
   window.offersLabel = offersLabel;
+  window.buildTiles = buildTiles;
+  window.buildStageBar = buildStageBar;
 }
