@@ -15,12 +15,21 @@ const newestFirst = (...a) => a.slice().sort((x, y) => (y.asOf + y.takenAt).loca
 describe('parseReportingUrl', () => {
   it('reads the raw values', () => {
     expect(parseReportingUrl('?year=2027&asOf=abc&compare=def&reading=weighted&tab=overview'))
-      .toEqual({ year: 2027, asOf: 'abc', compare: 'def', reading: 'weighted', tab: 'overview' });
+      .toEqual({
+        year: 2027, asOf: 'abc', compare: 'def', reading: 'weighted', tab: 'overview',
+        evo: null, mix: null, ondemand: null, lost: null,
+      });
   });
   it('gives null for a non four-digit year and for missing values', () => {
     expect(parseReportingUrl('?year=abc').year).toBeNull();
     expect(parseReportingUrl('?year=20271').year).toBeNull();
-    expect(parseReportingUrl('')).toEqual({ year: null, asOf: null, compare: null, reading: null, tab: null });
+    expect(parseReportingUrl('')).toEqual({
+      year: null, asOf: null, compare: null, reading: null, tab: null, evo: null, mix: null, ondemand: null, lost: null,
+    });
+  });
+  it('reads the Evolution card parameters', () => {
+    expect(parseReportingUrl('?evo=lines&mix=1&ondemand=1&lost=1'))
+      .toMatchObject({ evo: 'lines', mix: '1', ondemand: '1', lost: '1' });
   });
 });
 
@@ -64,7 +73,18 @@ describe('resolveReportingState', () => {
   });
   it('falls back on hostile or wrong values', () => {
     const st = resolveReportingState({ ...base, url: url({ asOf: '<script>', compare: 'nope', reading: 'WEIGHTED', tab: 'clients' }) });
-    expect(st).toEqual({ year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview' });
+    expect(st).toEqual({
+      year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview',
+      evo: { view: 'stacked', mix: false, onRequest: false, lost: false },
+    });
+  });
+  it('resolves the Evolution parameters and falls back on unknown values', () => {
+    const evo = (o) => resolveReportingState({ ...base, url: url(o) }).evo;
+    expect(evo({ evo: 'lines', mix: '1', ondemand: '1', lost: '1' }))
+      .toEqual({ view: 'lines', mix: true, onRequest: true, lost: true });
+    expect(evo({ evo: 'table' }).view).toBe('table');
+    expect(evo({ evo: 'pie', mix: 'yes', ondemand: 'true', lost: '0' }))
+      .toEqual({ view: 'stacked', mix: false, onRequest: false, lost: false });
   });
   it('resolves tab: snapshots only for snapshots, overview otherwise', () => {
     const tab = (t) => resolveReportingState({ ...base, url: url(t === undefined ? {} : { tab: t }) }).tab;
@@ -104,6 +124,23 @@ describe('reportingSearch', () => {
     expect(reportingSearch({ ...st, tab: 'overview' }, snaps)).toBe('?year=2027');
     expect(reportingSearch({ ...st, tab: undefined }, snaps)).toBe('?year=2027');
   });
+  it('writes the Evolution parameters after the current ones, only when not default', () => {
+    const evo = (o) => ({ view: 'stacked', mix: false, onRequest: false, lost: false, ...o });
+    expect(reportingSearch({ ...st, evo: evo({}) }, snaps)).toBe('?year=2027');
+    expect(reportingSearch({ ...st, evo: evo({ view: 'stacked' }) }, snaps)).toBe('?year=2027');
+    expect(reportingSearch({ ...st, evo: evo({ view: 'lines', mix: true, onRequest: true, lost: true }) }, snaps))
+      .toBe('?year=2027&evo=lines&mix=1&ondemand=1&lost=1');
+    expect(reportingSearch({ ...st, reading: 'weighted', tab: 'snapshots', evo: evo({ view: 'table' }) }, snaps))
+      .toBe('?year=2027&reading=weighted&tab=snapshots&evo=table');
+  });
+  it('round-trips the Evolution parameters', () => {
+    const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
+    const s = '?year=2027&evo=lines&mix=1&ondemand=1&lost=1';
+    const state = resolveReportingState({ ...base2, url: parseReportingUrl(s) });
+    expect(reportingSearch(state, snaps)).toBe(s);
+    const bad = resolveReportingState({ ...base2, url: parseReportingUrl('?year=2027&evo=pie&mix=yes') });
+    expect(reportingSearch(bad, snaps)).toBe('?year=2027');
+  });
 });
 
 describe('yearPill and offersLabel', () => {
@@ -111,7 +148,8 @@ describe('yearPill and offersLabel', () => {
     expect(yearPill({ year: 2028, active: false }, 2026)).toBe('Hidden');
     expect(yearPill({ year: 2025, active: true }, 2026)).toBe('Closed');
     expect(yearPill({ year: 2026, active: true }, 2026)).toBe('Current');
-    expect(yearPill({ year: 2027, active: true }, 2026)).toBe('Current');
+    expect(yearPill({ year: 2027, active: true }, 2026)).toBe('Upcoming');
+    expect(yearPill({ year: 2027, active: false }, 2026)).toBe('Hidden');
   });
   it('words the offers like the pipeline board', () => {
     expect(offersLabel({ offers: 1 })).toBe('1 offer');
