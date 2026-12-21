@@ -249,7 +249,12 @@
       if (typeof window.matchMedia === 'function') {
         this._phoneQuery = window.matchMedia(PHONE_QUERY);
         this.phone = this._phoneQuery.matches;
-        this._onPhoneChange = e => { this.phone = e.matches; if (e.matches) this.hoverDetail = null; };
+        this._onPhoneChange = e => {
+          this.phone = e.matches;
+          if (!e.matches) return;
+          this.hoverDetail = null;
+          if (this.pinnedDetail) this.$nextTick(() => this.focusSheet());   // the region has become the sheet
+        };
         this._phoneQuery.addEventListener('change', this._onPhoneChange);
       }
 
@@ -283,6 +288,8 @@
     // The page behind the bottom sheet does not scroll while it is open.
     watch: {
       sheetOpen(open) { document.body.classList.toggle('pr-sheet-open', open); },
+      // a pinned item that is no longer drawn (its snapshot option or view went away) is dropped, not kept hidden
+      detailModel(model) { if (!model && this.pinnedDetail && this.series && !this.loading) this.pinnedDetail = null; },
     },
 
     // The chart is drawn 1 unit = 1 px: its card is observed once rendered (it appears with the first reading).

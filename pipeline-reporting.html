@@ -397,7 +397,7 @@
       <template v-if="pinnedDetail && detailModel">
         <div v-if="phone" class="pr-sheet-scrim" @mousedown.self="closeDetail"></div>
         <section id="pr-evo-detail" class="pr-card pr-evo-detail" :class="{ 'is-sheet': phone }" :role="phone ? 'dialog' : 'region'"
-                 aria-labelledby="pr-evo-detail-title" :aria-modal="phone ? 'true' : null" @keydown="onSheetKeydown">
+                 :aria-label="detailModel.title + ' detail'" :aria-modal="phone ? 'true' : null" @keydown="onSheetKeydown">
           <div class="pr-card-head">
             <h2 id="pr-evo-detail-title" class="pr-h2">{{ detailModel.title }}</h2>
             <span class="pr-card-sub">{{ readingName }} reading</span>
@@ -698,6 +698,6 @@
 <script type="module" src="js/lib/pipeline-evolution-chart.js?v=5"></script>
 <script type="module" src="js/lib/pipeline-evolution-lines.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=11"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=12"></script>
 </body>
 </html>

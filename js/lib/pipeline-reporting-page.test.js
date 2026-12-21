@@ -478,7 +478,7 @@ describe('pipeline-reporting.html Evolution column detail source', () => {
     expect(at).toBeLessThan(page.indexOf('<!-- movements -->'));
     const block = page.slice(at - 200, page.indexOf('<!-- movements -->'));
     expect(block).toContain(":role=\"phone ? 'dialog' : 'region'\"");
-    expect(block).toContain('aria-labelledby="pr-evo-detail-title"');
+    expect(block).toContain(":aria-label=\"detailModel.title + ' detail'\"");
     expect(block).toContain(':aria-modal="phone ? \'true\' : null"');
     expect(block).toContain('{{ detailModel.title }}');
     expect(block).toContain('ref="detailClose"');
@@ -598,6 +598,32 @@ describe('pipeline-reporting Evolution column detail behaviour', () => {
     ctx.pinnedDetail = 'snap-1';
     ctx.selectYear(2025);
     expect(ctx.pinnedDetail).toBeNull();
+  });
+
+  it('names the region "<title> detail" through its aria-label binding', () => {
+    expect(page).toContain(":aria-label=\"detailModel.title + ' detail'\"");
+    expect(page).not.toContain('aria-labelledby="pr-evo-detail-title"');
+  });
+
+  it('the sheetOpen watcher sets the body class on open and removes it on close', () => {
+    document.body.className = '';
+    opts.watch.sheetOpen(true);
+    expect(document.body.classList.contains('pr-sheet-open')).toBe(true);
+    opts.watch.sheetOpen(false);
+    expect(document.body.classList.contains('pr-sheet-open')).toBe(false);
+    // closeDetail and an As of change both end with sheetOpen false: the pin is null
+    const ctx = instance({ pinnedDetail: 'a', phone: true });
+    ctx.closeDetail();
+    expect(opts.computed.sheetOpen.call({ phone: true, pinnedDetail: ctx.pinnedDetail, detailModel: { title: 't' } })).toBe(false);
+  });
+
+  it('drops a pinned item that is no longer drawn, but not while loading', () => {
+    const ctx = { pinnedDetail: 'or-1', series: { months: [] }, loading: false };
+    opts.watch.detailModel.call(ctx, null);
+    expect(ctx.pinnedDetail).toBeNull();
+    const loading = { pinnedDetail: 'or-1', series: null, loading: true };
+    opts.watch.detailModel.call(loading, null);
+    expect(loading.pinnedDetail).toBe('or-1');
   });
 
   it('keeps Tab on the close button while the sheet is open', () => {
