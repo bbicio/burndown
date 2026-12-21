@@ -4,6 +4,9 @@
   // Detail: docs/pages/pipeline-reporting.md.
 
   const FALLBACK_CURRENCIES = [{ code: 'EUR', symbol: '€', locale: 'it-IT', name: 'Euro', active: true }];
+  const FAILED_ERROR_MAX = 160;   // the banner shows this many characters of the recorded error; the title has all of it
+  const TAB_ORDER = ['overview', 'clients', 'phasing', 'snapshots'];
+  const TAB_SELECTABLE = ['overview', 'snapshots'];   // Clients and Phasing are not built yet
 
   Vue.createApp({
     data() {
@@ -26,6 +29,10 @@
         todayIso: null,          // the date of the live reading, once one has been loaded
         openMenu: null,          // 'year' | 'asof' | 'compare' | null
         expanded: {},            // Movements rows opened, by row key
+        targets: {},             // target history by year number, newest first (Api.pipelineYears.targets)
+        statusMessage: '',       // the role="status" line above the body; cleared by every selection
+        retrying: false,         // the failed month-end Retry is in flight
+        retryMessage: '',        // the refusal shown under the failed month-end banner
       };
     },
 
@@ -100,6 +107,21 @@
           : 'weights ' + [w.sip, w.expected, w.anticipated, w.committed].join(' · ') + ' on both dates; not split by deal';
       },
       weightedDelta() { return Math.round((this.now.weighted - this.then.weighted) * 100) / 100; },
+
+      // ── Snapshots tab, Target history, failed month-end banner ──
+      snapshotRows() { return window.buildSnapshotRows(this.snapshots, this.failedMonthEnd, this.currencies); },
+      targetRevisions() { return this.targets[this.state.year] || []; },
+      failedDayText() { return this.failedMonthEnd ? window.formatDayText(this.failedMonthEnd.asOf) : ''; },
+      failedDayShort() { return this.failedDayText.replace(/, \d{4}$/, ''); },
+      // "Dec 1, 00:05": the attempt's Europe/Rome time, from the failed row of the table (no year)
+      failedAttemptText() {
+        const row = this.snapshotRows.find(r => r.failed);
+        return row ? row.takenText.replace('Attempted ', '').replace(/, \d{4} · /, ', ') : '';
+      },
+      failedErrorText() {
+        const e = this.failedMonthEnd ? String(this.failedMonthEnd.error || '') : '';
+        return e.length > FAILED_ERROR_MAX ? e.slice(0, FAILED_ERROR_MAX - 1) + '…' : e;
+      },
     },
 
     async created() {
@@ -107,6 +129,7 @@
       this._counter = window.createRequestCounter();
       this._snapshotCache = new Map();   // year -> { snapshots, failedMonthEnd }
       this._readingCache = new Map();    // `${year}|${asOf}` -> { reading, deals }
+      this._historyCache = new Map();    // costGridId -> deal history (filled by the drawer)
       this._userReading = null;          // the Total / Weighted choice made on this page
       this._lastUrl = window.parseReportingUrl(window.location.search);
 
@@ -161,6 +184,34 @@
         return this._readingCache.get(key);
       },
 
+      // The target history of a year, from the memory cache or `Api.pipelineYears.targets`. A year the list does
+      // not know has no history.
+      async getTargets(year, years) {
+        if (this.targets[year]) return this.targets[year];
+        const py = years.find(y => y.year === year);
+        return py ? Api.pipelineYears.targets(py.id) : [];
+      },
+
+      // After a write (Take snapshot, Retry): the snapshot lists of every year (snapshots are global), the live
+      // readings and the drawer's histories are stale; a snapshot's own readings never change and stay cached.
+      invalidateAfterWrite() {
+        this._snapshotCache.clear();
+        for (const key of [...this._readingCache.keys()]) if (key.endsWith('|today')) this._readingCache.delete(key);
+        this._historyCache.clear();
+      },
+
+      // The URL of the current selection with its Compare spelled out, so a reload keeps it.
+      currentUrl() {
+        const s = this.state;
+        return { year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null };
+      },
+
+      // Drops what a write made stale and loads the current selection again, keeping the chosen Compare.
+      reloadAfterWrite() {
+        this.invalidateAfterWrite();
+        return this.load(this.currentUrl());
+      },
+
       syncUrl() {
         history.replaceState(null, '', window.reportingSearch(this.state, this.snapshots));
       },
@@ -208,11 +259,13 @@
           this.ready = true;
           this.syncUrl();
 
-          const [nowR, thenR] = await Promise.all([
+          const [nowR, thenR, targetList] = await Promise.all([
             this.getReading(state.year, state.asOf),
             state.compare ? this.getReading(state.year, state.compare) : null,
+            this.getTargets(state.year, years),
           ]);
           if (!latest()) return;
+          this.targets = { ...this.targets, [state.year]: targetList };
           this.now = nowR.reading;
           this.nowDeals = nowR.deals;
           this.then = thenR ? thenR.reading : null;
@@ -228,26 +281,88 @@
 
       retry() { return this.load(this._lastUrl); },
 
+      // Every selection keeps the tab it was made on and clears the status line and the Retry message.
       selectYear(year) {
         this.closeMenu(true);
+        this.statusMessage = ''; this.retryMessage = '';
         if (year === this.state.year) return;
         window.storePipelineYear(year);
         this.snapshots = [];
+        this.failedMonthEnd = null;
         this.state = { ...this.state, year, asOf: 'today', compare: null };
-        return this.load({ year, asOf: null, compare: null, reading: this.state.reading, tab: null });
+        return this.load({ ...this.currentUrl(), year, asOf: null, compare: null });
       },
       selectAsOf(asOf) {
         this.closeMenu(true);
+        this.statusMessage = ''; this.retryMessage = '';
         if (asOf === this.state.asOf) return;
         this.state = { ...this.state, asOf, compare: null };
-        return this.load({ year: this.state.year, asOf: asOf === 'today' ? null : asOf, compare: null, reading: this.state.reading, tab: null });
+        return this.load({ ...this.currentUrl(), asOf: asOf === 'today' ? null : asOf, compare: null });
       },
       selectCompare(compare) {
         this.closeMenu(true);
+        this.statusMessage = ''; this.retryMessage = '';
         if (compare === this.state.compare) return;
         this.state = { ...this.state, compare };
-        return this.load({ year: this.state.year, asOf: this.state.asOf === 'today' ? null : this.state.asOf, compare, reading: this.state.reading, tab: null });
+        return this.load({ ...this.currentUrl(), compare });
       },
+
+      // ── tabs (WAI-ARIA tabs, manual activation) ──
+      // Changes the tab and the URL, loads nothing. Clients and Phasing are not selectable.
+      selectTab(tab) {
+        if (!TAB_SELECTABLE.includes(tab) || tab === this.state.tab) return;
+        this.state = { ...this.state, tab };
+        this.syncUrl();
+      },
+      // ←/→ move the focus between the four tabs (wrapping), Home/End go to the first/last; Enter and Space
+      // activate through the button's own click.
+      onTabKeydown(e) {
+        const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        if (!keys.includes(e.key)) return;
+        e.preventDefault();
+        const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+        const at = Math.max(0, tabs.indexOf(document.activeElement));
+        const last = TAB_ORDER.length - 1;
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? last
+          : e.key === 'ArrowRight' ? (at + 1) % TAB_ORDER.length : (at + last) % TAB_ORDER.length;
+        if (tabs[next]) tabs[next].focus();
+      },
+
+      // ── failed month-end Retry ──
+      async retryMonthEnd() {
+        if (this.retrying) return;
+        this.retrying = true;
+        this.retryMessage = '';
+        const asOfText = this.failedDayText;
+        try {
+          const out = await window.apiSave('POST', '/pipeline-snapshots/retry');
+          if (out.kind === 'ok') {
+            await this.reloadAfterWrite();
+            this.statusMessage = 'Month-end snapshot of ' + asOfText + ' taken.';
+          } else if (out.kind === 'error' && out.status === 409 && out.data && out.data.code === 'SNAPSHOT_EXISTS') {
+            await this.reloadAfterWrite();
+            this.statusMessage = 'The ' + asOfText + ' month-end snapshot already exists.';
+          } else if (out.kind === 'error' && out.status === 409 && out.data && out.data.code === 'SNAPSHOT_BUSY') {
+            this.retryMessage = out.message;
+          } else {
+            // the attempt may have failed again: the reloaded list carries the new error
+            this.retryMessage = out.message;
+            await this.reloadAfterWrite();
+          }
+        } finally {
+          this.retrying = false;
+        }
+      },
+
+      // ── Snapshots tab / Target history helpers ──
+      dayText(iso) { return window.formatDayText(iso); },
+      kindPill(r) { return r.kind === 'on_request' ? 'On request' : 'Month-end'; },
+      kindClass(r) { return r.kind === 'on_request' ? 'is-on-request' : 'is-month-end'; },
+      enteredText(rev) {
+        const day = new Date(rev.enteredAt).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
+        return 'Entered ' + window.formatDayText(day) + (rev.enteredBy && rev.enteredBy.name ? ' by ' + rev.enteredBy.name : '');
+      },
+      previousTarget(rev) { return rev.change === null || rev.change === undefined ? null : rev.amount - rev.change; },
       backToToday() { return this.selectAsOf('today'); },
       // Total / Weighted changes what is shown, not what is loaded: no request.
       setReading(reading) {

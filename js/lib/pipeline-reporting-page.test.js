@@ -17,16 +17,14 @@ describe('pipeline-reporting.html source', () => {
     expect(page).not.toContain('v-html');
   });
 
-  it('shows the three later tabs disabled with a tooltip and no Take snapshot', () => {
-    for (const tab of ['Clients', 'Phasing', 'Snapshots']) {
-      const m = new RegExp('<[^>]*role="tab"[^>]*>\\s*' + tab + '\\s*<').exec(page);
+  it('shows Clients and Phasing disabled with a tooltip and no activation handler', () => {
+    for (const tab of ['Clients', 'Phasing']) {
+      const m = new RegExp('<button[^>]*role="tab"[^>]*>\\s*' + tab + '\\s*<').exec(page);
       expect(m, tab).not.toBeNull();
       expect(m[0], tab).toContain('aria-disabled="true"');
       expect(m[0], tab).toContain('title="Coming soon"');
-      expect(m[0], tab).toContain('tabindex="0"');
+      expect(m[0], tab).not.toMatch(/@click|@keydown/);
     }
-    expect(page).not.toContain('Take snapshot');
-    expect(page).not.toContain('Take first snapshot');
   });
 
   it('sends a non-admin back to the pipeline right after initNav', () => {
@@ -109,6 +107,88 @@ describe('pipeline-reporting.html Overview source', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).toContain('.pr-tiles');
     expect(css).toContain('.pr-movement');
+  });
+});
+
+describe('pipeline-reporting.html tabs, Snapshots tab and failed month-end banner source', () => {
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+
+  it('has four tabs with id and aria-controls, a roving tabindex and arrow-key handling on the tablist', () => {
+    const tablist = /<div[^>]*role="tablist"[^>]*>/.exec(page);
+    expect(tablist).not.toBeNull();
+    expect(tablist[0]).toContain('@keydown="onTabKeydown"');
+    for (const [id, panel] of [['pr-tab-overview', 'pr-panel-overview'], ['pr-tab-clients', 'pr-panel-clients'],
+      ['pr-tab-phasing', 'pr-panel-phasing'], ['pr-tab-snapshots', 'pr-panel-snapshots']]) {
+      const m = new RegExp('<button[^>]*role="tab"[^>]*id="' + id + '"[^>]*>|<button[^>]*id="' + id + '"[^>]*role="tab"[^>]*>').exec(page);
+      expect(m, id).not.toBeNull();
+      expect(m[0], id).toContain('aria-controls="' + panel + '"');
+    }
+    expect(page.match(/:tabindex="/g).length).toBeGreaterThanOrEqual(4);
+    expect(page).toContain(":tabindex=\"state.tab === 'overview' ? 0 : -1\"");
+    expect(page).toContain(":tabindex=\"state.tab === 'snapshots' ? 0 : -1\"");
+    for (const k of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) expect(script, k).toContain(k);
+    expect(script).toContain('selectTab(');
+  });
+
+  it('has two tabpanels labelled by their tab', () => {
+    expect(page.match(/role="tabpanel"/g)).toHaveLength(2);
+    expect(page).toMatch(/role="tabpanel"[^>]*aria-labelledby="pr-tab-overview"|aria-labelledby="pr-tab-overview"[^>]*role="tabpanel"/);
+    expect(page).toMatch(/role="tabpanel"[^>]*aria-labelledby="pr-tab-snapshots"|aria-labelledby="pr-tab-snapshots"[^>]*role="tabpanel"/);
+  });
+
+  it('puts the failed month-end banner outside both panels, only for As of Today, error text bound as text with a title', () => {
+    const banner = page.indexOf('class="pr-banner is-warn pr-failed-banner"');
+    expect(banner).toBeGreaterThan(-1);
+    const firstPanel = page.indexOf('role="tabpanel"');
+    expect(banner).toBeLessThan(firstPanel);
+    const tag = page.slice(page.lastIndexOf('<div', banner), banner + 200);
+    expect(tag).toContain("state.asOf === 'today'");
+    expect(page).toContain('{{ failedErrorText }}');
+    expect(page).toContain(':title="failedMonthEnd.error"');
+    expect(script).toContain('160');
+    expect(page).not.toContain('v-html');
+  });
+
+  it('retries with apiSave POST /pipeline-snapshots/retry and handles the three outcomes', () => {
+    expect(script).toContain("window.apiSave('POST', '/pipeline-snapshots/retry')");
+    expect(script).toContain('SNAPSHOT_EXISTS');
+    expect(script).toContain('SNAPSHOT_BUSY');
+    expect(page).toMatch(/Retry snapshot/);
+    expect(page).toMatch(/:disabled="retrying"/);
+    expect(script).toContain('invalidateAfterWrite()');
+    expect(page).not.toMatch(/\bfetch\(|apiFetch/);
+    expect(script).not.toMatch(/\bfetch\(|apiFetch\(/);
+  });
+
+  it('exposes the extension points of the later tasks', () => {
+    for (const s of ['selectTab(', 'invalidateAfterWrite()', 'this._historyCache', 'statusMessage', 'targets:', 'Api.pipelineYears.targets(']) {
+      expect(script, s).toContain(s);
+    }
+    expect(page).toMatch(/role="status"[^>]*>\s*\{\{ statusMessage \}\}/);
+  });
+
+  it('renders the snapshot table from buildSnapshotRows with text bindings only', () => {
+    expect(script).toContain('window.buildSnapshotRows(');
+    expect(page).toContain('No snapshots yet.');
+    expect(page).toContain('Snapshots are taken at every month-end and on request. They are never edited or deleted.');
+    expect(page).toContain('Weights are shown as SIP · Expected · Anticipated · Committed, in %. Each snapshot is read with the weights it was taken with.');
+    expect(page).toContain('{{ r.label }}');
+    expect(page).toContain('Target history');
+    expect(page).toContain('Initial target · set when the pipeline was created');
+    expect(page).toContain('Set it in Master Data');
+    expect(page).not.toMatch(/innerHTML|insertAdjacentHTML/);
+  });
+
+  it('clears the status line on every selection', () => {
+    for (const fn of ['selectYear', 'selectAsOf', 'selectCompare']) {
+      const i = script.indexOf(fn + '(');
+      expect(script.slice(i, i + 260), fn).toContain("this.statusMessage = ''");
+    }
+  });
+
+  it('keeps the new CSS on tokens', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    for (const c of ['.pr-snap-table', '.pr-snap-card', '.pr-target-card', '.pr-failed-banner']) expect(css, c).toContain(c);
   });
 });
 
