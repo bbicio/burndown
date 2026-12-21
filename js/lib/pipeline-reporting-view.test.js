@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseReportingUrl, resolveReportingState, reportingSearch,
-  compareCandidates, defaultCompare, yearPill, offersLabel, buildTiles, buildStageBar,
+  compareCandidates, defaultCompare, yearPill, offersLabel, buildTiles, buildStageBar, buildSnapshotRows,
 } from './pipeline-reporting-view.js';
 
 const S = (id, asOf, kind, takenAt) => ({ id, asOf, kind, label: null, takenAt: takenAt || asOf + 'T20:00:00Z' });
@@ -66,6 +66,14 @@ describe('resolveReportingState', () => {
     const st = resolveReportingState({ ...base, url: url({ asOf: '<script>', compare: 'nope', reading: 'WEIGHTED', tab: 'clients' }) });
     expect(st).toEqual({ year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview' });
   });
+  it('resolves tab: snapshots only for snapshots, overview otherwise', () => {
+    const tab = (t) => resolveReportingState({ ...base, url: url(t === undefined ? {} : { tab: t }) }).tab;
+    expect(tab('snapshots')).toBe('snapshots');
+    expect(tab('clients')).toBe('overview');
+    expect(tab('phasing')).toBe('overview');
+    expect(tab('<script>')).toBe('overview');
+    expect(tab(undefined)).toBe('overview');
+  });
   it('accepts valid values', () => {
     const st = resolveReportingState({ ...base, url: url({ asOf: 'nov', compare: 'oct', reading: 'weighted' }) });
     expect(st).toMatchObject({ asOf: 'nov', compare: 'oct', reading: 'weighted' });
@@ -90,6 +98,11 @@ describe('reportingSearch', () => {
     expect(reportingSearch({ ...st, reading: 'weighted' }, snaps)).toBe('?year=2027&reading=weighted');
     expect(reportingSearch({ ...st, asOf: 'nov', compare: 'oct' }, snaps)).toBe('?year=2027&asOf=nov');
     expect(reportingSearch({ ...st, compare: 'oct' }, snaps)).toBe('?year=2027&compare=oct');
+  });
+  it('adds tab=snapshots only for that tab', () => {
+    expect(reportingSearch({ ...st, tab: 'snapshots' }, snaps)).toBe('?year=2027&tab=snapshots');
+    expect(reportingSearch({ ...st, tab: 'overview' }, snaps)).toBe('?year=2027');
+    expect(reportingSearch({ ...st, tab: undefined }, snaps)).toBe('?year=2027');
   });
 });
 
@@ -304,5 +317,50 @@ describe('buildStageBar', () => {
     const b = buildStageBar(reading({ stages, total: 0, weighted: 0 }), 'total', C);
     expect(b.empty).toBe(true);
     expect(b.segments).toEqual([]);
+  });
+});
+
+describe('buildSnapshotRows', () => {
+  const W = { sip: 1, expected: 70, anticipated: 90, committed: 100 };
+  const snap = (o) => ({
+    id: 'x', asOf: '2026-11-30', kind: 'month_end', label: null, takenAt: '2026-11-30T20:00:00Z',
+    takenBy: { id: 'u1', name: 'Ada Lovelace' }, late: false, phasingRecorded: true, weights: W,
+    deals: 4, total: 15500000, weighted: 8112050, stages: {}, ...o,
+  });
+  it('maps a snapshot to a row, newest first as given', () => {
+    const rows = buildSnapshotRows([snap({ id: 'a', asOf: '2026-12-10', kind: 'on_request', label: 'Mid-month', takenAt: '2026-12-10T09:05:00Z', late: true })], null, C);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      key: 'a', asOfText: 'Dec 10, 2026', kind: 'on_request', kindText: 'On request', late: true, failed: false,
+      label: 'Mid-month', takenText: 'Dec 10, 2026 · 10:05', takenBy: 'Ada Lovelace', deals: 4, weights: '1 · 70 · 90 · 100',
+    });
+    expect(rows[0].total).toBe(15500000);
+    expect(rows[0].weighted).toBe(8112050);
+  });
+  it('shows Automatic without takenBy and Month end for month_end', () => {
+    const r = buildSnapshotRows([snap({ takenBy: null })], null, C)[0];
+    expect(r.takenBy).toBe('Automatic');
+    expect(r.kindText).toBe('Month end');
+  });
+  it('shows the Rome day and time of takenAt (23:30 UTC is the next day)', () => {
+    const r = buildSnapshotRows([snap({ takenAt: '2026-11-30T23:30:00Z' })], null, C)[0];
+    expect(r.takenText).toBe('Dec 1, 2026 · 00:30');
+  });
+  it('places the failed month end between two snapshots by date', () => {
+    const list = [snap({ id: 'dec', asOf: '2026-12-10' }), snap({ id: 'oct', asOf: '2026-10-31' })];
+    const rows = buildSnapshotRows(list, { asOf: '2026-11-30', attemptedAt: '2026-12-01T02:00:00Z', error: 'boom' }, C);
+    expect(rows.map(r => r.key)).toEqual(['dec', 'failed-2026-11-30', 'oct']);
+    const f = rows[1];
+    expect(f).toMatchObject({ failed: true, kind: 'month_end', label: 'boom', takenText: 'Attempted Dec 1, 2026 · 03:00', asOfText: 'Nov 30, 2026' });
+    expect(f.total).toBeNull();
+    expect(f.weighted).toBeNull();
+    expect(f.deals).toBeNull();
+    expect(f.weights).toBeNull();
+  });
+  it('puts the failed row last when older than every snapshot, and handles no snapshots', () => {
+    const f = { asOf: '2026-09-30', attemptedAt: '2026-10-01T02:00:00Z', error: 'e' };
+    expect(buildSnapshotRows([snap({ id: 'a' })], f, C).map(r => r.key)).toEqual(['a', 'failed-2026-09-30']);
+    expect(buildSnapshotRows([], f, C).map(r => r.key)).toEqual(['failed-2026-09-30']);
+    expect(buildSnapshotRows([], null, C)).toEqual([]);
   });
 });
