@@ -1169,6 +1169,7 @@ Append-only, no `PUT`/`PATCH`/`DELETE`; detail in `docs/api/pipeline-snapshots.m
 | POST | /api/pipeline-snapshots/retry | admin | Month-end snapshot of the last month end; `201`, `409 SNAPSHOT_EXISTS`, `409 SNAPSHOT_BUSY` |
 | GET | /api/pipeline-reporting/reading?year=&asOf= | admin | Per-stage counts and totals, `total`, `weighted`, target in force at `asOf`, `coverage`, `toBeIdentified`; `asOf` = `today` or a snapshot id (`404` otherwise) |
 | GET | /api/pipeline-reporting/deals?year=&asOf= | admin | The deal rows of a snapshot or live, Canceled included |
+| GET | /api/pipeline-reporting/phasing?year=&asOf=&kind= | admin | Monthly phasing of the year's proposals (`kind=proposal`) or projects (`kind=project`) as of a snapshot or today, Canceled listed but out of the totals; `400` for a bad `year`/`kind`, `404` for an unknown `asOf` |
 
 ### Client Groups
 
