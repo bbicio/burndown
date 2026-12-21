@@ -27,7 +27,7 @@ describe('costgrid.html role rate input', () => {
     expect(inp).not.toContain('readMoneyInput');
     expect(inp).not.toContain('role.rate');
     expect(blur).toContain('window.commitMoneyCell(');
-    expect(html).toContain('<script type="module" src="js/lib/cg-rates.js?v=3"></script>');
+    expect(html).toContain('<script type="module" src="js/lib/cg-rates.js?v=4"></script>');
   });
 
   it('shows the invalid text kept for a role when the cell is not focused', () => {

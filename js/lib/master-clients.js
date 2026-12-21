@@ -2,7 +2,7 @@
 // Pure helpers of master-clients.html ("Clients & groups"): list filter, group sections, rate card
 // sources and save payload, client moves between groups, URL state. Loaded as an ES module
 // (<script type="module" src="js/lib/master-clients.js?v=N">) and bridged onto `window`.
-import { resolveRoleRate } from './costgrid-calc.js?v=16';
+import { resolveRoleRate } from './costgrid-calc.js?v=17';
 import { readMoneyInput } from './money.js?v=7';
 
 const byName = (a, b) => String(a.name).localeCompare(String(b.name));
