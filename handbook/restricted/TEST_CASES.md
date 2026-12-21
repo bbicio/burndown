@@ -727,7 +727,7 @@
 | PTU-04 | Target history | Calendar icon on a row | Revisions newest first with In force / Scheduled pills, change, reason (the first reads "Initial target · set when the pipeline was created") and who/when; closing and reopening shows the same list | |
 | PTU-05 | Stage weights card | Edit weights: set Anticipated below Expected | The field shows "Must be at least <Expected>%, the Expected weight." and Save weights stays disabled; with valid values Save asks "Save new stage weights?" with old → new and, on confirm, the card shows the saved values and "Last changed by" | |
 | PTU-06 | Stale weights | Open the card in two tabs, save in one, then save in the other | The second shows the conflict message with Reload; Reload shows the saved values | |
-| PTU-07 | Open in Pipeline reporting is not a link | Row "⋯" menu, phone card menu and a year's POT header | The entry is disabled and has no destination; the Proposal and Project phasing entries still work | |
+| PTU-07 | Open in Pipeline reporting opens the year | Row "⋯" menu, phone card menu and a year's POT header | Each opens `/pipeline-reporting.html` on that row's or page's year; the Proposal and Project phasing entries still work | ✓ (vitest) |
 | PTU-08 | Small screens | Tablet (1024px) and phone (390px) | Tablet: one column for the two targets, the target actions in "⋯"; phone: cards show the pipeline target first and the POT target beneath, and Edit target opens as a bottom sheet | |
 
 ---

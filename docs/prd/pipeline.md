@@ -146,19 +146,26 @@ Accessed via "+ New Proposal" or the Edit button on a card. The editor opens as 
 
 ### 4.10 Pipeline Reporting (2026-12-21)
 
-**Purpose:** Show where a pipeline year stands against its target on a chosen date, and what changed since an earlier date. It reads the live pipeline ("Today") or a saved snapshot; nothing on the page writes.
+**Purpose:** Show where a pipeline year stands against its target on a chosen date, and what changed since an earlier date. It reads the live pipeline ("Today") or a saved snapshot; the only writes are **Take snapshot** and **Retry snapshot**.
 
 **Access:** admins and sysadmins, from the main-menu entry **Pipeline reporting** after Planning; another role does not see the entry and is sent to the Pipeline board if it opens the page.
 
-**Header:** the year menu (each year with its offers and a Current / Closed / Hidden pill), the **As of** menu (Today, then the snapshots newest first, each with its label and a Month-end or On request pill) and a **Total / Weighted** switch. Viewing a snapshot adds "read only" to the subtitle and a banner with **Back to today**. The tabs Clients, Phasing and Snapshots are shown disabled ("Coming soon"). The URL carries year, As of, Compare and reading, so a link reopens the same view; the year is the one the Pipeline board remembers.
+**Header:** the year menu (each year with its offers and a Current / Closed / Hidden pill), the **As of** menu (Today, then the snapshots newest first, each with its label and a Month-end or On request pill) a **Total / Weighted** switch and **Take snapshot** (an icon on tablet and phone). Viewing a snapshot adds "read only" to the subtitle and a banner with **Back to today**, and disables Take snapshot. The tabs are Overview and Snapshots, operable with the arrow keys; Clients and Phasing are shown disabled ("Coming soon"). The URL carries year, As of, Compare, reading and tab, so a link reopens the same view; the year is the one the Pipeline board remembers.
+
+**Take snapshot:** a dialog with an optional label (shown in the As of menu) records every deal of the year and its monthly phasing as of today; a snapshot is never edited or deleted. A status line confirms it; past a few snapshots in a short time the dialog asks to try again later.
 
 **Overview:**
 - **Compare with** — the earlier snapshot the changes are measured against: by default the latest month-end before the As of date, otherwise the latest earlier snapshot; disabled with "No earlier snapshot to compare with" when there is none.
 - **Five tiles** — Pipeline target ("No target set" with a link to Master Data when the year has none), Committed, Total or Weighted amount, Coverage (always Total amount / target) and To be identified (or Over target), each with its change since Compare (▲ / ▼, green when favourable). Notes appear when the target or the stage weights differ between the two dates.
 - **Progress to target** — one bar of the four open stages (in Weighted each stage total × its weight), a dashed part up to the target and a target tick, with a legend per stage.
-- **Movements** — seven rows (Lost, Won, New, Advanced, Moved back, Value changed, Removed); each deal counts once, in the first row that applies, with its real fee change (never weighted). A row expands into its deals (name linking to the proposal, client, stage from → to). A reconciliation line shows that the rows add up to the change of the Total amount, and the change of the Weighted amount. Movements are the net change between the two dates, not the history of each deal.
+- **Evolution** — one stacked column per recent month-end snapshot plus Today, by stage (in Weighted with each snapshot's own weights), the target in force as a step line with a diamond at each change (the next scheduled change dashed beyond Today) and, in Weighted, a **W** mark where the weights changed. Clicking a column (or Enter / Space) sets As of to that date; the selected column is highlighted. On-request snapshots are not drawn.
+- **Movements** — seven rows (Lost, Won, New, Advanced, Moved back, Value changed, Removed); each deal counts once, in the first row that applies, with its real fee change (never weighted). A row expands into its deals (client, stage from → to); a deal name opens its history. A reconciliation line shows that the rows add up to the change of the Total amount, and the change of the Weighted amount. Movements are the net change between the two dates, not the history of each deal.
 
-**States:** loading skeletons, "No snapshots yet…" before the first month-end snapshot, a message in place of the bar for a year with no deals, and an error banner with Retry and no figures when a request fails.
+**Deal history:** a side panel (full screen on a phone) with the deal's client, POT and owner, its current stage, fee and time in stage ("Not recorded" when the change log does not reach back that far), a line of its fee over time and a timeline of its snapshots and stage changes with who made them and the fee before → after; no weighted value, only the weight in force on a snapshot entry. **Open cost grid ↗** opens the proposal in a new tab.
+
+**Snapshots tab:** every snapshot newest first with its kind (Month-end / On request, Late when taken after the day following its date), label, who took it ("Automatic" for the job), deals, Total, Weighted and the stage weights in force, and the history of the pipeline target (In force / Scheduled, reason, who entered it). A failed month-end attempt is a Failed row, and a banner on both tabs (as of Today) names the cause and offers **Retry snapshot**.
+
+**States:** loading skeletons, "No snapshots yet…" with **Take first snapshot** before the first snapshot (the chart then shows only Today), a message in place of the bar for a year with no deals, and an error banner with Retry and no figures when a request fails.
 
 ---
 
