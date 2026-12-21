@@ -63,6 +63,55 @@ describe('pipeline-reporting.html source', () => {
   });
 });
 
+describe('pipeline-reporting.html Overview source', () => {
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+
+  it('draws the Movements rows from classifyMovements and shows its total, never a sum of its own', () => {
+    expect(script).toContain('window.classifyMovements(');
+    expect(page).toContain('v-for="row in movements.rows"');
+    expect(page).toContain('movements.total');
+    expect(page).not.toMatch(/\.reduce\(|\bsum\(/);
+    expect(script).not.toMatch(/rows\.reduce|\.reduce\(\(s/);
+  });
+
+  it('links a deal name to its proposal, except in the Removed row', () => {
+    expect(page).toMatch(/<a [^>]*:href="'\/costgrid\.html\?cgId=' \+ encodeURIComponent\(d\.costGridId\) \+ '&verId=' \+ encodeURIComponent\(d\.versionId\)"[^>]*>\{\{ d\.proposalName \}\}<\/a>/);
+    expect(page).toMatch(/v-if="row\.key !== 'removed'"/);
+    expect(page).toMatch(/v-else[^>]*>\{\{ d\.proposalName \}\}/);
+  });
+
+  it('expands a row with aria-expanded and leaves a row without deals closed', () => {
+    expect(page).toMatch(/<button[^>]*:aria-expanded="[^"]*"[^>]*:disabled="row\.count === 0"|<button[^>]*:disabled="row\.count === 0"[^>]*:aria-expanded="/);
+  });
+
+  it('gives the stage bar role img, an aria-label and the Master Data link', () => {
+    expect(page).toMatch(/role="img"[^>]*:aria-label="bar\.ariaLabel"|:aria-label="bar\.ariaLabel"[^>]*role="img"/);
+    // the link comes from the tile model; the page binds it
+    const view = readFileSync('js/lib/pipeline-reporting-view.js', 'utf8');
+    expect(view).toContain("href: '/master-pipelines.html'");
+    expect(view).toContain("'Set it in Master Data'");
+    expect(page).toContain(':href="t.link.href"');
+    expect(page).toContain('{{ t.link.text }}');
+  });
+
+  it('carries the exact empty-state copy and no v-html', () => {
+    for (const t of [
+      'No snapshots yet. The first one is taken automatically at the end of the month.',
+      'Movements appear once there is an earlier snapshot to compare with.',
+      'No earlier snapshot to compare with',
+      'Progress to target',
+      'Fees only, in EUR (other currencies at each version’s rate). Draft and Canceled are outside every total. Coverage is always Total amount / target.',
+    ]) expect(page, t).toContain(t);
+    expect(page).not.toContain('v-html');
+  });
+
+  it('keeps the new CSS on tokens', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).toContain('.pr-tiles');
+    expect(css).toContain('.pr-movement');
+  });
+});
+
 describe('createRequestCounter', () => {
   it('only the latest token is current', () => {
     const c = createRequestCounter();

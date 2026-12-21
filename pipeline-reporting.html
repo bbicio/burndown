@@ -107,9 +107,132 @@
       <div class="pr-sk pr-sk-movements"></div>
     </div>
 
-    <!-- Overview body: the next task renders Compare with, the tiles, the weights note, the stage bar and the
-         Movements here, from `state`, `now`, `then`, `nowDeals`, `thenDeals`, `snapshots` and `currencies`. -->
-    <section v-else-if="now" id="pr-overview" class="pr-overview" aria-label="Overview"></section>
+    <!-- Overview body (Spec 5): Compare with, tiles, weights note, stage bar, Movements -->
+    <section v-else-if="now" id="pr-overview" class="pr-overview" aria-label="Overview">
+
+      <!-- no snapshots yet (PR-25b) -->
+      <div v-if="snapshots.length === 0" class="pr-empty-banner" role="status">
+        <span>No snapshots yet. The first one is taken automatically at the end of the month.</span>
+      </div>
+
+      <!-- key figures + Compare with -->
+      <div class="pr-section-head">
+        <h2 class="pr-h2">Key figures <span class="pr-h2-sub">· {{ readingName }} reading</span></h2>
+        <span class="pr-spacer"></span>
+        <span class="pr-compare-label" id="pr-compare-label">Compare with</span>
+        <div class="pr-menu pr-menu-compare">
+          <button v-if="compareOptions.length === 0" type="button" class="pr-btn pr-btn-compare" disabled aria-labelledby="pr-compare-label pr-compare-btn-text">
+            <span class="pr-btn-main" id="pr-compare-btn-text">No earlier snapshot to compare with</span>
+          </button>
+          <button v-else type="button" class="pr-btn pr-btn-compare" ref="compareBtn" aria-haspopup="listbox"
+                  :aria-expanded="openMenu === 'compare'" aria-labelledby="pr-compare-label pr-compare-btn-text" @click="toggleMenu('compare')">
+            <span class="pr-btn-main" id="pr-compare-btn-text">{{ compareButtonText }}</span>
+            <ph-icon name="chevron-down" :size="11"></ph-icon>
+          </button>
+          <div v-if="openMenu === 'compare'" class="pr-listbox" role="listbox" aria-label="Compare with" @keydown="onListKeydown">
+            <button v-for="o in compareOptions" :key="o.id" type="button" role="option" class="pr-option"
+                    :class="{ 'is-selected': o.id === state.compare }" :aria-selected="o.id === state.compare" @click="selectCompare(o.id)">
+              <span class="pr-option-main">{{ o.text }}</span>
+              <span class="pr-spacer"></span>
+              <span class="pr-pill" :class="o.kind === 'on_request' ? 'is-on-request' : 'is-month-end'">{{ o.kind === 'on_request' ? 'On request' : 'Month-end' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pr-tiles">
+        <div v-for="t in tilesModel.tiles" :key="t.key" class="pr-tile" :class="['is-' + t.key, { 'is-over': t.over }]">
+          <span class="pr-lbl" :class="{ 'is-committed': t.key === 'committed' || t.over }">{{ t.label }}</span>
+          <span class="pr-tile-value" :class="{ 'is-over': t.over, 'is-text': t.key === 'target' && !!t.link }" :title="t.value">{{ t.value }}</span>
+          <span v-if="t.link" class="pr-tile-sub"><a :href="t.link.href">{{ t.link.text }}</a></span>
+          <span v-else class="pr-tile-sub">{{ t.sub }}</span>
+          <span v-if="t.change" class="pr-tile-change" :class="'is-' + t.change.tone">
+            <span v-if="t.change.arrow" aria-hidden="true">{{ t.change.arrow }}</span>{{ t.change.text }}
+          </span>
+          <span v-if="t.note" class="pr-tile-note">{{ t.note }}</span>
+        </div>
+      </div>
+      <div v-if="tilesModel.weightsNote" class="pr-note is-warn" role="status">{{ tilesModel.weightsNote }}</div>
+
+      <!-- progress to target -->
+      <section class="pr-card pr-bar-card" aria-label="Progress by stage">
+        <div class="pr-card-head">
+          <h2 class="pr-h2">Progress to target</h2>
+          <span class="pr-card-sub">{{ barSubtitle }}</span>
+          <span class="pr-spacer"></span>
+          <template v-if="bar.achievement">
+            <span class="pr-achievement">{{ bar.achievement }}</span><span class="pr-card-sub">achievement · {{ readingWord }}</span>
+          </template>
+        </div>
+        <div v-if="bar.empty" class="pr-bar-empty">No deals in Pipeline {{ state.year }} yet. Proposals appear here once they are published with pipeline year {{ state.year }} and leave Draft.</div>
+        <template v-else>
+          <div class="pr-bar-wrap">
+            <div class="pr-bar" role="img" :aria-label="bar.ariaLabel">
+              <div v-for="s in bar.segments" :key="s.stage" class="pr-seg-part" :class="'is-' + s.stage.toLowerCase()"
+                   :style="{ width: s.pct + '%' }" :title="s.stage + ' ' + money(s.value)"></div>
+              <div v-if="bar.gap" class="pr-seg-part is-gap" :style="{ width: bar.gap.pct + '%' }" :title="'To be identified ' + money(bar.gap.value)"></div>
+            </div>
+            <template v-if="bar.target">
+              <div class="pr-target-tick" :style="{ left: bar.target.pct + '%' }" title="Pipeline target" aria-hidden="true"></div>
+              <span class="pr-target-label" :style="{ left: bar.target.pct + '%' }" :title="targetFull">{{ bar.target.label }}</span>
+            </template>
+          </div>
+          <div class="pr-legend">
+            <span v-for="s in bar.segments" :key="s.stage" class="pr-legend-item">
+              <span class="pr-swatch" :class="'is-' + s.stage.toLowerCase()" aria-hidden="true"></span>{{ s.stage }}
+              <span class="pr-muted">· {{ s.count }}</span> <strong>{{ money(s.value) }}</strong>
+              <span v-if="s.legend" class="pr-muted"> {{ s.legend }}</span>
+            </span>
+          </div>
+        </template>
+        <span class="pr-footnote">Fees only, in EUR (other currencies at each version’s rate). Draft and Canceled are outside every total. Coverage is always Total amount / target.</span>
+      </section>
+
+      <!-- movements -->
+      <section class="pr-card pr-movements" aria-label="Movements">
+        <div class="pr-card-head pr-movements-head">
+          <h2 class="pr-h2">Movements</h2>
+          <span v-if="then" class="pr-card-sub">{{ thenDateText }} → {{ nowDateText }}</span>
+          <span class="pr-spacer"></span>
+          <span class="pr-card-sub is-small">Real values (fees) · each deal counts once, in the first row that applies</span>
+        </div>
+
+        <div v-if="!then" class="pr-movements-empty">{{ movementsEmptyText }}</div>
+        <template v-else>
+          <div class="pr-mv-cols pr-lbl"><span>Movement</span><span class="is-num">Deals</span><span class="is-num">Total amount change</span><span></span></div>
+          <div v-for="row in movements.rows" :key="row.key" class="pr-movement" :class="{ 'is-open': isExpanded(row) }">
+            <button type="button" class="pr-mv-row" :class="{ 'is-empty': row.count === 0 }" :aria-expanded="isExpanded(row)"
+                    :aria-controls="'pr-mv-' + row.key" :disabled="row.count === 0" @click="toggleRow(row)">
+              <span class="pr-mv-name"><span class="pr-mv-label">{{ row.label }}</span><span class="pr-mv-hint">{{ row.hint }}</span></span>
+              <span class="pr-mv-count is-num">{{ row.count }}</span>
+              <span class="pr-mv-delta is-num" :class="deltaTone(row.delta)">{{ signed(row.delta) }}</span>
+              <span class="pr-mv-chev" aria-hidden="true"><ph-icon name="chevron-right" :size="12"></ph-icon></span>
+            </button>
+            <div v-if="isExpanded(row)" :id="'pr-mv-' + row.key" class="pr-mv-deals">
+              <div v-for="d in row.deals" :key="d.costGridId" class="pr-deal">
+                <span class="pr-deal-name">
+                  <a v-if="row.key !== 'removed'" :href="'/costgrid.html?cgId=' + encodeURIComponent(d.costGridId) + '&verId=' + encodeURIComponent(d.versionId)">{{ d.proposalName }}</a>
+                  <span v-else>{{ d.proposalName }}</span>
+                </span>
+                <span class="pr-deal-client">{{ d.clientName }}</span>
+                <span class="pr-deal-stages">
+                  <span class="pr-stagepill" :class="stageClass(d.fromStage)">{{ d.fromStage || '—' }}</span>
+                  <span class="pr-muted" aria-label="to">→</span>
+                  <span class="pr-stagepill" :class="stageClass(d.toStage)">{{ d.toStage || '—' }}</span>
+                </span>
+                <span class="pr-deal-delta" :class="deltaTone(d.delta)">{{ signed(d.delta) }}<span v-if="d.note" class="pr-deal-note">{{ d.note }}</span></span>
+              </div>
+            </div>
+          </div>
+          <div class="pr-recon">
+            <span><strong>Total amount</strong> {{ money(then.total) }} → {{ money(now.total) }} · <span class="pr-muted">the rows above add up to this change</span></span>
+            <strong class="pr-recon-val">{{ signed(movements.total) }}</strong>
+            <span><strong>Weighted amount</strong> {{ money(then.weighted) }} → {{ money(now.weighted) }} · <span class="pr-muted">{{ weightedNote }}</span></span>
+            <strong class="pr-recon-val">{{ signed(weightedDelta) }}</strong>
+          </div>
+        </template>
+      </section>
+    </section>
   </div>
 </div><!-- #app -->
 

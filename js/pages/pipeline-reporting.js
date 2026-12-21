@@ -24,7 +24,8 @@
         nowDeals: null,          // deals at state.asOf
         thenDeals: null,         // deals at state.compare, or null
         todayIso: null,          // the date of the live reading, once one has been loaded
-        openMenu: null,          // 'year' | 'asof' | null
+        openMenu: null,          // 'year' | 'asof' | 'compare' | null
+        expanded: {},            // Movements rows opened, by row key
       };
     },
 
@@ -47,6 +48,58 @@
       subtitle() {
         return 'Pipeline ' + this.state.year + (this.asOfDateText ? ' · as of ' + this.asOfDateText : '') + (this.readOnly ? ' · read only' : '');
       },
+
+      // ── Overview ──
+      readingName() { return this.state.reading === 'weighted' ? 'Weighted' : 'Total'; },
+      readingWord() { return this.state.reading === 'weighted' ? 'weighted' : 'total'; },
+      barSubtitle() {
+        return this.state.reading === 'weighted'
+          ? 'Each stage total × its weight, against the pipeline target'
+          : 'Total amount by stage, against the pipeline target';
+      },
+      compareDefaultId() { return window.defaultCompare(this.snapshots, this.state.asOf); },
+      compareOptions() {
+        const def = this.compareDefaultId;
+        return window.compareCandidates(this.snapshots, this.state.asOf).map(s => ({
+          id: s.id, kind: s.kind,
+          text: this.snapshotLabel(s) + (s.id === def && s.kind === 'month_end' ? ' · month-end before' : ''),
+        }));
+      },
+      compareButtonText() {
+        const o = this.compareOptions.find(x => x.id === this.state.compare);
+        return o ? o.text : 'Select a snapshot';
+      },
+      tilesModel() {
+        return window.buildTiles({ now: this.now, then: this.then, reading: this.state.reading, currencies: this.currencies });
+      },
+      bar() { return window.buildStageBar(this.now, this.state.reading, this.currencies); },
+      targetFull() {
+        return this.now.target ? 'Pipeline target ' + this.money(this.now.target.amount) : '';
+      },
+      movements() {
+        if (!this.then || !this.thenDeals || !this.nowDeals) return null;
+        return window.classifyMovements(this.thenDeals.deals, this.nowDeals.deals);
+      },
+      thenDateText() { return this.then ? window.formatDayText(this.then.asOf) : ''; },
+      nowDateText() { return window.formatDayText(this.now.asOf); },
+      movementsEmptyText() {
+        if (this.bar.empty) return 'No deals yet, so nothing has moved.';
+        if (this.readOnly && this.snapshots.length === 1) {
+          return window.formatDayText(this.snapshots[0].asOf) + ' is the only snapshot of this pipeline: there is nothing earlier to compare it with.';
+        }
+        return 'Movements appear once there is an earlier snapshot to compare with.';
+      },
+      weightsDiffer() {
+        if (!this.then) return false;
+        return ['SIP', 'Expected', 'Anticipated', 'Committed'].some(k => this.now.weights[k] !== this.then.weights[k]);
+      },
+      weightedNote() {
+        const w = this.now.weights;
+        return this.weightsDiffer
+          ? 'weights differ between these dates; each date keeps its own weights'
+          : 'weights ' + [w.SIP, w.Expected, w.Anticipated, w.Committed].join(' · ') + ' on both dates; not split by deal';
+      },
+      weightedDelta() { return Math.round((this.now.weighted - this.then.weighted) * 100) / 100; },
     },
 
     async created() {
@@ -189,6 +242,7 @@
         return this.load({ year: this.state.year, asOf: asOf === 'today' ? null : asOf, compare: null, reading: this.state.reading, tab: null });
       },
       selectCompare(compare) {
+        this.closeMenu(true);
         if (compare === this.state.compare) return;
         this.state = { ...this.state, compare };
         return this.load({ year: this.state.year, asOf: this.state.asOf === 'today' ? null : this.state.asOf, compare, reading: this.state.reading, tab: null });
@@ -199,6 +253,21 @@
         this._userReading = reading;
         this.state = { ...this.state, reading };
         this.syncUrl();
+      },
+
+      // ── Overview helpers ──
+      money(v) { return window.formatMoney(v, 'EUR', this.currencies, { rounded: true }); },
+      // A signed amount: "+ € 1.000" / "− € 1.000" (U+2212); "—" at zero.
+      signed(d) {
+        if (!d) return '—';
+        return (d > 0 ? '+ ' : '− ') + this.money(Math.abs(d));
+      },
+      deltaTone(d) { return d > 0 ? 'is-up' : d < 0 ? 'is-down' : 'is-zero'; },
+      stageClass(stage) { return stage ? 'is-' + stage.toLowerCase() : 'is-none'; },
+      isExpanded(row) { return row.count > 0 && !!this.expanded[row.key]; },
+      toggleRow(row) {
+        if (row.count === 0) return;
+        this.expanded = { ...this.expanded, [row.key]: !this.expanded[row.key] };
       },
 
       // ── header menus ──
@@ -216,7 +285,7 @@
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
-            const btn = name === 'year' ? this.$refs.yearBtn : this.$refs.asOfBtn;
+            const btn = name === 'year' ? this.$refs.yearBtn : name === 'compare' ? this.$refs.compareBtn : this.$refs.asOfBtn;
             if (btn) btn.focus();
           });
         }
