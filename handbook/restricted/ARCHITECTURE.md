@@ -410,7 +410,19 @@ pipeline_snapshot_runs (              -- migration 042: failed month-end attempt
   error TEXT NOT NULL,
   user_id UUID REFERENCES users(id) ON DELETE SET NULL
 )
--- No route updates or deletes a row of the three snapshot tables.
+
+pipeline_snapshot_phasing (           -- migration 043: monthly phasing of the snapshot's deals, no FK to versions/projects/deals
+  snapshot_id UUID NOT NULL REFERENCES pipeline_snapshots(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,                 -- 'proposal' | 'project'
+  entity_id UUID NOT NULL,            -- the reference version or the project
+  cost_grid_id UUID NOT NULL,         -- the deal the row belongs to
+  entity_name TEXT, currency TEXT,    -- the project's; null for a proposal
+  month CHAR(7) NOT NULL,             -- 'YYYY-MM', whole arc of months
+  hours NUMERIC(12,1),                -- null for a project
+  amount_original NUMERIC(14,2) NOT NULL, amount_eur NUMERIC(14,2) NOT NULL,
+  PRIMARY KEY (snapshot_id, kind, entity_id, month)
+)
+-- No route updates or deletes a row of the four snapshot tables.
 
 terms_versions (                      -- migration 019: immutable, append-only, never UPDATEd/DELETEd
   id           UUID PRIMARY KEY,
