@@ -276,7 +276,7 @@
               </rect>
               <rect v-if="c.selected" class="pr-evo-sel" :x="c.x - 2" :y="stackTop(c) - 2" :width="c.width + 4" :height="box.bottom - stackTop(c) + 4"></rect>
               <text class="pr-evo-val" :x="c.x + c.width / 2" :y="stackTop(c) - 6" text-anchor="middle">{{ c.valueText }}</text>
-              <text class="pr-evo-date" :x="c.x + c.width / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.dateText }}</text>
+              <text class="pr-evo-date" :x="c.hitX + c.hitW / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.dateText }}</text>
             </g>
             <g v-else class="pr-evo-col is-empty" role="img" :aria-label="c.ariaLabel">
               <text class="pr-evo-date is-empty" :x="c.hitX + c.hitW / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.label }}</text>
@@ -696,8 +696,8 @@
 <script type="module" src="js/lib/pipeline-movements.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-reporting-view.js?v=4"></script>
 <script type="module" src="js/lib/pipeline-evolution-series.js?v=1"></script>
-<script type="module" src="js/lib/pipeline-evolution-chart.js?v=6"></script>
-<script type="module" src="js/lib/pipeline-evolution-lines.js?v=3"></script>
+<script type="module" src="js/lib/pipeline-evolution-chart.js?v=7"></script>
+<script type="module" src="js/lib/pipeline-evolution-lines.js?v=4"></script>
 <script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
 <script type="module" src="js/pages/pipeline-reporting.js?v=12"></script>
 </body>

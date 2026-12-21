@@ -5,7 +5,7 @@
 // the band positions, hit areas and aria-labels come from `buildEvolutionChart`, so the wording is one.
 // Stage colours are not in the geometry. Native ES module with a window bridge.
 import { formatMoneyCompact } from './money.js?v=8';
-import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=6';
+import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=7';
 
 const STAGES = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const LABEL_GAP = 16;

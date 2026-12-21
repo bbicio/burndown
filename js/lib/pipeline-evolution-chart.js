@@ -36,6 +36,8 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
   'October', 'November', 'December'];
 const THIN_WIDTH = 6;
 const THIN_GAP = 1;
+const THIN_SEP = 4;    // between the month column and the first on-request column
+const BAND_PAD = 2;    // inside the band edges
 
 export const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
 const weightsText = (w) => WEIGHT_ORDER.map(k => w[k]).join(' · ');
@@ -76,19 +78,14 @@ function splitTargets(targets) {
   };
 }
 
-// Thin on-request columns of one month band: at the day's position, side by side when they collide.
-function placeOnRequest(items, bandLeft, slot) {
-  const w = Math.min(THIN_WIDTH, Math.max(2, slot / (items.length + 2)));
-  const xs = items.map((o) => {
-    const year = Number(o.asOf.slice(0, 4));
-    const month = Number(o.asOf.slice(5, 7));
-    const day = Number(o.asOf.slice(8, 10));
-    const centre = bandLeft + slot * (day - 0.5) / daysIn(year, month);
-    return Math.min(Math.max(centre - w / 2, bandLeft), bandLeft + slot - w);
-  });
-  for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i], xs[i - 1] + w + THIN_GAP);
-  for (let i = xs.length - 2; i >= 0; i--) xs[i] = Math.min(xs[i], xs[i + 1] - w - THIN_GAP);
-  return xs.map(x => ({ x, width: w }));
+// Thin on-request columns of one month band.
+// The month column keeps the left of the band (monthWidth wide); the thin columns stand in the free space to its
+// right, in the order of their days, never over the month column or its value label.
+function placeOnRequest(items, bandLeft, slot, monthWidth) {
+  const start = bandLeft + BAND_PAD + monthWidth + THIN_SEP;
+  const room = bandLeft + slot - BAND_PAD - start;
+  const w = Math.min(THIN_WIDTH, Math.max(1.5, (room - (items.length - 1) * THIN_GAP) / items.length));
+  return items.map((o, j) => ({ x: start + j * (w + THIN_GAP), width: w }));
 }
 
 export function buildEvolutionChart({ series, targets, reading, mix, asOf, currencies, width, year }) {
@@ -158,7 +155,9 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
       ariaLabel = name + ': ' + parts.join(', ') + '. ' + (isToday ? 'View today' : 'View this snapshot');
     }
     const left = bandLeft(i);
-    const onRequest = m.onRequest.length ? placeOnRequest(m.onRequest, left, slot).map((p, j) => {
+    const beside = m.onRequest.length > 0;   // the month column makes room for the on-request columns
+    const monthW = beside ? Math.min(colW, slot * 0.5) : colW;
+    const onRequest = beside ? placeOnRequest(m.onRequest, left, slot, monthW).map((p, j) => {
       const o = m.onRequest[j];
       return {
         id: o.id, x: p.x, width: p.width, segments: segmentsOf(o.stages, o.total),
@@ -167,7 +166,7 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
     }) : [];
     return {
       month: m.month, label: m.label, dateText, source: m.source, id: m.snapshotId,
-      x: left + slot / 2 - colW / 2, width: colW, hitX: left, hitW: slot,
+      x: beside ? left + BAND_PAD : left + slot / 2 - colW / 2, width: monthW, hitX: left, hitW: slot,
       segments: has ? segmentsOf(m.stages, m.total) : [],
       valueText: !has ? '' : mix ? (m.total > 0 ? '100%' : '') : compact(m.total),
       selected: m.snapshotId !== null && m.snapshotId === asOf,

@@ -124,16 +124,22 @@ describe('on-request', () => {
     expect(a.segments).toHaveLength(4);
     expect(a.title).toBe('Nov 15');
   });
-  it('lies inside its month band at a position proportional to the day', () => {
-    const m = build({ snapshots: [x1, x3], includeOnRequest: true });
+  it('stands inside its month band, beside the month column and in the order of the days', () => {
+    const m = build({ snapshots: [x3, x1], includeOnRequest: true });
     const band = m.months[10];
     const [a, c] = band.onRequest;
+    expect(a.id).toBe('x1');
     for (const o of [a, c]) {
-      expect(o.x).toBeGreaterThanOrEqual(band.hitX - 1e-6);
+      expect(o.x).toBeGreaterThanOrEqual(band.x + band.width);   // never over the month column or its value label
       expect(o.x + o.width).toBeLessThanOrEqual(band.hitX + band.hitW + 1e-6);
     }
-    expect(c.x).toBeGreaterThan(a.x);
-    expect((a.x + a.width / 2 - band.hitX) / band.hitW).toBeCloseTo(14.5 / 30, 1);
+    expect(band.x).toBeGreaterThanOrEqual(band.hitX);
+    expect(c.x).toBeGreaterThanOrEqual(a.x + a.width);
+  });
+  it('a month without on-request columns keeps its column centred in the band', () => {
+    const m = build({ snapshots: [x1], includeOnRequest: true });
+    const other = m.months.find(c => c.id && c.onRequest.length === 0);
+    if (other) expect(other.x + other.width / 2).toBeCloseTo(other.hitX + other.hitW / 2);
   });
   it('carries the label in its title', () => {
     const lab = { ...x1, label: 'Board pack' };
