@@ -334,6 +334,15 @@ describe('pipeline-reporting page script behaviour', () => {
       expect(load).toHaveBeenCalledWith({ year: 2025, tab: 'snapshots' });
     });
 
+    it('a tab picked while the first load has failed is kept by Retry', async () => {
+      const load = vi.fn();
+      const ctx = { ready: false, _lastUrl: { year: 2025, tab: null }, state: { year: 2025, asOf: 'today', compare: null, reading: 'total', tab: 'overview' }, load, syncUrl() {} };
+      ctx.currentUrl = opts.methods.currentUrl.bind(ctx);
+      opts.methods.selectTab.call(ctx, 'snapshots');
+      await opts.methods.retry.call(ctx);
+      expect(load).toHaveBeenCalledWith({ year: 2025, tab: 'snapshots' });
+    });
+
     it('invalidateAfterWrite drops the cached target histories, and so does an explicit year change', async () => {
       const ctx = {
         _snapshotCache: new Map(), _readingCache: new Map(), _historyCache: new Map(), targets: { 2026: [{ x: 1 }] },

@@ -380,6 +380,8 @@
       selectTab(tab) {
         if (!TAB_SELECTABLE.includes(tab) || tab === this.state.tab) return;
         this.state = { ...this.state, tab };
+        // Before the first load succeeds, Retry reloads `_lastUrl`: it keeps the tab picked meanwhile.
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, tab };
         this.syncUrl();
       },
       // ←/→ move the focus between the four tabs (wrapping), Home/End go to the first/last; Enter and Space
