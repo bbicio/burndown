@@ -63,7 +63,7 @@ Tavole del ciclo: PR-01, PR-09, PR-10, PR-11, PR-12a, PR-12b, PR-21, PR-25a…PR
 **Compare with.** Candidati: gli snapshot precedenti al punto As of, ordinati per (`asOf`, `takenAt`); con As of = Today, tutti gli snapshot. Predefinito: l'ultimo `month_end` con `asOf` precedente alla data As of; in sua assenza l'ultimo candidato di qualsiasi tipo; senza candidati il menu è disabilitato con "No earlier snapshot to compare with".
 
 **Menu della testata.**
-- **Anno (PR-12b):** stesse pill Current / Closed / Hidden e "N offers" del menu anno di `pipeline.html`; la regola si riusa da lì, non si riscrive (il Piano indica il punto esatto).
+- **Anno (PR-12b):** righe "Pipeline Y" con "N offers" come il menu anno di `pipeline.html`; pill della tavola: `active = false` → Hidden (la parola di Master Data), anno passato → Closed, altrimenti Current; la riga dell'anno scelto è evidenziata.
 - **As of (PR-12a):** Today più gli snapshot, dal più recente; quelli `on_request` con la pill "On request" e la loro etichetta, solo con binding di testo (mai `v-html`).
 - **Total / Weighted:** controllo segmentato, predefinito Total; non fa richieste.
 - **Take snapshot:** nascosto (§7).
@@ -76,7 +76,7 @@ Tavole del ciclo: PR-01, PR-09, PR-10, PR-11, PR-12a, PR-12b, PR-21, PR-25a…PR
 
 **Contributo** di un deal a una data: `feeEur` se la sua fase è SIP, Expected, Anticipated o Committed; 0 se Canceled o assente. **Δ** = contributo(As of) − contributo(Compare). La chiave del deal è `costGridId`.
 
-Ogni deal con Δ ≠ 0 va in **una sola riga**, la prima che lo descrive in questo ordine; un deal con Δ = 0 non va in nessuna riga.
+Un deal va in **una sola riga**, la prima che lo descrive in questo ordine, se ha Δ ≠ 0 oppure se passa fra due fasi aperte diverse (un avanzamento o un Won a fee invariato, Δ = 0); un deal Canceled o assente ai due lati, o invariato, non va in nessuna riga.
 
 | Riga | Compare | As of | Δ |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Ogni deal con Δ ≠ 0 va in **una sola riga**, la prima che lo descrive in ques
 
 Ordine delle fasi aperte: SIP < Expected < Anticipated < Committed.
 
-- **Casi limite** (handoff, punto 1): Canceled → fase aperta = New (Won se Committed); deal spostato a un altro anno = Removed in questo anno, New o Won nell'altro, perché ogni anno legge le sue righe; Canceled alla data di confronto e ancora Canceled, o assente = nessuna riga (Δ = 0).
+- **Casi limite** (handoff, punto 1): Canceled → fase aperta = New (Won se Committed); deal spostato a un altro anno = Removed in questo anno, New o Won nell'altro, perché ogni anno legge le sue righe; Canceled alla data di confronto e ancora Canceled, o assente = nessuna riga.
 - **Nota "exchange rate only"** su un deal di Value changed con stessa `currency` e stesso `feeOriginal` ai due lati.
 - **Risultato:** `{ rows: [{ key, count, delta, deals: [{ costGridId, versionId, proposalName, clientName, fromStage, toStage, delta, note }] }], total }`, righe sempre tutte e sette nell'ordine della tabella, deal per |Δ| decrescente. `fromStage`/`toStage` `null` quando il deal è assente da quel lato; `versionId` quello di As of, o di Compare se assente in As of.
 - **Arrotondamento:** ogni somma è arrotondata al centesimo a ogni addizione, come `aggregateDeals`; così Σ righe = total(As of) − total(Compare) al centesimo.
@@ -191,7 +191,7 @@ Grafico di evoluzione e scelta della data dal grafico; drawer della storia del d
 1. **Movimenti calcolati nel browser da una funzione pura in `js/lib/`, sulle due liste di `deals`.** Alternativa scartata: libreria in `api/src/lib/` con una rotta nuova, o entrambe in gemello. Perché: le rotte servono già i dati, niente rotta né riavvio; nessun consumatore lato server oggi.
 2. **Won alla lettera: ogni deal Committed ad As of e non Committed a Compare, anche se assente o Canceled a Compare.** Alternativa scartata: Won solo per i deal già nei totali a Compare, gli ingressi in New. Perché: la priorità del brief mette Won prima di New; Won conta tutti gli ordini acquisiti nel periodo.
 3. **Canceled → fase aperta sotto Committed = New.** Alternativa scartata: una riga a sé o Advanced. Perché: il deal rientra nei totali, come un deal che esce da Draft.
-4. **Un deal con Δ = 0 non va in nessuna riga** (Canceled ai due lati, Canceled ↔ assente, invariato). Alternativa scartata: Lost anche per i deal già Canceled a Compare. Perché: le righe devono sommare alla variazione del Total amount.
+4. **Nessuna riga per un deal Canceled o assente ai due lati, o invariato; una riga per un cambio fra fasi aperte anche a Δ = 0.** Alternativa scartata: Lost anche per i deal già Canceled a Compare; escludere ogni deal a Δ = 0. Perché: le righe devono sommare alla variazione del Total amount, e un avanzamento o un Won a fee invariato è un movimento.
 5. **Removed comprende anche il ritorno in Draft; il nome nella riga Removed non è un link.** Alternativa scartata: una riga per il ritorno in Draft; link anche su Removed. Perché: per il Total un deal tornato in Draft esce come uno cancellato; la proposta può non esistere più.
 6. **Anno senza target: tessere senza target e rimando "Set it in Master Data".** Alternativa scartata: un banner sopra le tessere, o nessun rimando. Perché: il brief tiene l'avviso "Set a target" nelle pagine di Master Data.
 7. **Tab futuri visibili e disabilitati con "Coming soon"; grafico assente senza spazio; Take snapshot nascosto.** Alternativa scartata: tab nascosti; segnaposto del grafico. Perché: la testata resta quella delle tavole; nessuno spazio vuoto sulla pagina.
