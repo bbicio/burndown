@@ -10,6 +10,7 @@ const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const {
   targetInForce, coverage, toBeIdentified, lastMonthEnd, isLate, aggregateDeals,
 } = require('../lib/pipeline-reporting');
+const { stageEvents, inStageSince } = require('../lib/deal-history');
 const { phasingByVersion, projectMonths, roundMonth, phasingReading } = require('../lib/phasing');
 const { versionPhasingRows, projectPhasingRows } = require('./phasing');
 
@@ -153,7 +154,7 @@ function itemOf(h, rows) {
     id: h.id, asOf: h.as_of, kind: h.kind, label: h.label, takenAt: h.taken_at,
     takenBy: h.taken_by ? { id: h.taken_by, name: fullName(h) } : null,
     late: isLate(h.as_of, h.taken_at), phasingRecorded: h.phasing_recorded, weights,
-    deals, total: agg.total, weighted: agg.weighted,
+    deals, total: agg.total, weighted: agg.weighted, stages: agg.stages,
   };
 }
 
@@ -277,7 +278,100 @@ async function readPhasing({ year, snapshotId, kind }) {
   return { asOf: header ? header.as_of : todayInRome(), snapshotId: header ? header.id : null, kind, ...reading };
 }
 
+const iso = (v) => (v instanceof Date ? v.toISOString() : v);
+const STAGE_WEIGHT_COLUMN = { SIP: 'w_sip', Expected: 'w_expected', Anticipated: 'w_anticipated', Committed: 'w_committed' };
+
+// The history of one proposal (spec 2026-12-21-pipeline-reporting-c5 §5.1): stage events from the change log of
+// its versions, the snapshot entries of its deals, the live deal, its POT and the time in the current stage.
+// Null when there is no version, no change-log row, no snapshot row and no proposal.
+async function readDealHistory(costGridId) {
+  const { rows: idRows } = await query(
+    `SELECT id::text AS id FROM cost_grid_versions WHERE cost_grid_id = $1
+     UNION SELECT version_id::text FROM pipeline_snapshot_deals WHERE cost_grid_id = $1`, [costGridId]);
+  const ids = idRows.map((r) => r.id);
+  const { rows: logRows } = ids.length
+    ? await query(
+      `SELECT l.entity_id, l.version, l.id, l.action, l.at, l.snapshot, u.first_name, u.last_name
+       FROM change_log l LEFT JOIN users u ON u.id = l.user_id
+       WHERE l.entity_type = 'cost_grid_version' AND l.entity_id = ANY($1::text[])
+       ORDER BY l.entity_id, l.version, l.id`, [ids])
+    : { rows: [] };
+  const logged = logRows.map((r) => ({
+    entityId: r.entity_id, version: r.version, id: r.id, action: r.action, at: iso(r.at),
+    userName: fullName(r), snapshot: r.snapshot,
+  }));
+  const historyStartsAt = logged.length ? logged.reduce((m, r) => (r.at < m ? r.at : m), logged[0].at) : null;
+  const stageRows = stageEvents(logged);
+
+  const { rows: snapRows } = await query(
+    `SELECT s.id AS snapshot_id, to_char(s.as_of, 'YYYY-MM-DD') AS as_of, s.kind, s.label, s.taken_at,
+            s.w_sip, s.w_expected, s.w_anticipated, s.w_committed,
+            d.proposal_name, d.client_name, d.stage, d.fee_eur
+     FROM pipeline_snapshot_deals d JOIN pipeline_snapshots s ON s.id = d.snapshot_id
+     WHERE d.cost_grid_id = $1 ORDER BY s.as_of DESC, s.taken_at DESC, s.id DESC`, [costGridId]);
+  const snapEvents = snapRows.map((r) => ({
+    type: 'snapshot', date: r.as_of, snapshotId: r.snapshot_id, kind: r.kind, label: r.label, stage: r.stage,
+    feeEur: r.fee_eur, weight: STAGE_WEIGHT_COLUMN[r.stage] ? r[STAGE_WEIGHT_COLUMN[r.stage]] : null,
+  }));
+
+  const { rows: liveRows } = await query(`SELECT * FROM (${dealRowsSql()}) d WHERE d.cost_grid_id = $1`, [costGridId]);
+  const live = liveRows[0] || null;
+  const current = live
+    ? {
+      versionId: live.version_id, versionLabel: live.version_label, stage: live.stage, pipelineYear: live.pipeline_year,
+      currency: live.currency, feeOriginal: live.fee_original, feeEur: live.fee_eur,
+    }
+    : null;
+
+  const { rows: cgRows } = await query(
+    `SELECT cg.name, cl.name AS client_name, u.first_name, u.last_name
+     FROM cost_grids cg LEFT JOIN users u ON u.id = cg.owner_id
+     LEFT JOIN clients cl ON cl.id = COALESCE($2::uuid,
+       (SELECT v.client_id FROM cost_grid_versions v WHERE v.cost_grid_id = cg.id ORDER BY v.created_at DESC LIMIT 1))
+     WHERE cg.id = $1`, [costGridId, live ? live.client_id : null]);
+  const proposal = cgRows[0] || null;
+  if (!logged.length && !snapRows.length && !proposal && !ids.length) return null;
+  let proposalName = null;
+  let clientName = null;
+  let ownerName = null;
+  if (proposal) {
+    proposalName = proposal.name;
+    clientName = proposal.client_name;
+    ownerName = fullName(proposal);
+  } else if (snapRows.length) {
+    proposalName = snapRows[0].proposal_name;
+    clientName = snapRows[0].client_name;
+  } else {
+    const { rows } = await query(
+      `SELECT snapshot->>'name' AS name FROM change_log
+       WHERE entity_type = 'cost_grid' AND entity_id = $1 ORDER BY id DESC LIMIT 1`, [costGridId]);
+    proposalName = rows[0] ? rows[0].name : null;
+  }
+
+  let pot = null;
+  if (live && live.client_id) {
+    const { rows } = await query(
+      `SELECT 'client' AS kind, c.name FROM pots p JOIN clients c ON c.id = p.client_id
+       WHERE p.year = $2 AND p.client_id = $1
+       UNION ALL
+       SELECT 'group', g.name FROM pots p JOIN client_groups g ON g.id = p.client_group_id
+       WHERE p.year = $2 AND g.id = $3`, [live.client_id, live.pipeline_year, live.client_group_id]);
+    if (rows[0]) pot = { name: rows[0].name, kind: rows[0].kind };
+  }
+
+  const events = [...stageRows, ...snapEvents].sort((a, b) => {
+    const x = a.at || a.date;
+    const y = b.at || b.date;
+    return x < y ? 1 : x > y ? -1 : 0;
+  });
+  return {
+    costGridId, proposalName, clientName, ownerName, pot, current,
+    inStageSince: current ? inStageSince(stageRows, current.versionId, current.stage) : { date: null, recorded: false },
+    historyStartsAt, events,
+  };
+}
+
 module.exports = {
-  dealRowsSql, takeSnapshot, takeOnRequest, takeMonthEnd, monthEndState, listSnapshots, snapshotItem, snapshotHeader,
+  readDealHistory, dealRowsSql, takeSnapshot, takeOnRequest, takeMonthEnd, monthEndState, listSnapshots, snapshotItem, snapshotHeader,
   readDeals, readReading, phasingRowsFor, readPhasing,
 };
