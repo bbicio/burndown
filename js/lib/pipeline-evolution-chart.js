@@ -230,11 +230,11 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
       endY: now !== null ? yOf(now) : null,
       endX: box.right,
     };
-    // with a scheduled revision inside the year the target line ends with its last solid step: the label follows it
-    if (schedIdx !== null && now !== null && steps.length) {
-      const last = steps[steps.length - 1];
-      target.endX = last.x2;
-      target.endY = last.y;
+    // with a scheduled revision inside the year the line that reaches the right margin is the dashed scheduled level: the label names it
+    if (schedIdx !== null) {
+      target.endY = sched.y;
+      target.endLabel = phone ? compact(sched.amount) + ' from ' + shortDay(nextScheduled.effectiveDate)
+        : 'Target ' + money(sched.amount) + ' from ' + shortDay(nextScheduled.effectiveDate);
     }
   }
 

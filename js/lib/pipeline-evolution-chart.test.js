@@ -227,15 +227,22 @@ describe('target', () => {
     expect(after.anchor).toBe('end');
     expect(after.labelX).toBeCloseTo(after.x + 10);
   });
-  it('draws the target end label at the end of the last solid step when a scheduled revision sits inside the year', () => {
-    const m = build({ snapshots: snaps, targets: [
-      T('a', 10000000, '2026-01-01', 'inForce'), T('s', 12000000, '2026-09-01', 'scheduled')] });
-    const last = m.target.steps[m.target.steps.length - 1];
-    expect(m.target.endX).toBeCloseTo(last.x2);
-    expect(m.target.endY).toBeCloseTo(last.y);
-    expect(m.target.endLabel).toBe('Target ' + money(10000000));
+  it('names the line that reaches the right margin when a scheduled revision sits inside the year', () => {
+    const at = (amount, date, extra = {}) => build({ snapshots: snaps, ...extra, targets: [
+      T('a', 10000000, '2026-01-01', 'inForce'), T('s', amount, date, 'scheduled')] });
+    for (const [amount, date, day] of [[12000000, '2026-09-01', 'Sep 1'], [9000000, '2026-03-01', 'Mar 1'], [12000000, '2026-01-15', 'Jan 15']]) {
+      const m = at(amount, date);
+      expect(m.target.endX).toBeCloseTo(m.box.right);
+      expect(m.target.endY).toBeCloseTo(m.target.scheduled.y);
+      expect(m.target.endLabel).toBe('Target ' + money(amount) + ' from ' + day);
+    }
+    expect(at(12000000, '2026-09-01', { width: 400 }).target.endLabel).toBe(compact(12000000) + ' from Sep 1');
     const plain = build({ snapshots: snaps, targets: [T('a', 10000000, '2026-01-01', 'inForce')] });
     expect(plain.target.endX).toBeCloseTo(plain.box.right);
+    expect(plain.target.endLabel).toBe('Target ' + money(10000000));
+    const after = build({ snapshots: snaps, targets: [T('a', 10000000, '2026-01-01', 'inForce'), T('s', 12000000, '2027-01-01', 'scheduled')] });
+    expect(after.target.endX).toBeCloseTo(after.box.right);
+    expect(after.target.endLabel).toBe('Target ' + money(10000000));
   });
   it('keeps the in-force step of Today\'s band when the scheduled revision is dated in Today\'s month', () => {
     const m = build({ snapshots: snaps, targets: [

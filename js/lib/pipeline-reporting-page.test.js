@@ -201,7 +201,7 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('loads the chart module before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=9"');
+    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=10"');
     expect(chart).toBeGreaterThan(-1);
     expect(raw.slice(raw.lastIndexOf('<script', chart), chart)).toContain('type="module"');
     expect(chart).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
