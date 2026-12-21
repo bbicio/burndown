@@ -201,12 +201,12 @@ function dealOf(r) {
 
 // The deal rows of one snapshot, or the live ones when snapshotId is null, for one pipeline year; the owner's
 // name is read now. The caller checks that the snapshot exists (snapshotHeader); an unknown id reads no rows.
-async function readDeals({ year, snapshotId }) {
+async function readDeals({ year, snapshotId }, db = pool) {
   const source = snapshotId
     ? 'SELECT * FROM pipeline_snapshot_deals WHERE snapshot_id = $2'
     : dealRowsSql();
   const params = snapshotId ? [year, snapshotId] : [year];
-  const { rows } = await query(
+  const { rows } = await db.query(
     `SELECT d.*, u.first_name, u.last_name FROM (${source}) d LEFT JOIN users u ON u.id = d.owner_id
      WHERE d.pipeline_year = $1 ORDER BY d.proposal_name, d.cost_grid_id`, params);
   return rows.map(dealOf);
@@ -244,18 +244,26 @@ async function readReading({ year, snapshotId }) {
 }
 
 // The phasing of a pipeline year as of a snapshot (its stored rows) or today (computed now from the live deals),
-// both built by phasingReading from rounded rows. Null when the snapshot does not exist.
+// both built by phasingReading from rounded rows. Today reads deals and phasing in one REPEATABLE READ
+// transaction, like a capture. Null when the snapshot does not exist.
 async function readPhasing({ year, snapshotId, kind }) {
   let header = null;
   if (snapshotId) {
     header = await snapshotHeader(snapshotId);
     if (!header) return null;
   }
-  const deals = await readDeals({ year, snapshotId });
+  let deals;
   let rows = [];
   if (!header) {
-    rows = (await phasingRowsFor(pool, deals)).filter((r) => r.kind === kind);
-  } else if (header.phasing_recorded && deals.length) {
+    ({ deals, rows } = await withTransaction(pool, async (c) => {
+      await c.query(REPEATABLE_READ);
+      const live = await readDeals({ year, snapshotId: null }, c);
+      return { deals: live, rows: (await phasingRowsFor(c, live)).filter((r) => r.kind === kind) };
+    }));
+  } else {
+    deals = await readDeals({ year, snapshotId });
+  }
+  if (header && header.phasing_recorded && deals.length) {
     const { rows: stored } = await query(
       `SELECT kind, entity_id, cost_grid_id, entity_name, currency, month, hours, amount_original, amount_eur
        FROM pipeline_snapshot_phasing WHERE snapshot_id = $1 AND kind = $2 AND cost_grid_id = ANY($3::uuid[])

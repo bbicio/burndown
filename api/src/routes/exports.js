@@ -275,12 +275,9 @@ router.get('/phasing', requireAdmin, async (req, res, next) => {
     const yearMonths = [];
     for (let m = 1; m <= 12; m++) yearMonths.push(`${yr}-${String(m).padStart(2, '0')}`);
 
-    // The reference versions' months of the year, amounts in EUR (each month / the version's currency_rate)
-    const versionMap = phasingByVersion(rows);
-    for (const v of versionMap.values()) {
-      v.months = Object.fromEntries(Object.entries(clipToYear(v.months, yr))
-        .map(([mo, val]) => [mo, { hours: val.hours, amount: val.amount / v.currencyRate }]));
-    }
+    // The reference versions' months of the year, amounts in EUR (each task-role row / the version's currency_rate)
+    const versionMap = phasingByVersion(rows, { perRowRate: true });
+    for (const v of versionMap.values()) v.months = clipToYear(v.months, yr);
 
     const totals = {};
     for (const mo of yearMonths) totals[mo] = { hours: 0, amount: 0 };

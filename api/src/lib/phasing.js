@@ -36,7 +36,9 @@ function distribute(hours, taskStart, taskEnd, verStart, verEnd) {
 
 // Task-role rows → Map versionId → { meta, months: { month: { hours, amount } } }, amounts in the version's
 // currency, unrounded, over the whole arc. A version whose rows have no dates is listed with months {}.
-function phasingByVersion(rows) {
+// { perRowRate: true } (the phasing export): each row's amount is divided by the version's rate before it is
+// added, so the months are in EUR in the export's own conversion order.
+function phasingByVersion(rows, { perRowRate = false } = {}) {
   const versions = new Map();
   for (const r of rows) {
     if (!versions.has(r.version_id)) {
@@ -53,10 +55,11 @@ function phasingByVersion(rows) {
     }
     const v = versions.get(r.version_id);
     const rate = parseFloat(r.hourly_rate) || 0;
+    const fx = rateOf(r.currency_rate);
     for (const [mo, h] of Object.entries(distribute(r.days, r.task_start, r.task_end, r.ver_start, r.ver_end))) {
       if (!v.months[mo]) v.months[mo] = { hours: 0, amount: 0 };
       v.months[mo].hours += h;
-      v.months[mo].amount += h * rate;
+      v.months[mo].amount += perRowRate ? (h * rate) / fx : h * rate;
     }
   }
   return versions;
@@ -108,8 +111,10 @@ function phasingReading({ year, kind, phasingRecorded, deals, rows }) {
       if (!byProject.has(r.entityId)) byProject.set(r.entityId, []);
       byProject.get(r.entityId).push(r);
     }
+    const projectIds = [...byProject.keys()].sort();
     for (const d of deals) {
-      for (const [entityId, list] of byProject) {
+      for (const entityId of projectIds) {
+        const list = byProject.get(entityId);
         if (list[0].costGridId !== d.costGridId) continue;
         entities.push({
           costGridId: d.costGridId, entityId, name: list[0].entityName, stage: d.stage, currency: list[0].currency,

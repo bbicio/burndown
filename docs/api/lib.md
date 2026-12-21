@@ -192,11 +192,11 @@ The one phasing calculation, on the whole arc of months; `clipToYear` cuts it to
 
 - `monthsBetween(start, end)` → the `YYYY-MM` months between two `YYYYMM…` dates, both included; `[]` when one is missing or shorter than six characters.
 - `distribute(hours, taskStart, taskEnd, verStart, verEnd)` → `{ month: hours }`, even over the task's months, the version's when the task has no dates, `{}` when neither has them.
-- `phasingByVersion(rows)` → `Map versionId → { cgId, versionId, name, versionLabel, pipeline, currency, currencyRate, clientId, startDate, endDate, months: { month: { hours, amount } } }` from task-role rows; amounts in the version's currency, unrounded; a missing currency is EUR, a missing or zero rate 1; a version without dates is listed with `months: {}`.
+- `phasingByVersion(rows)` → `Map versionId → { cgId, versionId, name, versionLabel, pipeline, currency, currencyRate, clientId, startDate, endDate, months: { month: { hours, amount } } }` from task-role rows; amounts in the version's currency, unrounded; a missing currency is EUR, a missing or zero rate 1; a version without dates is listed with `months: {}`. With `{ perRowRate: true }` (the phasing export) each task-role row's amount is divided by the version's rate before it is added, so the months are in EUR.
 - `clipToYear(months, year)` → the months of that year only.
 - `projectMonths(phasing)` → `projects.phasing` (`{ YYYYMM: amount }`) as `{ 'YYYY-MM': number }`.
 - `roundMonth({ hours, amount }, rate)` → `{ hours, amountOriginal, amountEur }`: hours to 1 decimal (`null` stays `null`), amounts to 2, `amountEur` = amount / rate with a missing or zero rate counting as 1.
-- `phasingReading({ year, kind, phasingRecorded, deals, rows })` → `{ phasingRecorded, months, entities, totals }` of `GET /api/pipeline-reporting/phasing` ([pipeline-snapshots.md](pipeline-snapshots.md)), from deals already of the year and rounded rows already of the kind.
+- `phasingReading({ year, kind, phasingRecorded, deals, rows })` → `{ phasingRecorded, months, entities, totals }` of `GET /api/pipeline-reporting/phasing` ([pipeline-snapshots.md](pipeline-snapshots.md)), from deals already of the year and rounded rows already of the kind; a deal's projects come from its rows, sorted by `entityId`.
 
 ## money-rules.js (2026-10-29, currency cycle 1)
 

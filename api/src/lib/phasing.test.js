@@ -127,6 +127,19 @@ test('the version currency_rate is carried for the caller to convert, hours unto
   assert.equal(m.get('u').months['2026-01'].hours, 40);
 });
 
+test('phasingByVersion with { perRowRate: true } divides each row by the rate before summing, like the export always did', () => {
+  const rows = [
+    { ...base, version_id: 'u', currency_rate: '1.1', days: 7, hourly_rate: '33.3' },
+    { ...base, version_id: 'u', currency_rate: '1.1', days: 13, hourly_rate: '47.7' },
+  ];
+  let expected = 0;
+  for (const r of rows) expected += ((r.days / 3) * parseFloat(r.hourly_rate)) / 1.1;   // the former per-row order
+  const m = phasingByVersion(rows, { perRowRate: true }).get('u').months['2026-01'];
+  assert.strictEqual(m.amount, expected);
+  assert.strictEqual(m.hours, 7 / 3 + 13 / 3);
+  assert.equal(phasingByVersion(rows).get('u').months['2026-01'].amount > m.amount, true);   // default: original currency
+});
+
 // ── projectMonths ────────────────────────────────────────────────────────────
 test('projectMonths turns YYYYMM keys into YYYY-MM and values into numbers', () => {
   assert.deepStrictEqual(projectMonths({ '208601': '1000', '208602': 500 }), { '2086-01': 1000, '2086-02': 500 });
@@ -206,6 +219,11 @@ test('phasingReading: projects come from the rows, with the project name and cur
   });
   assert.deepStrictEqual(r.totals['2086-01'], { hours: null, amountEur: 500 });
   assert.deepStrictEqual(r.totals['2086-03'], { hours: null, amountEur: 0 });
+});
+test('phasingReading: the projects of one deal are listed by entityId, whatever the order of the rows', () => {
+  const p = (id) => row({ kind: 'project', entityId: id, entityName: id, currency: 'EUR', hours: null });
+  const r = phasingReading({ year: 2086, kind: 'project', phasingRecorded: true, deals: [deal({})], rows: [p('pc'), p('pa'), p('pb')] });
+  assert.deepStrictEqual(r.entities.map(e => e.entityId), ['pa', 'pb', 'pc']);
 });
 test('phasingReading: a project row of a deal outside the list is ignored', () => {
   const r = phasingReading({
