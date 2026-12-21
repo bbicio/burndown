@@ -7,6 +7,7 @@ import { formatDayText } from './dates.js?v=9';
 
 export const LINE_BOX = { width: 520, height: 90 };
 
+const LABEL_GAP = 84;   // units of LINE_BOX: closer labels would overlap
 const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
 // A day ('YYYY-MM-DD') passes through; a timestamp becomes its Europe/Rome day, like snapshot dates and today.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,7 +21,7 @@ const dayOfEvent = (e) => (e.type === 'snapshot' ? e.date : dayOf(e.at));
 
 function eventItem(e, labelOf, money) {
   const tag = (t) => (labelOf ? t + ' · ' + e.versionLabel : t);
-  const base = { dateText: shortDay(dayOfEvent(e)) };
+  const base = { dateText: formatDayText(dayOfEvent(e)) };
   if (e.type === 'snapshot') {
     return {
       ...base, kind: 'snapshot',
@@ -79,9 +80,13 @@ function buildLine(answer, todayIso, money) {
 
   const labels = [];
   if (points.length) {
+    // Up to six labels, each at least LABEL_GAP from the one before; the first and the last always stay.
+    const last = points.length - 1;
     const pick = [0];
-    if (points.length > 2) pick.push(Math.floor((points.length - 1) / 2));
-    if (points.length > 1) pick.push(points.length - 1);
+    for (let i = 1; i < last && pick.length < 5; i++) {
+      if (points[i].x - points[pick[pick.length - 1]].x >= LABEL_GAP && points[last].x - points[i].x >= LABEL_GAP) pick.push(i);
+    }
+    if (last > 0) pick.push(last);
     for (const i of pick) labels.push({ x: points[i].x, text: points[i].dateText });
   }
   return { enough: points.length >= 2, points, labels };
@@ -116,7 +121,7 @@ export function buildDealHistory(answer, { todayIso, currencies }) {
   const items = [];
   if (cur) {
     items.push({
-      kind: 'today', dateText: shortDay(todayIso), title: 'today', sub: '', stage: cur.stage, fee: money(cur.feeEur),
+      kind: 'today', dateText: formatDayText(todayIso), title: 'today', sub: '', stage: cur.stage, fee: money(cur.feeEur),
     });
   }
   for (const e of sorted) items.push(eventItem(e, labelOf, money));

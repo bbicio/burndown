@@ -70,7 +70,7 @@
     .mdp-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: var(--weight-semibold); }
     .mdp-pill.is-visible { background: var(--color-success-bg); color: var(--color-success-text); }
     .mdp-pill.is-hidden { background: var(--surface-subtle); color: var(--text-muted); }
-    .mdp-phasing-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
+    .mdp-phasing-btn, .mdp-open-pr { display: inline-flex; align-items: center; gap: var(--space-1); }
     .mdp-card { background: var(--card-bg); border: var(--card-border); border-radius: var(--card-radius); margin-bottom: var(--space-4); min-width: 0; overflow: hidden; }
     .mdp-card-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--card-head-pad); }
     .mdp-card-title { font-size: 15px; font-weight: var(--weight-bold); color: var(--brand-navy); margin: 0; flex: 1 1 auto; }
@@ -452,7 +452,7 @@
                     <ul class="dropdown-menu dropdown-menu-end">
                       <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
                       <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
-                      <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span>Open in Pipeline reporting</span></a></li>
+                      <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</span></a></li>
                       <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
                       <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
                       <li><hr class="dropdown-divider"></li>
@@ -542,7 +542,7 @@
               <ul class="dropdown-menu dropdown-menu-end">
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
-                <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span>Open in Pipeline reporting</span></a></li>
+                <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</span></a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
@@ -688,7 +688,7 @@
         <h2 class="mdp-title">Pipeline {{ activePipeline.year }}</h2>
         <span class="mdp-pill" :class="activePipeline.active ? 'is-visible' : 'is-hidden'">{{ activePipeline.active ? 'Visible' : 'Hidden' }}</span>
         <span class="mdp-spacer"></span>
-        <a class="mdp-link" :href="'/pipeline-reporting.html?year=' + year">Open in Pipeline reporting</a>
+        <a class="btn btn-outline-secondary btn-sm mdp-open-pr" :href="'/pipeline-reporting.html?year=' + year"><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</a>
         <span class="dropdown mdp-phasing-menu">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false">Phasing <ph-icon name="chevron-down" :size="12"></ph-icon></button>
           <ul class="dropdown-menu dropdown-menu-end">

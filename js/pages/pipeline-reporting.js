@@ -34,7 +34,7 @@
         retrying: false,         // the failed month-end Retry is in flight
         retryMessage: '',        // the refusal shown under the failed month-end banner
         todayReading: null,      // the live reading, always (the chart's Today column) beside `now` at As of
-        box: window.CHART_BOX,   // the evolution chart's coordinate box (js/lib/pipeline-evolution-chart.js)
+        chartWidth: 0,           // the evolution chart's measured width (0: not measured yet), see box()
         snapModal: { open: false, label: '', sending: false, error: '', unknown: false },   // Take snapshot (PR-14)
         drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
       };
@@ -123,9 +123,12 @@
         return row ? row.takenText.replace('Attempted ', '').replace(/, \d{4} · /, ', ') : '';
       },
       // ── Evolution chart (Spec 4) ──
+      // The chart's coordinate box (js/lib/pipeline-evolution-chart.js), the model's own once there is one.
+      box() { return this.chart ? this.chart.box : window.chartBox(this.chartWidth); },
       chart() {
         if (!this.todayReading || !this.now) return null;
         return window.buildEvolutionChart({
+          width: this.chartWidth,
           snapshots: this.snapshots, today: this.todayReading, targets: this.targetRevisions,
           reading: this.state.reading, asOf: this.state.asOf, currencies: this.currencies,
         });
@@ -184,6 +187,8 @@
       this._onKeydown = e => { if (e.key === 'Escape' && this.openMenu) { e.preventDefault(); this.closeMenu(true); } };
       document.addEventListener('click', this._onDocClick);
       document.addEventListener('keydown', this._onKeydown);
+      this._onResize = () => this.measureChart();
+      window.addEventListener('resize', this._onResize);
 
       await this.load(this._lastUrl);
     },
@@ -191,9 +196,18 @@
     beforeUnmount() {
       document.removeEventListener('click', this._onDocClick);
       document.removeEventListener('keydown', this._onKeydown);
+      window.removeEventListener('resize', this._onResize);
     },
 
+    // The chart is drawn 1 unit = 1 px: measure its card once rendered and again after a resize.
+    updated() { this.measureChart(); },
+
     methods: {
+      measureChart() {
+        const svg = document.querySelector('.pr-evo-svg');
+        const w = svg ? Math.round(svg.getBoundingClientRect().width) : 0;
+        if (w > 0 && Math.abs(w - this.chartWidth) > 2) this.chartWidth = w;
+      },
       snapshotLabel(s) { return window.formatDayText(s.asOf) + (s.label ? ' · ' + s.label : ''); },
 
       async fetchCurrencies() {

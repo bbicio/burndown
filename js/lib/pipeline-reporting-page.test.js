@@ -201,7 +201,7 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('loads the chart module before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=1"');
+    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=2"');
     expect(chart).toBeGreaterThan(-1);
     expect(raw.slice(raw.lastIndexOf('<script', chart), chart)).toContain('type="module"');
     expect(chart).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
@@ -215,7 +215,7 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
     expect(evo).toBeGreaterThan(bar);
     expect(mv).toBeGreaterThan(evo);
     expect(script).toContain('window.buildEvolutionChart(');
-    expect(page).toMatch(/<svg[^>]*viewBox="0 0 1000 300"[^>]*role="group"|<svg[^>]*role="group"[^>]*viewBox="0 0 1000 300"/);
+    expect(page).toMatch(/<svg[^>]*:view-box.camel="'0 0 ' \+ box.width[^>]*role="group"|<svg[^>]*role="group"[^>]*viewBox="0 0 1000 300"/);
     expect(page).toContain('<pattern');
     expect(page).toContain('The first month-end snapshot');
   });
@@ -476,7 +476,7 @@ describe('pipeline-reporting.html deal history drawer source', () => {
   });
 
   it('loads the history module and binds every name and label as text', () => {
-    expect(page).toMatch(/<script type="module" src="js\/lib\/pipeline-deal-history\.js\?v=1">/);
+    expect(page).toMatch(/<script type="module" src="js\/lib\/pipeline-deal-history\.js\?v=2">/);
     expect(script).toContain('window.buildDealHistory(');
     expect(script).toContain('Api.pipelineReporting.dealHistory(');
     expect(script).not.toMatch(/innerHTML/);

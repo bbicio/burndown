@@ -4,6 +4,7 @@
 
 /* ── Head controls ── */
 .pr-controls { gap: var(--space-2); }
+@media (min-width: 1024px) { .ph-main { flex-basis: 20rem; } }
 .pr-menu { position: relative; }
 .pr-btn {
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 var(--space-3);
@@ -242,15 +243,16 @@
 .pr-lockline { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-secondary); }
 .pr-lockline .pd-icon { color: var(--text-muted); }
 .pr-phone-only { display: none; }
-.pr-snap-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.pr-snap-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
 .pr-snap-card-wrap { min-width: 0; }
 .pr-snap-scroll { overflow-x: auto; }
-.pr-snap-table { min-width: 880px; }
+.pr-snap-table { min-width: 800px; }
 .pr-snap-row {
-  display: grid; grid-template-columns: 120px 120px minmax(0, 1fr) 150px 56px 120px 120px 104px; gap: 12px; align-items: center;
-  padding: 0 16px; min-height: 52px; border-bottom: 1px solid var(--surface-subtle); font-size: 12.5px; color: var(--text-secondary);
+  display: grid; grid-template-columns: 96px 100px minmax(60px, 1fr) 124px 44px 100px 100px 88px; gap: 8px; align-items: center;
+  padding: 0 12px; min-height: 52px; border-bottom: 1px solid var(--surface-subtle); font-size: 12.5px; color: var(--text-secondary);
 }
 .pr-snap-row.is-failed { background: var(--surface-light); }
+.pr-snap-head > span { font-size: 10px; font-weight: var(--weight-bold); color: var(--text-muted); }
 .pr-snap-head { min-height: 0; padding-top: 10px; padding-bottom: 10px; background: var(--surface-light); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 .pr-snap-asof { font-weight: var(--weight-bold); color: var(--brand-navy); }
 .pr-snap-pills { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -302,6 +304,8 @@
 .pr-take:hover:not(:disabled), .pr-primary:hover:not(:disabled) { box-shadow: var(--shadow-md); }
 .pr-take:focus-visible, .pr-primary:focus-visible, .pr-take-bottom-btn:focus-visible { outline: 2px solid var(--brand-magenta); outline-offset: 2px; }
 .pr-take:disabled, .pr-primary:disabled, .pr-take-bottom-btn:disabled { opacity: .55; cursor: default; }
+.pr-retry.pr-take-first { border-color: var(--brand-navy); background: var(--brand-navy); color: var(--surface-white); }
+.pr-retry.pr-take-first:hover:not(:disabled) { box-shadow: var(--shadow-md); }
 .pr-empty-banner { display: flex; align-items: center; gap: 12px; }
 .pr-take-first { flex: 0 0 auto; color: var(--brand-navy); }
 .pr-snap-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -321,7 +325,7 @@
 .pr-evo-axis { stroke: var(--border-medium); }
 .pr-evo-col { cursor: pointer; outline: none; }
 .pr-evo-hit { fill: transparent; }
-.pr-evo-band { fill: var(--surface-subtle); }
+.pr-evo-band { fill: var(--indigo-50); }
 .pr-evo-seg.is-committed { fill: var(--pipeline-committed-color); }
 .pr-evo-seg.is-anticipated { fill: var(--pipeline-anticipated-color); }
 .pr-evo-seg.is-expected { fill: var(--pipeline-expected-color); }
@@ -355,7 +359,7 @@
 .pr-modal-body { display: flex; flex-direction: column; gap: 8px; padding: 6px 20px 14px; }
 .pr-modal-text { font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
 .pr-modal-text strong { color: var(--brand-navy); }
-.pr-field { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 4px; font-size: 11.5px; font-weight: var(--weight-semibold); color: var(--text-secondary); }
+.pr-field { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 11.5px; font-weight: var(--weight-semibold); color: var(--text-secondary); }
 .pr-field-note { font-weight: var(--weight-regular); color: var(--text-muted); }
 .pr-input {
   height: 36px; padding: 0 10px; border: 1px solid var(--border-medium); border-radius: var(--radius-md);
@@ -442,6 +446,7 @@
 @media (min-width: 1024px) and (max-width: 1279.98px) {
   .pr-take-text { display: none; }
   .pr-take { width: 34px; padding: 0; }
+  .pr-snap-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1023.98px) {
   .pr-take-text { display: none; }
@@ -540,8 +545,7 @@
   .pr-evo-card { padding: 12px; }
   .pr-evo-val, .pr-evo-ms { display: none; }
   .pr-evo-col:not(.is-today):not(.is-selected) .pr-evo-date { display: none; }
-  .pr-evo-col.is-today .pr-evo-date, .pr-evo-col.is-selected .pr-evo-date { font-size: 28px; }
-  .pr-evo-tick, .pr-evo-end { font-size: 26px; }
+  .pr-evo-sched-date { display: none; }
   .pr-sk-chart { height: 180px; }
   .pr-deal-open { display: inline-flex; align-items: center; min-height: 44px; }
 
@@ -555,6 +559,7 @@
   .pr-drawer-head { padding: 12px 16px 0; border-bottom: 0; }
   .pr-drawer-name { font-size: 18px; }
   .pr-drawer-body { padding: 12px 16px 16px; gap: 14px; }
+  .pr-dh-axis { font-size: 15px; }
   .pr-dh-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .pr-dh-tile { padding: 8px 10px; }
   .pr-dh-spine { display: none; }

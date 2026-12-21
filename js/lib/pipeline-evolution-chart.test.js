@@ -161,3 +161,24 @@ describe('todayX', () => {
     expect(m.todayX).toBeGreaterThan(t.x + t.width);
   });
 });
+
+describe('visual verification fixes', () => {
+  it('caps a column at 56 units and keeps the hit area at the whole slot', () => {
+    const m = build();
+    const c = m.columns[0];
+    expect(c.width).toBe(56);
+    expect(c.hitW).toBeCloseTo(CHART_BOX.right - CHART_BOX.left);
+    expect(c.hitX + c.hitW / 2).toBeCloseTo(c.x + c.width / 2);
+  });
+  it('a measured width gives a 1:1 box, compact under 700', () => {
+    const wide = build({ width: 1100 });
+    expect(wide.box).toMatchObject({ width: 1100, height: 300, left: 64, right: 980 });
+    expect(wide.columns[0].dateText).toBe('Today · Dec 21');
+    const m = build({ width: 340, snapshots: [snap('a', '2026-10-31')], targets: [T('t', 5000000, '2026-01-01')] });
+    expect(m.box).toMatchObject({ width: 340, height: 230, left: 40, right: 284 });
+    expect(m.columns[1].dateText).toBe('Today');
+    expect(m.target.endLabel).toBe(compact(5000000));
+    expect(build().box).toBe(CHART_BOX);
+    expect(build({ width: 0 }).box).toBe(CHART_BOX);
+  });
+});

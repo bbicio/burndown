@@ -78,12 +78,12 @@ describe('items', () => {
   it('lists today first, then the events newest first, with the texts of the spec', () => {
     const m = build(answer({ events }));
     expect(m.items.map(i => i.kind)).toEqual(['today', 'stage', 'snapshot', 'snapshot', 'published']);
-    expect(m.items[0]).toMatchObject({ dateText: 'Dec 21', title: 'today', stage: 'Committed', fee: eur(120000) });
+    expect(m.items[0]).toMatchObject({ dateText: 'Dec 21, 2026', title: 'today', stage: 'Committed', fee: eur(120000) });
     expect(m.items[1]).toMatchObject({
-      dateText: 'Nov 10', title: 'stage change', stage: 'Committed', fee: eur(120000),
+      dateText: 'Nov 10, 2026', title: 'stage change', stage: 'Committed', fee: eur(120000),
       sub: 'Moved by Ada Rossi · fee ' + eur(100000) + ' → ' + eur(120000),
     });
-    expect(m.items[2]).toMatchObject({ dateText: 'Oct 31', title: 'on-request snapshot · Board prep', sub: '' });
+    expect(m.items[2]).toMatchObject({ dateText: 'Oct 31, 2026', title: 'on-request snapshot · Board prep', sub: '' });
     expect(m.items[3]).toMatchObject({ title: 'month-end snapshot', sub: 'Weight in force 70%', fee: eur(100000), stage: 'Expected' });
     expect(m.items[4]).toMatchObject({ title: 'created', sub: 'Published by Ada Rossi', stage: 'SIP', fee: eur(90000) });
   });
@@ -142,6 +142,17 @@ describe('line', () => {
     expect(p[1].title).toBe('Oct 31 · Expected · ' + eur(80000));
     expect(m.line.labels.length).toBeGreaterThanOrEqual(2);
   });
+  it('never puts two date labels closer than 84 units and keeps the first and the last', () => {
+    const m = build(answer({ events: [
+      stage('2026-12-15T09:30:00Z'),
+      published('2026-08-31T10:00:00Z', { fee: 90000 }),
+      snap('2026-12-10', { feeEur: 80000 }),
+    ] }));
+    const l = m.line.labels;
+    expect(l[0].x).toBe(0);
+    expect(l[l.length - 1].x).toBe(520);
+    for (let i = 1; i < l.length; i++) expect(l[i].x - l[i - 1].x).toBeGreaterThanOrEqual(84);
+  });
 });
 
 describe('days and gaps', () => {
@@ -157,7 +168,7 @@ describe('days and gaps', () => {
     }));
     expect(m.tiles.since).toBe('Nov 11, 2026');
     expect(m.tiles.sinceSub).toBe('History starts Oct 2, 2026');
-    expect(m.items[1].dateText).toBe('Nov 11');
+    expect(m.items[1].dateText).toBe('Nov 11, 2026');
   });
   it('renders a dash for a missing fee', () => {
     const m = build(answer({ events: [stage('2026-11-10T09:30:00Z', { feeBefore: null, feeAfter: null }), published('2026-09-15T10:00:00Z', { fee: null })] }));

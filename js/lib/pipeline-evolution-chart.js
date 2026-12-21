@@ -6,10 +6,19 @@ import { formatMoney, formatMoneyCompact } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
 
 export const CHART_BOX = { width: 1000, height: 300, left: 64, right: 880, top: 36, bottom: 260 };
+// The box for a measured card width: 1 unit = 1 CSS px, so the labels keep their size at every width.
+// Under 700 units the chart is compact: smaller margins, a shorter plot, "Today" and a compact end label.
+export const COMPACT_BELOW = 700;
+export function chartBox(width) {
+  if (!(width > 0)) return CHART_BOX;
+  if (width >= COMPACT_BELOW) return { width, height: 300, left: 64, right: width - 120, top: 36, bottom: 260 };
+  return { width, height: 230, left: 40, right: width - 56, top: 30, bottom: 196 };
+}
 
 const STACK = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const WEIGHT_ORDER = ['sip', 'expected', 'anticipated', 'committed'];
 const MAX_COLUMNS = 12;
+const MAX_COLUMN_WIDTH = 56;
 
 const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
 const cents = (n) => Math.round(n * 100) / 100;
@@ -51,9 +60,10 @@ function inForce(revisions, date) {
   return found;
 }
 
-export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, currencies }) {
+export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, currencies, width }) {
   const weighted = reading === 'weighted';
-  const box = CHART_BOX;
+  const box = chartBox(width);
+  const phone = box.width < COMPACT_BELOW;
   const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
   const compact = (n) => formatMoneyCompact(n, 'EUR', currencies);
   const { revisions, scheduled } = splitTargets(targets);
@@ -70,7 +80,7 @@ export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, 
   const nextScheduled = scheduled.length ? scheduled[0] : null;
   const slots = n + (nextScheduled ? 1 : 0);
   const slot = (box.right - box.left) / slots;
-  const colW = slot * 0.6;
+  const colW = Math.min(slot * 0.6, MAX_COLUMN_WIDTH);
   const todayX = box.left + n * slot;
   const centerOf = (i) => box.left + slot * (i + 0.5);
 
@@ -99,11 +109,11 @@ export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, 
       acc += s.value;
       return { stage: s.stage, value: s.value, y: yOf(acc), height: s.value * k };
     });
-    const dateText = it.src.isToday ? 'Today · ' + shortDay(it.src.date) : shortDay(it.src.date);
+    const dateText = it.src.isToday ? (phone ? 'Today' : 'Today · ' + shortDay(it.src.date)) : shortDay(it.src.date);
     const kind = weighted ? 'Weighted' : 'Total';
     return {
       id: it.src.id, isToday: it.src.isToday, dateText, valueText: compact(it.value), value: it.value,
-      x: centerOf(i) - colW / 2, width: colW, segments,
+      x: centerOf(i) - colW / 2, width: colW, hitX: centerOf(i) - slot / 2, hitW: slot, segments,
       selected: it.src.id === asOf,
       ariaLabel: dateText + ': ' + kind + ' amount ' + money(it.value) + ', target '
         + (it.tgt ? money(it.tgt.amount) : 'none') + '. ' + (it.src.isToday ? 'View today' : 'View this snapshot'),
@@ -155,7 +165,7 @@ export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, 
     const now = items[n - 1].tgt;
     target = {
       steps, milestones, scheduled: sched,
-      endLabel: now ? 'Target ' + money(now.amount) : null,
+      endLabel: now ? (phone ? compact(now.amount) : 'Target ' + money(now.amount)) : null,
       endY: now ? yOf(now.amount) : null,
     };
   }
@@ -174,10 +184,11 @@ export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, 
     }
   }
 
-  return { columns, ticks, max, target, weightMarkers, todayX };
+  return { columns, ticks, max, target, weightMarkers, todayX, box };
 }
 
 if (typeof window !== 'undefined') {
   window.CHART_BOX = CHART_BOX;
+  window.chartBox = chartBox;
   window.buildEvolutionChart = buildEvolutionChart;
 }

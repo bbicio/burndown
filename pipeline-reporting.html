@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=4">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=5">
 </head>
 <body>
 <div id="app-shell">
@@ -221,13 +221,13 @@
           <span class="pr-card-sub">{{ readingName }} amount at each month-end snapshot · <span class="pr-desktop-only">click a month to view the pipeline as of that date</span><span class="pr-touch-only">tap a month to view it</span></span>
         </div>
         <div class="pr-evo-legend">
-          <span v-for="s in ['SIP', 'Expected', 'Anticipated', 'Committed']" :key="s" class="pr-legend-item"><span class="pr-swatch" :class="'is-' + s.toLowerCase()" aria-hidden="true"></span>{{ s }}</span>
+          <span v-for="s in ['Committed', 'Anticipated', 'Expected', 'SIP']" :key="s" class="pr-legend-item"><span class="pr-swatch" :class="'is-' + s.toLowerCase()" aria-hidden="true"></span>{{ s }}</span>
           <template v-if="chart.target">
             <span class="pr-legend-item"><span class="pr-evo-lg-line" aria-hidden="true"></span>Target in force</span>
             <span class="pr-legend-item"><span class="pr-evo-lg-diamond" aria-hidden="true"></span>Target change</span>
           </template>
         </div>
-        <svg class="pr-evo-svg" viewBox="0 0 1000 300" role="group" aria-label="Evolution of the pipeline">
+        <svg class="pr-evo-svg" :view-box.camel="'0 0 ' + box.width + ' ' + box.height" role="group" aria-label="Evolution of the pipeline">
           <defs>
             <pattern id="pr-sip-stripes" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect class="pr-evo-stripe-bg" width="8" height="8"></rect>
@@ -243,8 +243,8 @@
           <line class="pr-evo-axis" :x1="box.left" :x2="box.right" :y1="box.bottom" :y2="box.bottom" aria-hidden="true"></line>
           <g v-for="c in chart.columns" :key="c.id" class="pr-evo-col" :class="{ 'is-selected': c.selected, 'is-today': c.isToday }"
              role="button" tabindex="0" :aria-label="c.ariaLabel" @click="selectAsOf(c.id)" @keydown.enter.prevent="selectAsOf(c.id)" @keydown.space.prevent="selectAsOf(c.id)">
-            <rect v-if="c.selected && !c.isToday" class="pr-evo-band" :x="c.x - c.width / 3" :y="box.top - 24" :width="c.width * 5 / 3" :height="box.bottom - box.top + 54"></rect>
-            <rect class="pr-evo-hit" :x="c.x - c.width / 3" y="0" :width="c.width * 5 / 3" :height="box.height"></rect>
+            <rect v-if="c.selected && !c.isToday" class="pr-evo-band" :x="c.hitX" :y="box.top - 24" :width="c.hitW" :height="box.bottom - box.top + 54"></rect>
+            <rect class="pr-evo-hit" :x="c.hitX" y="0" :width="c.hitW" :height="box.height"></rect>
             <rect v-for="s in c.segments" :key="s.stage" class="pr-evo-seg" :class="'is-' + s.stage.toLowerCase()" :x="c.x" :y="s.y" :width="c.width" :height="s.height">
               <title>{{ s.stage }} {{ money(s.value) }}</title>
             </rect>
@@ -265,7 +265,7 @@
               <rect class="pr-evo-diamond is-hollow" :x="chart.target.scheduled.x - 5" :y="chart.target.scheduled.y - 5" width="10" height="10"
                     :transform="'rotate(45 ' + chart.target.scheduled.x + ' ' + chart.target.scheduled.y + ')'"><title>{{ chart.target.scheduled.title || chart.target.scheduled.label }}</title></rect>
               <text class="pr-evo-ms" :x="chart.target.scheduled.x + 10" :y="chart.target.scheduled.y - 12" text-anchor="end">{{ chart.target.scheduled.label }}</text>
-              <text class="pr-evo-date" :x="chart.target.scheduled.x" :y="box.bottom + 20" text-anchor="middle">{{ chart.target.scheduled.dateText }}</text>
+              <text class="pr-evo-date pr-evo-sched-date" :x="chart.target.scheduled.x" :y="box.bottom + 20" text-anchor="middle">{{ chart.target.scheduled.dateText }}</text>
             </g>
             <text v-if="chart.target.endLabel" class="pr-evo-end" :x="box.right + 8" :y="chart.target.endY + 3.5">{{ chart.target.endLabel }}</text>
           </g>
@@ -541,8 +541,8 @@
 <script type="module" src="js/lib/pipeline-year.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-movements.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-reporting-view.js?v=2"></script>
-<script type="module" src="js/lib/pipeline-evolution-chart.js?v=1"></script>
-<script type="module" src="js/lib/pipeline-deal-history.js?v=1"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=4"></script>
+<script type="module" src="js/lib/pipeline-evolution-chart.js?v=2"></script>
+<script type="module" src="js/lib/pipeline-deal-history.js?v=2"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=5"></script>
 </body>
 </html>
