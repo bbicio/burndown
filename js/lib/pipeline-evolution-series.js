@@ -88,7 +88,7 @@ export function buildEvolutionSeries({ year, currentYear, todayIso, snapshots, t
         };
       });
 
-    return { month, label, source, asOf, snapshotId, stages, total, lost, weights, target, onRequest };
+    return { month, label, source, asOf, snapshotId, takenAt: source === 'snapshot' ? src.takenAt : null, stages, total, lost, weights, target, onRequest };
   });
 
   return { months, isCurrentYear, hasData: months.some(m => m.source !== null) };

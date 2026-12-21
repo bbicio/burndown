@@ -56,6 +56,14 @@ describe('buildEvolutionSeries', () => {
     expect(s.months[3].source).toBe(null);
   });
 
+  it('carries the takenAt of the month_end snapshot, null for an empty month and for Today', () => {
+    const s = build({ snapshots: [snap('m3', '2027-03-31', 'month_end', { takenAt: '2027-04-03T05:00:00Z' })] });
+    expect(s.months[2].takenAt).toBe('2027-04-03T05:00:00Z');
+    expect(s.months[3].takenAt).toBeNull();
+    expect(s.months[4].source).toBe('today');
+    expect(s.months[4].takenAt).toBeNull();
+  });
+
   it('orders the stages Committed, Anticipated, Expected, SIP with shares summing to 1', () => {
     const m = build({ snapshots: [snap('m3', '2027-03-31')] }).months[2];
     expect(m.stages.map(x => x.stage)).toEqual(['Committed', 'Anticipated', 'Expected', 'SIP']);

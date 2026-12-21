@@ -362,6 +362,7 @@
 .pr-evo-date.is-empty { fill: var(--text-muted); font-weight: var(--weight-regular, 400); }
 .pr-evo-col.is-empty { cursor: default; }
 .pr-evo-target-line { fill: none; stroke: var(--brand-navy); stroke-width: 1.5; pointer-events: none; }
+.pr-evo-target-line.is-scheduled { stroke-dasharray: 5 4; }
 .pr-evo-line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .pr-evo-line.is-dashed { stroke-dasharray: 7 5; }
 .pr-evo-line.is-committed { stroke: var(--pipeline-committed-color); }

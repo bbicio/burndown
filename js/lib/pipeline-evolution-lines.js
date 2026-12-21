@@ -5,7 +5,7 @@
 // the band positions, hit areas and aria-labels come from `buildEvolutionChart`, so the wording is one.
 // Stage colours are not in the geometry. Native ES module with a window bridge.
 import { formatMoneyCompact } from './money.js?v=8';
-import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=7';
+import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=8';
 
 const STAGES = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const LABEL_GAP = 16;
@@ -21,6 +21,22 @@ function spreadLabels(items, top, bottom) {
     const limit = i === sorted.length - 1 ? bottom : sorted[i + 1].ly - LABEL_GAP;
     sorted[i].ly = Math.min(sorted[i].ly, limit);
   }
+}
+
+// Centres of the on-request dots of one month: at least DOT_SPACING apart (a dot, its stroke and a hair of air),
+// inside the band, and a hit width that never overlaps the neighbour's. The Stacked thin columns are only
+// 1.5 to 7 units apart, so the dots do not follow them when there are several.
+const DOT_R = 3.5;
+const DOT_SPACING = 2 * DOT_R + 2;
+const DOT_HIT = 16;
+function dotXs(cols, band) {
+  if (cols.length <= 1) return { xs: cols.map(c => c.x + c.width / 2), hitW: DOT_HIT };
+  const m = cols.length;
+  const limit = band.hitX + band.hitW - 2 - DOT_R - 1;
+  let lo = cols[0].x + cols[0].width / 2;
+  if (limit - lo < DOT_SPACING * (m - 1)) lo = band.hitX + 2 + DOT_R + 1;
+  const spacing = Math.min(DOT_SPACING, Math.max(0, (limit - lo) / (m - 1)));
+  return { xs: cols.map((c, j) => lo + j * spacing), hitW: Math.min(DOT_HIT, spacing) };
 }
 
 export function buildEvolutionLines({ series, targets, reading, mix, showLost, asOf, currencies, width, year }) {
@@ -47,6 +63,7 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
   const textOf = (item, stage, v) => (mix ? pct(v / 100) : compact(v));
 
   const lineStages = showLost ? [...STAGES, 'Lost'] : STAGES;
+  const sched = chart.target ? chart.target.scheduled : null;   // drawn on its month band when dated inside the year
 
   // scale
   let max;
@@ -59,6 +76,7 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
       maxVal = Math.max(maxVal, m.target || 0);
       for (const o of m.onRequest) for (const st of lineStages) maxVal = Math.max(maxVal, read(o, st) || 0);
     }
+    if (sched && sched.monthIndex !== null) maxVal = Math.max(maxVal, sched.amount);
     max = niceMax(maxVal * 1.1);
   }
   const k = (box.bottom - box.top) / max;
@@ -96,15 +114,17 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
   // on-request: hollow dots at their date, off the line path
   const onRequestDots = [];
   list.forEach((m, i) => {
+    const cols = chart.months[i].onRequest;
+    const xs = dotXs(cols, chart.months[i]);
     m.onRequest.forEach((o, j) => {
-      const col = chart.months[i].onRequest[j];
+      const col = cols[j];
       if (!col) return;
-      const x = col.x + col.width / 2;
+      const x = xs.xs[j];
       for (const stage of lineStages) {
         const v = read(o, stage);
         if (v === null) continue;
         onRequestDots.push({
-          id: o.id, stage, x, y: yOf(v),
+          id: o.id, stage, x, y: yOf(v), hitW: xs.hitW,
           title: shortDay(o.asOf) + (o.label ? ' · ' + o.label : '') + ' · ' + stage + ' ' + textOf(o, stage, v),
         });
       }
@@ -115,12 +135,16 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
   let target = null;
   if (!mix) {
     const parts = [];
+    const inYear = sched && sched.monthIndex !== null;
     list.forEach((m, i) => {
-      if (m.target === null) return;
+      if (m.target === null || (inYear && i >= sched.monthIndex)) return;
       const y = yOf(m.target);
       parts.push('M' + chart.months[i].hitX + ' ' + y + ' L' + (chart.months[i].hitX + chart.months[i].hitW) + ' ' + y);
     });
-    if (parts.length) target = { path: parts.join(' ') };
+    // from its month on, the scheduled amount, dashed
+    const scheduledPath = inYear
+      ? 'M' + chart.months[sched.monthIndex].hitX + ' ' + yOf(sched.amount) + ' L' + box.right + ' ' + yOf(sched.amount) : null;
+    if (parts.length || scheduledPath) target = { path: parts.join(' '), scheduledPath };
   }
 
   const hits = chart.months.map(c => ({

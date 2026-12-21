@@ -6,7 +6,7 @@
 // Native ES module with a window bridge; read the bridge only after DOMContentLoaded.
 import { formatMoney, formatMoneyCompact } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
-import { targetInForce } from './pipeline-evolution-series.js?v=1';
+import { targetInForce } from './pipeline-evolution-series.js?v=2';
 
 export const CHART_BOX = { width: 1000, height: 300, left: 64, right: 880, top: 36, bottom: 260 };
 // The box for a measured card width: 1 unit = 1 CSS px, so the labels keep their size at every width.
@@ -100,7 +100,11 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
   const list = series.months;
   const n = list.length;
 
-  const slots = n + (nextScheduled ? 1 : 0);
+  // A scheduled revision dated inside the year sits on its month band; one dated after December gets a slot of its own.
+  const y0 = year || firstYear(list);
+  const schedIdx = nextScheduled && y0 && Number(nextScheduled.effectiveDate.slice(0, 4)) === y0
+    ? Number(nextScheduled.effectiveDate.slice(5, 7)) - 1 : null;
+  const slots = n + (nextScheduled && schedIdx === null ? 1 : 0);
   const slot = (box.right - box.left) / slots;
   const colW = Math.min(slot * 0.6, MAX_COLUMN_WIDTH);
   const bandLeft = (i) => box.left + slot * i;
@@ -179,12 +183,11 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
   if (hasTarget) {
     const steps = [];
     list.forEach((m, i) => {
-      if (m.target === null) return;
+      if (m.target === null || (schedIdx !== null && i >= schedIdx)) return;
       steps.push({ x1: bandLeft(i), x2: bandLeft(i + 1), y: yOf(m.target) });
     });
 
     // milestones: a non-initial revision dated in month i, on the step of that band
-    const y0 = year || firstYear(list);
     const milestones = [];
     for (let i = 0; i < n && y0; i++) {
       const prefix = y0 + '-' + String(i + 1).padStart(2, '0');
@@ -206,12 +209,15 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
     let sched = null;
     if (nextScheduled) {
       const cur = targetInForce(targets, '9999-12-31');
-      const x = bandLeft(n) + slot / 2;
+      const inYear = schedIdx !== null;
+      const x = bandLeft(inYear ? schedIdx : n) + slot / 2;
       const label = 'Scheduled · ' + shortDay(nextScheduled.effectiveDate) + ' · '
         + (cur !== null ? compact(cur) + ' → ' : '') + compact(nextScheduled.amount);
       sched = {
-        x1: bandLeft(n), x2: x, y: yOf(cur !== null ? cur : nextScheduled.amount), x,
-        label, title: nextScheduled.reason || '', dateText: shortDay(nextScheduled.effectiveDate),
+        x1: bandLeft(inYear ? schedIdx : n), x2: inYear ? bandLeft(n) : x,
+        y: yOf(inYear || cur === null ? nextScheduled.amount : cur), x, amount: nextScheduled.amount,
+        label, title: nextScheduled.reason || '', dateText: inYear ? '' : shortDay(nextScheduled.effectiveDate),
+        monthIndex: schedIdx,
       };
     }
     target = {

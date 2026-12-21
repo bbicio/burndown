@@ -446,6 +446,19 @@ describe('buildEvolutionRows', () => {
     expect(m.rows.map(r => r.id)).toEqual(['today', 'b', 'a']);
   });
 
+  it('orders a month end and an on-request item of the same day by takenAt, newest first', () => {
+    const later = rows({ snapshots: [
+      esnap('me', '2026-11-30', 'month_end', { takenAt: '2026-12-01T02:00:00Z' }),
+      esnap('x', '2026-11-30', 'on_request', { takenAt: '2026-11-30T20:00:00Z' }),
+    ] });
+    expect(later.rows.map(r => r.id)).toEqual(['today', 'me', 'x']);
+    const earlier = rows({ snapshots: [
+      esnap('me', '2026-11-30', 'month_end', { takenAt: '2026-11-30T10:00:00Z' }),
+      esnap('x', '2026-11-30', 'on_request', { takenAt: '2026-11-30T20:00:00Z' }),
+    ] });
+    expect(earlier.rows.map(r => r.id)).toEqual(['today', 'x', 'me']);
+  });
+
   it('has the four stages, Total and Target columns, with amount cells', () => {
     const m = rows({ snapshots: [esnap('oct', '2026-10-31')] });
     expect(m.columns).toEqual(['Committed', 'Anticipated', 'Expected', 'SIP', 'Total', 'Target']);

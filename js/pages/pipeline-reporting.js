@@ -198,7 +198,7 @@
         const groups = [];
         const byId = {};
         for (const d of this.lines ? this.lines.onRequestDots : []) {
-          if (!byId[d.id]) { byId[d.id] = { id: d.id, x: d.x, dots: [] }; groups.push(byId[d.id]); }
+          if (!byId[d.id]) { byId[d.id] = { id: d.id, x: d.x, hitW: d.hitW, dots: [] }; groups.push(byId[d.id]); }
           byId[d.id].dots.push(d);
         }
         return groups;
@@ -567,6 +567,14 @@
         const left = Math.max(POPOVER_MARGIN, Math.min(s.left - c.left + s.width / 2 - w / 2, c.width - w - POPOVER_MARGIN));
         const top = Math.max(POPOVER_MARGIN, Math.min(s.top - c.top + 28, c.height - POPOVER_HEIGHT - POPOVER_MARGIN));
         this.hoverDetail = { id, left, top };
+        // the estimate above is only a first guess: once shown, clamp again by the popover's real height
+        this.$nextTick(() => {
+          const pop = document.getElementById('pr-evo-pop');
+          const h = pop ? pop.offsetHeight : 0;
+          if (!(h > 0) || !this.hoverDetail || this.hoverDetail.id !== id) return;
+          const clamped = Math.max(POPOVER_MARGIN, Math.min(top, c.height - h - POPOVER_MARGIN));
+          if (clamped !== this.hoverDetail.top) this.hoverDetail = { id, left, top: clamped };
+        });
       },
       hideHover() { this.hoverDetail = null; },
       describedBy(id) { return this.hoverDetail && this.hoverDetail.id === id ? 'pr-evo-pop' : null; },

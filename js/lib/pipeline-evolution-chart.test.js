@@ -196,6 +196,23 @@ describe('target', () => {
     expect(t.milestones).toHaveLength(2);
     expect(t.milestones[0].x).not.toBe(t.milestones[1].x);
   });
+  it('a scheduled revision inside the year sits on its month band, with no extra slot and no old solid step from it on', () => {
+    const base = build({ snapshots: snaps, targets: [T('a', 10000000, '2026-01-01')] });
+    const m = build({ snapshots: snaps, targets: [
+      T('a', 10000000, '2026-01-01', 'inForce'), T('s', 12000000, '2026-09-01', 'scheduled')] });
+    const s = m.target.scheduled;
+    const sep = m.months[8];
+    expect(s.label).toBe('Scheduled · Sep 1 · ' + compact(10000000) + ' → ' + compact(12000000));
+    expect(s.x).toBeGreaterThanOrEqual(sep.hitX);
+    expect(s.x).toBeLessThanOrEqual(sep.hitX + sep.hitW);
+    expect(s.x1).toBeCloseTo(sep.hitX);
+    expect(s.x2).toBeCloseTo(m.box.right);
+    expect(s.y).toBeCloseTo(m.box.bottom - 12000000 * (m.box.bottom - m.box.top) / m.max);
+    expect(m.months[11].x).toBeCloseTo(base.months[11].x);
+    expect(m.target.steps.every(st => st.x2 <= sep.hitX + 1e-9)).toBe(true);
+    expect(m.target.steps).toHaveLength(8);
+    expect(m.max).toBeGreaterThanOrEqual(12000000);
+  });
   it('a scheduled revision adds a slot after December', () => {
     const base = build({ snapshots: snaps, targets: [T('a', 12000000, '2026-01-01')] });
     const m = build({ snapshots: snaps, targets: [

@@ -201,7 +201,7 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('loads the chart module before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=7"');
+    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=8"');
     expect(chart).toBeGreaterThan(-1);
     expect(raw.slice(raw.lastIndexOf('<script', chart), chart)).toContain('type="module"');
     expect(chart).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
@@ -282,7 +282,7 @@ describe('pipeline-reporting.html Evolution views source', () => {
   it('loads the series and lines modules as modules before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
     const pageAt = raw.indexOf('src="js/pages/pipeline-reporting.js');
-    for (const f of ['js/lib/pipeline-evolution-series.js?v=1', 'js/lib/pipeline-evolution-lines.js?v=4']) {
+    for (const f of ['js/lib/pipeline-evolution-series.js?v=2', 'js/lib/pipeline-evolution-lines.js?v=5']) {
       const at = raw.indexOf('src="' + f + '"');
       expect(at, f).toBeGreaterThan(-1);
       expect(raw.slice(raw.lastIndexOf('<script', at), at), f).toContain('type="module"');
@@ -549,6 +549,27 @@ describe('pipeline-reporting Evolution column detail behaviour', () => {
     const last = at(870);
     expect(last.left + 240).toBeLessThanOrEqual(800 - 8);
     expect(first.top).toBeGreaterThanOrEqual(8);
+  });
+
+  it('clamps the popover again by its measured height once it is shown', () => {
+    const card = { getBoundingClientRect: () => rect(100, 100, 800, 400) };
+    const pop = document.createElement('div');
+    pop.id = 'pr-evo-pop';
+    Object.defineProperty(pop, 'offsetHeight', { value: 300 });
+    document.body.appendChild(pop);
+    try {
+      const ctx = instance({ $refs: { evoCard: card } });
+      ctx.showHover('a', { currentTarget: { getBoundingClientRect: () => rect(300, 300, 30, 100) } });
+      expect(ctx.hoverDetail.top).toBeLessThanOrEqual(400 - 300 - 8);   // card height - measured - margin
+      expect(ctx.hoverDetail.top).toBeGreaterThanOrEqual(8);
+    } finally { pop.remove(); }
+  });
+
+  it('keeps the estimate when the popover has no height to measure', () => {
+    const card = { getBoundingClientRect: () => rect(100, 100, 800, 400) };
+    const ctx = instance({ $refs: { evoCard: card } });
+    ctx.showHover('a', { currentTarget: { getBoundingClientRect: () => rect(300, 120, 30, 200) } });
+    expect(ctx.hoverDetail.top).toBe(48);
   });
 
   it('shows no popover on a phone or for a month without a snapshot', () => {

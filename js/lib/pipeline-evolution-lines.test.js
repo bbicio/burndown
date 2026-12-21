@@ -89,6 +89,23 @@ describe('mix, target and scale', () => {
     expect(m.target.path).toMatch(/^M/);
     expect(build({ snapshots: snaps }).target).toBeNull();
   });
+  it('a scheduled revision inside the year stops the solid target line at its month and draws the new amount dashed', () => {
+    const s = { id: 's', amount: 40000000, change: 0, effectiveDate: '2026-09-01', reason: 'r', enteredAt: '2026-05-01T08:00:00Z', enteredBy: null, status: 'scheduled' };
+    const m = build({ snapshots: snaps, targets: [T(12000000, '2026-01-01'), s] });
+    const sep = m.hits[8];
+    const solid = m.target.path.split('M').filter(Boolean);
+    expect(solid).toHaveLength(8);
+    for (const part of solid) expect(Number(part.match(/L([\d.]+)/)[1])).toBeLessThanOrEqual(sep.x + 1e-9);
+    expect(m.target.scheduledPath).toMatch(/^M/);
+    expect(m.target.scheduledPath).toContain('M' + sep.x + ' ');
+    expect(m.ticks.at(-1).label).toBe(formatMoneyCompact(50000000, 'EUR', C));
+  });
+  it('a scheduled revision after December leaves the target line as it is', () => {
+    const s = { id: 's', amount: 40000000, change: 0, effectiveDate: '2027-01-01', reason: 'r', enteredAt: '2026-05-01T08:00:00Z', enteredBy: null, status: 'scheduled' };
+    const m = build({ snapshots: snaps, targets: [T(12000000, '2026-01-01'), s] });
+    expect(m.target.path.split('M').filter(Boolean)).toHaveLength(12);
+    expect(m.target.scheduledPath).toBeNull();
+  });
   it('the scale holds the highest stage value', () => {
     const m = build({ snapshots: snaps });
     expect(m.ticks.length).toBeGreaterThanOrEqual(5);
@@ -118,6 +135,22 @@ describe('on-request and hits', () => {
       expect(d.x).toBeLessThanOrEqual(band.x + band.width);
     }
     expect(build({ snapshots: withOr }).onRequestDots).toEqual([]);
+  });
+  it('two on-request snapshots of the same day keep their dots 9 units apart and their hit areas apart, on a phone too', () => {
+    const two = [snap('a', '2026-10-31'), snap('x', '2026-11-15', 'on_request'), snap('y', '2026-11-15', 'on_request')];
+    for (const width of [900, 375]) {
+      const m = build({ snapshots: two, includeOnRequest: true, width });
+      const xs = ['x', 'y'].map(id => m.onRequestDots.find(d => d.id === id));
+      const band = m.hits[10];
+      expect(xs[1].x - xs[0].x).toBeGreaterThanOrEqual(9 - 1e-9);
+      for (const d of xs) {
+        expect(d.x - 3.5).toBeGreaterThanOrEqual(band.x);
+        expect(d.x + 3.5).toBeLessThanOrEqual(band.x + band.width);
+        expect(d.hitW).toBeLessThanOrEqual(16);
+      }
+      expect(xs[0].hitW).toBeLessThanOrEqual(xs[1].x - xs[0].x + 1e-9);
+      expect(xs[0].hitW).toBeGreaterThan(6);
+    }
   });
   it('hits mirror the twelve Stacked bands, selected on the asOf month', () => {
     const m = build({ snapshots: withOr, asOf: 'a', width: 900 });

@@ -338,7 +338,7 @@ export function buildEvolutionRows(series, { reading, mix, showLost, asOf, curre
     if (m.source !== null) {
       const today = m.source === 'today';
       items.push({
-        asOf: m.asOf, takenAt: today ? '9' : '',
+        asOf: m.asOf, rank: today ? 1 : 0, takenAt: today ? '' : String(m.takenAt),
         row: {
           id: m.snapshotId, kind: today ? 'today' : 'month',
           dateText: today ? 'Today · ' + shortDay(m.asOf) : shortDay(m.asOf),
@@ -348,7 +348,7 @@ export function buildEvolutionRows(series, { reading, mix, showLost, asOf, curre
     }
     for (const o of m.onRequest || []) {
       items.push({
-        asOf: o.asOf, takenAt: String(o.takenAt),
+        asOf: o.asOf, rank: 0, takenAt: String(o.takenAt),
         row: {
           id: o.id, kind: 'onRequest', dateText: shortDay(o.asOf), label: o.label || '',
           cells: cellsOf(o), selected: o.id === asOf,
@@ -356,7 +356,9 @@ export function buildEvolutionRows(series, { reading, mix, showLost, asOf, curre
       });
     }
   }
-  items.sort((a, b) => (a.asOf < b.asOf ? 1 : a.asOf > b.asOf ? -1 : (a.takenAt < b.takenAt ? 1 : a.takenAt > b.takenAt ? -1 : 0)));
+  // newest first: by day, Today before anything of its day, then by the time the snapshot was taken
+  const desc = (x, y) => (x < y ? 1 : x > y ? -1 : 0);
+  items.sort((a, b) => desc(a.asOf, b.asOf) || desc(a.rank, b.rank) || desc(a.takenAt, b.takenAt));
   return { columns, rows: items.map(i => i.row) };
 }
 
