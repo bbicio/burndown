@@ -62,6 +62,9 @@ describe('formatMoney', () => {
 });
 
 describe('formatMoneyCompact', () => {
+  it('groups thousands of millions', () => {
+    expect(formatMoneyCompact(1234500000, 'EUR', C)).toBe('€ 1.234,5M');
+  });
   it('writes millions with one decimal', () => {
     expect(formatMoneyCompact(12000000, 'EUR', C)).toBe('€ 12,0M');
     expect(formatMoneyCompact(2400000, 'EUR', C)).toBe('€ 2,4M');

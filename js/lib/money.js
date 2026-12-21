@@ -50,10 +50,10 @@ export function formatMoneyCompact(amount, code, currencies) {
   if (Math.abs(v) < 1000) return formatMoney(v, code, currencies, { rounded: true });
   const info = currencyInfo(code, currencies);
   if (Math.round(Math.abs(v) / 1000) * 1000 >= 1000000) {
-    const text = numberFormat(info.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v / 1000000);
+    const text = numberFormat(info.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: 'always' }).format(v / 1000000);
     return `${info.symbol} ${text}M`;
   }
-  const text = numberFormat(info.locale, { maximumFractionDigits: 0 }).format(Math.round(v / 1000));
+  const text = numberFormat(info.locale, { maximumFractionDigits: 0, useGrouping: 'always' }).format(Math.round(v / 1000));
   return `${info.symbol} ${text}K`;
 }
 

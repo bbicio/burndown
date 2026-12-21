@@ -2,7 +2,7 @@
 // Pure helpers of master-roles.html ("Roles & rates"): team of a code, list filter and groups, rate
 // columns, € fallback of a missing currency rate, Team + Role code over the single `code` field. Loaded as
 // an ES module (<script type="module" src="js/lib/master-roles.js?v=N">) and bridged onto `window`.
-import { resolveRoleRate } from './costgrid-calc.js?v=17';
+import { resolveRoleRate } from './costgrid-calc.js?v=18';
 
 const SEP = ' - ';
 

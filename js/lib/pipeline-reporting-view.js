@@ -2,7 +2,7 @@
 // Pure view logic of pipeline-reporting.html: URL state, Compare candidates and default, year pill.
 // Native ES module with a window bridge per export; read the bridges only after DOMContentLoaded.
 import { resolvePipelineYear } from './pipeline-year.js?v=1';
-import { formatMoney, formatMoneyCompact, currencyInfo } from './money.js?v=7';
+import { formatMoney, formatMoneyCompact, currencyInfo } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
 
 const READINGS = ['total', 'weighted'];
