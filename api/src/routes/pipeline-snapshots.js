@@ -3,8 +3,6 @@
 // /api/pipeline-reporting; every handler is requireAuth, requireAdmin. No PUT, PATCH or DELETE: snapshots are
 // append-only, and their writes are not save-contract entities (no version, no change_log).
 const express = require('express');
-const { pool } = require('../db/client');
-const { withTransaction } = require('../db/transaction');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { isUuid } = require('../lib/input-rules');
 const { todayInRome } = require('../lib/dates');
@@ -39,8 +37,7 @@ router.post('/pipeline-snapshots', requireAuth, requireAdmin, async (req, res, n
     const err = snapshotLabelError(label);
     if (err) return res.status(400).json({ error: err, code: SNAPSHOT_RULE });
     const clean = typeof label === 'string' && label.trim() ? label.trim() : null;
-    const header = await withTransaction(pool, (c) =>
-      snapshots.takeSnapshot(c, { asOf: todayInRome(), kind: 'on_request', label: clean, userId: req.user.id }));
+    const header = await snapshots.takeOnRequest({ asOf: todayInRome(), label: clean, userId: req.user.id });
     res.status(201).json(await snapshots.snapshotItem(header.id, currentYear()));
   } catch (e) { next(e); }
 });
@@ -84,6 +81,22 @@ router.get('/pipeline-reporting/deals', requireAuth, requireAdmin, async (req, r
     if (snapshotId && !header) return res.status(404).json({ error: 'Snapshot not found' });
     const deals = await snapshots.readDeals({ year: Number(req.query.year), snapshotId });
     res.json({ asOf: header ? header.as_of : todayInRome(), snapshotId, deals });
+  } catch (e) { next(e); }
+});
+
+// GET /api/pipeline-reporting/phasing?year=Y&asOf=today|<snapshotId>&kind=proposal|project
+// (spec 2026-12-21-pipeline-reporting-c3-snapshot-phasing §5)
+router.get('/pipeline-reporting/phasing', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const err = yearError(req.query.year);
+    if (err) return res.status(400).json({ error: err });
+    const { kind } = req.query;
+    if (kind !== 'proposal' && kind !== 'project') return res.status(400).json({ error: "kind must be 'proposal' or 'project'" });
+    const snapshotId = snapshotIdOf(req.query.asOf);
+    if (snapshotId === undefined) return res.status(404).json({ error: 'Snapshot not found' });
+    const reading = await snapshots.readPhasing({ year: Number(req.query.year), snapshotId, kind });
+    if (!reading) return res.status(404).json({ error: 'Snapshot not found' });
+    res.json(reading);
   } catch (e) { next(e); }
 });
 

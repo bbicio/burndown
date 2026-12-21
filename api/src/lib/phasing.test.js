@@ -214,6 +214,13 @@ test('phasingReading: a project row of a deal outside the list is ignored', () =
   });
   assert.deepStrictEqual(r.entities, []);
 });
+test('phasingReading: an entity lists its months in calendar order, whatever the order of the rows', () => {
+  const r = phasingReading({
+    year: 2086, kind: 'proposal', phasingRecorded: true, deals: [deal({})],
+    rows: [row({ month: '2086-03' }), row({ month: '2086-01' }), row({ month: '2086-02' })],
+  });
+  assert.deepStrictEqual(Object.keys(r.entities[0].months), ['2086-01', '2086-02', '2086-03']);
+});
 test('phasingReading: totals are sums of the rounded rows, without float noise', () => {
   const r = phasingReading({
     year: 2086, kind: 'proposal', phasingRecorded: true,

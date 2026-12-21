@@ -96,6 +96,7 @@ function phasingReading({ year, kind, phasingRecorded, deals, rows }) {
 
   const inYear = new Set(months);
   const monthsOf = (list) => Object.fromEntries(list.filter((r) => inYear.has(r.month))
+    .sort((x, y) => (x.month < y.month ? -1 : x.month > y.month ? 1 : 0))
     .map((r) => [r.month, { hours: r.hours, amountOriginal: r.amountOriginal, amountEur: r.amountEur }]));
 
   const entities = [];

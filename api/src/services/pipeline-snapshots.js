@@ -10,6 +10,8 @@ const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const {
   targetInForce, coverage, toBeIdentified, lastMonthEnd, isLate, aggregateDeals,
 } = require('../lib/pipeline-reporting');
+const { phasingByVersion, projectMonths, roundMonth, phasingReading } = require('../lib/phasing');
+const { versionPhasingRows, projectPhasingRows } = require('./phasing');
 
 const DEFAULT_WEIGHTS = { sip: 1, expected: 70, anticipated: 90, committed: 100 };
 const DEAL_COLUMNS = [
@@ -36,18 +38,73 @@ async function currentWeights(db) {
   return rows[0] ? { sip: rows[0].sip, expected: rows[0].expected, anticipated: rows[0].anticipated, committed: rows[0].committed } : { ...DEFAULT_WEIGHTS };
 }
 
-// Inside the caller's transaction: the header with the weights in force, then every deal row in one statement.
+// The rounded phasing rows (pipeline_snapshot_phasing in camelCase) of the deals' proposals (their reference
+// version) and of the projects linked to those versions by projects.cg_version_id, over the whole arc of months
+// (spec 2026-12-21-pipeline-reporting-c3-snapshot-phasing §4). deals: { costGridId, versionId, currencyRate }.
+async function phasingRowsFor(db, deals) {
+  const versionIds = [...new Set(deals.map((d) => d.versionId))];
+  const dealOfVersion = new Map(deals.map((d) => [d.versionId, d]));
+  const out = [];
+  const versions = phasingByVersion(await versionPhasingRows(db, { versionIds }));
+  for (const d of deals) {
+    const v = versions.get(d.versionId);
+    if (!v) continue;
+    for (const [month, m] of Object.entries(v.months)) {
+      out.push({ kind: 'proposal', entityId: d.versionId, costGridId: d.costGridId, entityName: null, currency: null, month, ...roundMonth(m, d.currencyRate) });
+    }
+  }
+  for (const p of await projectPhasingRows(db, { versionIds })) {
+    const d = dealOfVersion.get(p.version_id);
+    if (!d) continue;
+    for (const [month, amount] of Object.entries(projectMonths(p.phasing))) {
+      out.push({
+        kind: 'project', entityId: p.id, costGridId: d.costGridId, entityName: p.name, currency: p.currency || 'EUR',
+        month, ...roundMonth({ hours: null, amount }, p.currency_rate),
+      });
+    }
+  }
+  return out;
+}
+
+const PHASING_FIELDS = ['kind', 'entityId', 'costGridId', 'entityName', 'currency', 'month', 'hours', 'amountOriginal', 'amountEur'];
+
+// Inside the caller's transaction: the header with the weights in force, then every deal row in one statement,
+// then the phasing of those deals in one statement.
 async function takeSnapshot(client, { asOf, kind, label, userId }) {
   const w = await currentWeights(client);
   const { rows } = await client.query(
-    `INSERT INTO pipeline_snapshots (as_of, kind, label, taken_by, w_sip, w_expected, w_anticipated, w_committed)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    `INSERT INTO pipeline_snapshots (as_of, kind, label, taken_by, w_sip, w_expected, w_anticipated, w_committed, phasing_recorded)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true) RETURNING id`,
     [asOf, kind, label || null, userId || null, w.sip, w.expected, w.anticipated, w.committed]);
   const id = rows[0].id;
   await client.query(
     `INSERT INTO pipeline_snapshot_deals (snapshot_id, ${DEAL_COLUMNS.join(', ')})
      SELECT $1, ${DEAL_COLUMNS.map((c) => `d.${c}`).join(', ')} FROM (${dealRowsSql()}) d`, [id]);
+  const { rows: written } = await client.query(
+    'SELECT cost_grid_id, version_id, currency_rate FROM pipeline_snapshot_deals WHERE snapshot_id = $1', [id]);
+  const phasing = await phasingRowsFor(client,
+    written.map((r) => ({ costGridId: r.cost_grid_id, versionId: r.version_id, currencyRate: r.currency_rate })));
+  if (phasing.length) {
+    const cols = PHASING_FIELDS.map((f) => phasing.map((r) => r[f]));
+    await client.query(
+      `INSERT INTO pipeline_snapshot_phasing
+         (snapshot_id, kind, entity_id, cost_grid_id, entity_name, currency, month, hours, amount_original, amount_eur)
+       SELECT $1, * FROM unnest($2::text[], $3::uuid[], $4::uuid[], $5::text[], $6::text[], $7::text[],
+                                $8::numeric[], $9::numeric[], $10::numeric[])`, [id, ...cols]);
+  }
   return { id };
+}
+
+// Deals and phasing of one snapshot read the same state: the capture transaction is REPEATABLE READ, set by
+// its first statement.
+const REPEATABLE_READ = 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ';
+
+// An on-request snapshot as of asOf, in its own transaction.
+async function takeOnRequest({ asOf, label, userId }) {
+  return withTransaction(pool, async (c) => {
+    await c.query(REPEATABLE_READ);
+    return takeSnapshot(c, { asOf, kind: 'on_request', label, userId });
+  });
 }
 
 // The month-end snapshot of asOf, under the snapshot lock. { skipped, reason: 'busy'|'exists' } when another
@@ -55,6 +112,7 @@ async function takeSnapshot(client, { asOf, kind, label, userId }) {
 async function takeMonthEnd({ asOf, trigger, userId }) {
   try {
     return await withTransaction(pool, async (c) => {
+      await c.query(REPEATABLE_READ);
       const lock = await c.query("SELECT pg_try_advisory_xact_lock(hashtext('pipeline_snapshot')) AS ok");
       if (!lock.rows[0].ok) return { skipped: true, reason: 'busy' };
       const exists = await c.query("SELECT 1 FROM pipeline_snapshots WHERE kind = 'month_end' AND as_of = $1", [asOf]);
@@ -185,7 +243,33 @@ async function readReading({ year, snapshotId }) {
   };
 }
 
+// The phasing of a pipeline year as of a snapshot (its stored rows) or today (computed now from the live deals),
+// both built by phasingReading from rounded rows. Null when the snapshot does not exist.
+async function readPhasing({ year, snapshotId, kind }) {
+  let header = null;
+  if (snapshotId) {
+    header = await snapshotHeader(snapshotId);
+    if (!header) return null;
+  }
+  const deals = await readDeals({ year, snapshotId });
+  let rows = [];
+  if (!header) {
+    rows = (await phasingRowsFor(pool, deals)).filter((r) => r.kind === kind);
+  } else if (header.phasing_recorded && deals.length) {
+    const { rows: stored } = await query(
+      `SELECT kind, entity_id, cost_grid_id, entity_name, currency, month, hours, amount_original, amount_eur
+       FROM pipeline_snapshot_phasing WHERE snapshot_id = $1 AND kind = $2 AND cost_grid_id = ANY($3::uuid[])
+       ORDER BY entity_id, month`, [snapshotId, kind, deals.map((d) => d.costGridId)]);
+    rows = stored.map((r) => ({
+      kind: r.kind, entityId: r.entity_id, costGridId: r.cost_grid_id, entityName: r.entity_name, currency: r.currency,
+      month: r.month, hours: r.hours, amountOriginal: r.amount_original, amountEur: r.amount_eur,
+    }));
+  }
+  const reading = phasingReading({ year, kind, phasingRecorded: header ? header.phasing_recorded : true, deals, rows });
+  return { asOf: header ? header.as_of : todayInRome(), snapshotId: header ? header.id : null, kind, ...reading };
+}
+
 module.exports = {
-  dealRowsSql, takeSnapshot, takeMonthEnd, monthEndState, listSnapshots, snapshotItem, snapshotHeader, readDeals,
-  readReading,
+  dealRowsSql, takeSnapshot, takeOnRequest, takeMonthEnd, monthEndState, listSnapshots, snapshotItem, snapshotHeader,
+  readDeals, readReading, phasingRowsFor, readPhasing,
 };
