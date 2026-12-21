@@ -33,6 +33,9 @@
         statusMessage: '',       // the role="status" line above the body; cleared by every selection
         retrying: false,         // the failed month-end Retry is in flight
         retryMessage: '',        // the refusal shown under the failed month-end banner
+        todayReading: null,      // the live reading, always (the chart's Today column) beside `now` at As of
+        box: window.CHART_BOX,   // the evolution chart's coordinate box (js/lib/pipeline-evolution-chart.js)
+        snapModal: { open: false, label: '', sending: false, error: '', unknown: false },   // Take snapshot (PR-14)
       };
     },
 
@@ -118,6 +121,33 @@
         const row = this.snapshotRows.find(r => r.failed);
         return row ? row.takenText.replace('Attempted ', '').replace(/, \d{4} · /, ', ') : '';
       },
+      // ── Evolution chart (Spec 4) ──
+      chart() {
+        if (!this.todayReading || !this.now) return null;
+        return window.buildEvolutionChart({
+          snapshots: this.snapshots, today: this.todayReading, targets: this.targetRevisions,
+          reading: this.state.reading, asOf: this.state.asOf, currencies: this.currencies,
+        });
+      },
+      // The vertical joins between two neighbouring target steps that sit at different heights.
+      stepJoins() {
+        const steps = this.chart && this.chart.target ? this.chart.target.steps : [];
+        const joins = [];
+        for (let i = 0; i + 1 < steps.length; i++) {
+          if (steps[i].x2 === steps[i + 1].x1 && steps[i].y !== steps[i + 1].y) joins.push({ x: steps[i].x2, y1: steps[i].y, y2: steps[i + 1].y });
+        }
+        return joins;
+      },
+
+      // ── Take snapshot ──
+      todayDayText() { return this.todayIso ? window.formatDayText(this.todayIso) : ''; },
+      // The last day of the current month: when the first month-end snapshot is taken automatically.
+      monthEndText() {
+        if (!this.todayIso) return '';
+        const [y, m] = this.todayIso.split('-').map(Number);
+        return window.formatDayText(new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10));
+      },
+
       failedErrorText() {
         const e = this.failedMonthEnd ? String(this.failedMonthEnd.error || '') : '';
         return e.length > FAILED_ERROR_MAX ? e.slice(0, FAILED_ERROR_MAX - 1) + '…' : e;
@@ -224,7 +254,7 @@
         this._lastUrl = url;
         this.loading = true;
         this.error = null;
-        this.now = this.then = this.nowDeals = this.thenDeals = null;
+        this.now = this.then = this.nowDeals = this.thenDeals = this.todayReading = null;
         this.expanded = {};
         try {
           const stored = window.readStoredPipelineYear();
@@ -259,10 +289,12 @@
           this.ready = true;
           this.syncUrl();
 
-          const [nowR, thenR, targetList] = await Promise.all([
+          // the live reading is the chart's Today column: when As of is Today it is `now`, otherwise it loads here
+          const [nowR, thenR, targetList, todayR] = await Promise.all([
             this.getReading(state.year, state.asOf),
             state.compare ? this.getReading(state.year, state.compare) : null,
             this.getTargets(state.year, years),
+            state.asOf === 'today' ? null : this.getReading(state.year, 'today'),
           ]);
           if (!latest()) return;
           this.targets = { ...this.targets, [state.year]: targetList };
@@ -270,7 +302,8 @@
           this.nowDeals = nowR.deals;
           this.then = thenR ? thenR.reading : null;
           this.thenDeals = thenR ? thenR.deals : null;
-          if (state.asOf === 'today' && nowR.reading.asOf) this.todayIso = nowR.reading.asOf;
+          this.todayReading = todayR ? todayR.reading : nowR.reading;
+          if (this.todayReading.asOf) this.todayIso = this.todayReading.asOf;
           this.loading = false;
         } catch (e) {
           if (!latest()) return;
@@ -353,6 +386,65 @@
           this.retrying = false;
         }
       },
+
+      // ── Evolution chart helpers ──
+      stackTop(c) { return c.segments[c.segments.length - 1].y; },
+
+      // ── Take snapshot (Spec 6): the modal, its focus and the outcomes of the POST ──
+      openSnapshotModal(origin) {
+        if (this.readOnly || this.controlsDisabled || this.snapModal.open) return;
+        this._modalOrigin = origin || null;
+        this.snapModal = { open: true, label: '', sending: false, error: '', unknown: false };
+        this.$nextTick(() => { const f = this.$refs.snapLabel; if (f) f.focus(); });
+      },
+      closeSnapshotModal() {
+        if (this.snapModal.sending) return;
+        this.snapModal = { open: false, label: '', sending: false, error: '', unknown: false };
+        this.$nextTick(() => {
+          // the origin may be gone (Take first snapshot leaves once a snapshot exists): the head button is the fallback
+          let el = this._modalOrigin;
+          if (!el || !el.isConnected || el.disabled) el = this.$refs.takeBtn;
+          if (el && el.focus) el.focus();
+        });
+      },
+      onModalKeydown(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeSnapshotModal(); return; }
+        if (e.key !== 'Tab') return;
+        // keep Tab inside the dialog
+        const items = [...e.currentTarget.querySelectorAll('input, button, [href]')].filter(x => !x.disabled);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      },
+      async submitSnapshot() {
+        const m = this.snapModal;
+        if (m.sending) return;
+        m.sending = true;
+        m.error = '';
+        m.unknown = false;
+        let out;
+        try {
+          out = await window.apiSave('POST', '/pipeline-snapshots', { label: m.label });
+        } finally {
+          m.sending = false;
+        }
+        if (out.kind === 'ok') {
+          const day = out.data && out.data.asOf ? window.formatDayText(out.data.asOf) : this.todayDayText;
+          this.closeSnapshotModal();
+          await this.reloadAfterWrite();
+          this.statusMessage = 'Snapshot of ' + day + ' taken.';
+        } else if (out.kind === 'unknown') {
+          m.unknown = true;
+          m.error = out.message;
+        } else if (out.kind === 'error' && out.status === 429) {
+          m.error = 'You have taken several snapshots in a short time. Try again in a few minutes.';
+        } else {
+          m.error = out.message;   // rule refusals and any other error carry the server's message
+        }
+      },
+      reloadPage() { window.location.reload(); },
 
       // ── Snapshots tab / Target history helpers ──
       dayText(iso) { return window.formatDayText(iso); },

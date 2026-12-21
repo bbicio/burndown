@@ -293,8 +293,93 @@
 .pr-target-reason { padding: 3px 8px; border-radius: var(--radius-sm); background: var(--surface-light); font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .pr-target-entered { font-size: 11px; color: var(--text-muted); }
 
+/* ── Take snapshot: head button, first-snapshot row, phone footer ── */
+.pr-take {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px;
+  border: 0; border-radius: var(--radius-md); background: var(--brand-navy);
+  font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--surface-white); white-space: nowrap; cursor: pointer;
+}
+.pr-take:hover:not(:disabled), .pr-primary:hover:not(:disabled) { box-shadow: var(--shadow-md); }
+.pr-take:focus-visible, .pr-primary:focus-visible, .pr-take-bottom-btn:focus-visible { outline: 2px solid var(--brand-magenta); outline-offset: 2px; }
+.pr-take:disabled, .pr-primary:disabled, .pr-take-bottom-btn:disabled { opacity: .55; cursor: default; }
+.pr-empty-banner { display: flex; align-items: center; gap: 12px; }
+.pr-take-first { flex: 0 0 auto; color: var(--brand-navy); }
+.pr-snap-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pr-take-bottom { display: none; }
+
+/* ── Evolution chart (PR-09, PR-25b, PR-25g, PR-25h) ── */
+.pr-evo-card { gap: 10px; padding: 16px 18px; }
+.pr-evo-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 11.5px; color: var(--text-secondary); }
+.pr-evo-lg-line { width: 16px; height: 0; border-top: 2px solid var(--brand-navy); }
+.pr-evo-lg-diamond { width: 9px; height: 9px; transform: rotate(45deg); background: var(--brand-magenta); }
+.pr-touch-only { display: none; }
+.pr-evo-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pr-evo-stripe-bg { fill: var(--pipeline-sip-bg); }
+.pr-evo-stripe { fill: var(--pipeline-sip-color); }
+.pr-evo-grid line { stroke: var(--surface-subtle); stroke-dasharray: 3 3; }
+.pr-evo-tick { fill: var(--text-muted); font-size: 10.5px; }
+.pr-evo-axis { stroke: var(--border-medium); }
+.pr-evo-col { cursor: pointer; outline: none; }
+.pr-evo-hit { fill: transparent; }
+.pr-evo-band { fill: var(--surface-subtle); }
+.pr-evo-seg.is-committed { fill: var(--pipeline-committed-color); }
+.pr-evo-seg.is-anticipated { fill: var(--pipeline-anticipated-color); }
+.pr-evo-seg.is-expected { fill: var(--pipeline-expected-color); }
+.pr-evo-seg.is-sip { fill: url(#pr-sip-stripes); }
+.pr-evo-sel { fill: none; stroke: var(--brand-navy); stroke-width: 2; }
+.pr-evo-col:hover .pr-evo-hit { fill: var(--surface-light); opacity: .6; }
+.pr-evo-col:focus-visible .pr-evo-hit { fill: none; stroke: var(--brand-navy); stroke-width: 2; }
+.pr-evo-val { fill: var(--brand-navy); font-size: 10.5px; font-weight: var(--weight-bold); pointer-events: none; }
+.pr-evo-date { fill: var(--text-secondary); font-size: 11.5px; pointer-events: none; }
+.pr-evo-col.is-selected .pr-evo-date, .pr-evo-col.is-today .pr-evo-date { fill: var(--brand-navy); font-weight: var(--weight-bold); }
+.pr-evo-today { stroke: var(--brand-magenta); stroke-dasharray: 4 3; }
+.pr-evo-target { pointer-events: none; }
+.pr-evo-step { stroke: var(--brand-navy); stroke-width: 2; fill: none; }
+.pr-evo-step.is-scheduled { stroke-dasharray: 5 4; }
+.pr-evo-diamond { fill: var(--brand-magenta); pointer-events: all; }
+.pr-evo-diamond.is-hollow { fill: var(--surface-white); stroke: var(--brand-magenta); stroke-width: 2; }
+.pr-evo-ms { fill: var(--brand-navy); font-size: 10.5px; font-weight: var(--weight-bold); paint-order: stroke; stroke: var(--surface-white); stroke-width: 3px; stroke-linejoin: round; }
+.pr-evo-end { fill: var(--brand-navy); font-size: 10.5px; font-weight: var(--weight-bold); }
+.pr-evo-wmark circle { fill: var(--surface-white); stroke: var(--pipeline-anticipated-color); stroke-width: 1.5; }
+.pr-evo-wmark text { fill: var(--pipeline-anticipated-color); font-size: 10px; font-weight: var(--weight-bold); }
+.pr-sk-chart { height: 300px; }
+
+/* ── Take snapshot modal (PR-14) ── */
+.pr-modal-backdrop {
+  position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: flex-start; justify-content: center;
+  padding: 160px var(--space-4) var(--space-4); background: var(--overlay-scrim);
+}
+.pr-modal { display: flex; flex-direction: column; width: 440px; max-width: 100%; background: var(--surface-white); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
+.pr-modal-head { padding: 18px 20px 6px; }
+.pr-modal-title { margin: 0; font-size: 16px; font-weight: var(--weight-bold); color: var(--brand-navy); }
+.pr-modal-body { display: flex; flex-direction: column; gap: 8px; padding: 6px 20px 14px; }
+.pr-modal-text { font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+.pr-modal-text strong { color: var(--brand-navy); }
+.pr-field { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 4px; font-size: 11.5px; font-weight: var(--weight-semibold); color: var(--text-secondary); }
+.pr-field-note { font-weight: var(--weight-regular); color: var(--text-muted); }
+.pr-input {
+  height: 36px; padding: 0 10px; border: 1px solid var(--border-medium); border-radius: var(--radius-md);
+  font: inherit; font-size: 13px; color: var(--brand-navy); background: var(--surface-white);
+}
+.pr-input:focus { outline: none; border-color: var(--brand-magenta); box-shadow: 0 0 0 3px var(--focus-ring); }
+.pr-input[aria-invalid="true"] { border-color: var(--color-danger-text); }
+.pr-field-error { min-height: 0; font-size: 12px; color: var(--color-danger-text); }
+.pr-modal-foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding: 12px 20px 16px; border-top: 1px solid var(--surface-subtle); }
+.pr-primary {
+  height: 34px; padding: 0 14px; border: 0; border-radius: var(--radius-md); background: var(--brand-navy);
+  font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--surface-white); cursor: pointer;
+}
+
 /* ── Tablet (1024px and below): the same rows, a little tighter ── */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .pr-take-text { display: none; }
+  .pr-take { width: 34px; padding: 0; }
+}
 @media (max-width: 1023.98px) {
+  .pr-take-text { display: none; }
+  .pr-take { width: 40px; padding: 0; }
+  .pr-desktop-only { display: none; }
+  .pr-touch-only { display: inline; }
   .pr-tabs { padding-left: var(--space-4); padding-right: var(--space-4); }
   .pr-body { padding-left: var(--space-4); padding-right: var(--space-4); }
   .pr-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -367,4 +452,30 @@
   .pr-snap-note { padding: 2px 4px; }
   .pr-failed-banner .pr-spacer { display: none; }
   .pr-failed-banner .pr-retry { width: 100%; }
+
+  /* Take snapshot: icon button beside the title (44px), full-width button at the bottom of the Snapshots tab (PR-24) */
+  .ph { position: relative; }
+  .ph-main { padding-right: 52px; }
+  .pr-take { position: absolute; top: var(--space-3); right: var(--space-4); width: 44px; height: 44px; }
+  .pr-take-bottom {
+    display: block; position: sticky; bottom: 0; z-index: var(--z-sticky); margin: 0 calc(-1 * var(--space-4)) -28px;
+    padding: 10px var(--space-4) 18px; background: var(--surface-white); border-top: 1px solid var(--border-light);
+  }
+  .pr-take-bottom-btn {
+    width: 100%; height: 46px; border: 0; border-radius: var(--radius-md); background: var(--brand-navy);
+    font-size: 14px; font-weight: var(--weight-semibold); color: var(--surface-white); cursor: pointer;
+  }
+  .pr-take-first { min-height: 44px; }
+  .pr-empty-banner { flex-wrap: wrap; }
+
+  /* Evolution: no value or milestone labels (diamonds, W and titles stay); only Today and the selected month keep a date */
+  .pr-evo-card { padding: 12px; }
+  .pr-evo-val, .pr-evo-ms { display: none; }
+  .pr-evo-col:not(.is-today):not(.is-selected) .pr-evo-date { display: none; }
+  .pr-evo-col.is-today .pr-evo-date, .pr-evo-col.is-selected .pr-evo-date { font-size: 28px; }
+  .pr-evo-tick, .pr-evo-end { font-size: 26px; }
+  .pr-sk-chart { height: 180px; }
+  .pr-modal-backdrop { align-items: flex-end; padding: 0; }
+  .pr-modal { width: 100%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .pr-modal .pr-btn, .pr-primary, .pr-input { min-height: 44px; }
 }

@@ -1,9 +1,10 @@
 // Source guard of pipeline-reporting.html (shell, header, general states) plus the behaviour of the
 // request counter that discards a superseded response. The pure view logic is pinned by
 // pipeline-reporting-view.test.js; the Overview body belongs to the next task.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequestCounter } from './pipeline-reporting-view.js';
+import { rawReadFileSync } from '../../scripts/lib/page-source.setup.mjs';
 
 const page = readFileSync('pipeline-reporting.html', 'utf8').replace(/\r\n/g, '\n');
 const css = readFileSync('css/pipeline-reporting.css', 'utf8').replace(/\r\n/g, '\n');
@@ -94,7 +95,7 @@ describe('pipeline-reporting.html Overview source', () => {
 
   it('carries the exact empty-state copy and no v-html', () => {
     for (const t of [
-      'No snapshots yet. The first one is taken automatically at the end of the month.',
+      'The first month-end snapshot, as of {{ monthEndText }}, is taken automatically. Until then there is nothing to compare with and the chart shows only today.',
       'Movements appear once there is an earlier snapshot to compare with.',
       'No earlier snapshot to compare with',
       'Progress to target',
@@ -189,6 +190,246 @@ describe('pipeline-reporting.html tabs, Snapshots tab and failed month-end banne
   it('keeps the new CSS on tokens', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     for (const c of ['.pr-snap-table', '.pr-snap-card', '.pr-target-card', '.pr-failed-banner']) expect(css, c).toContain(c);
+  });
+});
+
+describe('pipeline-reporting.html evolution chart and Take snapshot source', () => {
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+
+  it('loads the chart module before the page script', () => {
+    const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
+    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=1"');
+    expect(chart).toBeGreaterThan(-1);
+    expect(raw.slice(raw.lastIndexOf('<script', chart), chart)).toContain('type="module"');
+    expect(chart).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
+  });
+
+  it('puts the Evolution card between the stage bar and Movements, drawn from buildEvolutionChart', () => {
+    const bar = page.indexOf('aria-label="Progress by stage"');
+    const evo = page.indexOf('aria-label="Evolution"');
+    const mv = page.indexOf('aria-label="Movements"');
+    expect(bar).toBeGreaterThan(-1);
+    expect(evo).toBeGreaterThan(bar);
+    expect(mv).toBeGreaterThan(evo);
+    expect(script).toContain('window.buildEvolutionChart(');
+    expect(page).toMatch(/<svg[^>]*viewBox="0 0 1000 300"[^>]*role="group"|<svg[^>]*role="group"[^>]*viewBox="0 0 1000 300"/);
+    expect(page).toContain('<pattern');
+    expect(page).toContain('The first month-end snapshot');
+  });
+
+  it('makes every column a keyboard-operable button that selects its snapshot', () => {
+    const g = /<g[^>]*v-for="c in chart\.columns"[^>]*>/.exec(page);
+    expect(g).not.toBeNull();
+    expect(g[0]).toContain('role="button"');
+    expect(g[0]).toContain('tabindex="0"');
+    expect(g[0]).toContain(':aria-label="c.ariaLabel"');
+    expect(g[0]).toContain('@click="selectAsOf(c.id)"');
+    expect(g[0]).toMatch(/@keydown\.enter[^"]*="selectAsOf\(c\.id\)"/);
+    expect(g[0]).toMatch(/@keydown\.space[^"]*="selectAsOf\(c\.id\)"/);
+  });
+
+  it('draws the target, its milestones, the scheduled change and the W marker with titles as text', () => {
+    for (const s of ['chart.target.steps', 'chart.target.milestones', 'chart.target.scheduled', 'chart.weightMarkers',
+      'chart.todayX', 'chart.target.endLabel', '<title>{{ m.title || m.label }}</title>', '<title>{{ w.title }}</title>']) {
+      expect(page, s).toContain(s);
+    }
+  });
+
+  it('has the head button disabled when read only or not ready, with a title, and the phone button at the bottom of Snapshots', () => {
+    const btn = /<button[^>]*class="pr-take[^"]*"[^>]*>/.exec(page);
+    expect(btn).not.toBeNull();
+    expect(btn[0]).toContain(':disabled="readOnly || controlsDisabled"');
+    expect(btn[0]).toContain(':title=');
+    expect(btn[0]).toContain('aria-label="Take snapshot"');
+    expect(page).toContain('Go back to today to take a snapshot');
+    expect(page).toContain('Take first snapshot');
+    expect(page).toMatch(/class="pr-take-bottom[^"]*"/);
+  });
+
+  it('has an accessible modal with a 80 character label field and one submit', () => {
+    const dlg = /<div[^>]*role="dialog"[^>]*>/.exec(page);
+    expect(dlg).not.toBeNull();
+    expect(dlg[0]).toContain('aria-modal="true"');
+    expect(page).toMatch(/<input[^>]*maxlength="80"[^>]*>/);
+    expect(page).toContain('A snapshot cannot be edited or deleted.');
+    expect(page).toContain('e.g. Board review prep');
+    expect(page).toMatch(/:disabled="snapModal\.sending"/);
+    expect(script).toContain("window.apiSave('POST', '/pipeline-snapshots', { label:");
+    expect(script).toContain('You have taken several snapshots in a short time. Try again in a few minutes.');
+    expect(page).not.toContain('v-html');
+    expect(page).not.toMatch(/\balert\(|\bconfirm\(/);
+  });
+
+  it('keeps the new CSS on tokens', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    for (const c of ['.pr-evo', '.pr-take', '.pr-modal']) expect(css, c).toContain(c);
+  });
+
+  it('versions the page files with a new number', () => {
+    const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
+    expect(raw).toMatch(/css\/pipeline-reporting\.css\?v=([3-9]|\d{2,})"/);
+    expect(raw).toMatch(/js\/pages\/pipeline-reporting\.js\?v=([3-9]|\d{2,})"/);
+  });
+});
+
+// Behaviour: the page script is run with a stub of Vue.createApp that hands back its options, so the
+// computed properties and methods can be called on a minimal instance without a CDN build of Vue.
+describe('pipeline-reporting page script behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  function options() {
+    let opts = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(o) { opts = o; return app; } }, window, document, () => null, {});
+    return opts;
+  }
+  const opts = options();
+
+  describe('failed month-end banner text', () => {
+    it('cuts a 200 character error to at most 160 and leaves the whole text for the title', () => {
+      const error = 'x'.repeat(200);
+      const ctx = { failedMonthEnd: { error } };
+      const text = opts.computed.failedErrorText.call(ctx);
+      expect(text.length).toBeLessThanOrEqual(160);
+      expect(text.length).toBeGreaterThan(100);
+      expect(ctx.failedMonthEnd.error).toHaveLength(200);
+      expect(page).toContain(':title="failedMonthEnd.error"');
+    });
+
+    it('leaves a short error alone', () => {
+      expect(opts.computed.failedErrorText.call({ failedMonthEnd: { error: 'boom' } })).toBe('boom');
+      expect(opts.computed.failedErrorText.call({ failedMonthEnd: null })).toBe('');
+    });
+
+    it('keeps markup in the error as text: the binding is a {{ }} interpolation, which sets textContent', () => {
+      const error = '<img src=x onerror=alert(1)>';
+      const text = opts.computed.failedErrorText.call({ failedMonthEnd: { error } });
+      expect(text).toBe(error);
+      expect(page).toContain('{{ failedErrorText }}');
+      const span = document.createElement('span');
+      span.textContent = text;   // what Vue's text interpolation does
+      expect(span.querySelector('img')).toBeNull();
+      expect(span.children).toHaveLength(0);
+      expect(span.textContent).toBe(error);
+    });
+  });
+
+  describe('onTabKeydown', () => {
+    const tablistHtml = /<div class="pr-tabs"[\s\S]*?<\/div>/.exec(page)[0];
+    let list; let tabs;
+    const press = (key) => {
+      const e = { key, currentTarget: list, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      opts.methods.onTabKeydown.call({}, e);
+      return e;
+    };
+    const names = () => tabs.map(t => t.id.replace('pr-tab-', ''));
+    beforeEach(() => {
+      document.body.innerHTML = '<div id="host">' + tablistHtml + '</div>';
+      list = document.querySelector('.pr-tabs');
+      tabs = [...list.querySelectorAll('[role="tab"]')];
+    });
+
+    it('has the four tabs in order', () => {
+      expect(names()).toEqual(['overview', 'clients', 'phasing', 'snapshots']);
+    });
+
+    it('ArrowRight wraps from the last tab to the first', () => {
+      tabs[3].focus();
+      const e = press('ArrowRight');
+      expect(document.activeElement).toBe(tabs[0]);
+      expect(e.defaultPrevented).toBe(true);
+    });
+
+    it('ArrowLeft wraps from the first tab to the last', () => {
+      tabs[0].focus();
+      press('ArrowLeft');
+      expect(document.activeElement).toBe(tabs[3]);
+    });
+
+    it('Home and End go to the first and the last', () => {
+      tabs[2].focus();
+      press('End');
+      expect(document.activeElement).toBe(tabs[3]);
+      press('Home');
+      expect(document.activeElement).toBe(tabs[0]);
+    });
+
+    it('reaches the disabled Clients and Phasing tabs with the arrows', () => {
+      tabs[0].focus();
+      press('ArrowRight');
+      expect(document.activeElement).toBe(tabs[1]);
+      press('ArrowRight');
+      expect(document.activeElement).toBe(tabs[2]);
+    });
+
+    it('Enter and Space are not handled by the arrows (the button click activates), and a disabled tab never activates', () => {
+      tabs[1].focus();
+      for (const key of ['Enter', ' ']) {
+        const e = press(key);
+        expect(e.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(tabs[1]);
+      }
+      const ctx = { state: { tab: 'overview' }, syncUrl: vi.fn() };
+      opts.methods.selectTab.call(ctx, 'clients');
+      opts.methods.selectTab.call(ctx, 'phasing');
+      expect(ctx.state.tab).toBe('overview');
+      expect(ctx.syncUrl).not.toHaveBeenCalled();
+      opts.methods.selectTab.call(ctx, 'snapshots');
+      expect(ctx.state.tab).toBe('snapshots');
+      expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Take snapshot submit', () => {
+    function instance(out) {
+      const ctx = {
+        readOnly: false, controlsDisabled: false, todayIso: '2026-12-21', statusMessage: '',
+        snapModal: { open: true, label: 'Board review prep', sending: false, error: '', unknown: false },
+        reloadAfterWrite: vi.fn(async () => {}),
+        closeSnapshotModal: vi.fn(),
+      };
+      window.apiSave = vi.fn(async () => out);
+      window.formatDayText = (iso) => 'D:' + iso;
+      return ctx;
+    }
+    const submit = (ctx) => opts.methods.submitSnapshot.call(ctx);
+
+    it('posts the label as written and, on ok, closes, reloads and says so', async () => {
+      const ctx = instance({ kind: 'ok', data: { asOf: '2026-12-21' } });
+      await submit(ctx);
+      expect(window.apiSave).toHaveBeenCalledWith('POST', '/pipeline-snapshots', { label: 'Board review prep' });
+      expect(ctx.closeSnapshotModal).toHaveBeenCalled();
+      expect(ctx.reloadAfterWrite).toHaveBeenCalled();
+      expect(ctx.statusMessage).toBe('Snapshot of D:2026-12-21 taken.');
+    });
+
+    it('sends no second POST while one is in flight', async () => {
+      const ctx = instance({ kind: 'ok', data: {} });
+      ctx.snapModal.sending = true;
+      await submit(ctx);
+      expect(window.apiSave).not.toHaveBeenCalled();
+    });
+
+    it('keeps the modal open with the server message on a rule refusal', async () => {
+      const ctx = instance({ kind: 'rule', code: 'SNAPSHOT_RULE', message: 'Label is too long' });
+      await submit(ctx);
+      expect(ctx.snapModal.error).toBe('Label is too long');
+      expect(ctx.snapModal.sending).toBe(false);
+      expect(ctx.closeSnapshotModal).not.toHaveBeenCalled();
+    });
+
+    it('explains a 429, offers Reload on an unknown outcome and shows another error as it is', async () => {
+      let ctx = instance({ kind: 'error', status: 429, message: 'x', data: { code: 'SNAPSHOT_RATE' } });
+      await submit(ctx);
+      expect(ctx.snapModal.error).toBe('You have taken several snapshots in a short time. Try again in a few minutes.');
+      ctx = instance({ kind: 'unknown', message: 'The server answer was lost' });
+      await submit(ctx);
+      expect(ctx.snapModal.unknown).toBe(true);
+      expect(ctx.snapModal.error).toBe('The server answer was lost');
+      ctx = instance({ kind: 'error', status: 500, message: 'Boom', data: null });
+      await submit(ctx);
+      expect(ctx.snapModal.error).toBe('Boom');
+      expect(ctx.snapModal.unknown).toBe(false);
+    });
   });
 });
 
