@@ -354,12 +354,13 @@ async function readDealHistory(costGridId) {
   let pot = null;
   if (live && live.client_id) {
     const { rows } = await query(
-      `SELECT 'client' AS kind, c.name FROM pots p JOIN clients c ON c.id = p.client_id
+      `SELECT * FROM (
+       SELECT 'client' AS kind, c.name FROM pots p JOIN clients c ON c.id = p.client_id
        WHERE p.year = $2 AND p.client_id = $1
        UNION ALL
        SELECT 'group', g.name FROM pots p JOIN client_groups g ON g.id = p.client_group_id
-       WHERE p.year = $2 AND g.id = $3
-       ORDER BY (kind = 'client') DESC LIMIT 1`, [live.client_id, live.pipeline_year, live.client_group_id]);
+       WHERE p.year = $2 AND g.id = $3) p
+       ORDER BY (p.kind = 'client') DESC LIMIT 1`, [live.client_id, live.pipeline_year, live.client_group_id]);
     if (rows[0]) pot = { name: rows[0].name, kind: rows[0].kind };
   }
 

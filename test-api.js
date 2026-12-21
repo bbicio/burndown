@@ -1204,8 +1204,8 @@ async function testDealHistory() {
     `SNP-22 the history has a snapshot event of the snapshot just taken (got ${snap.status} ${JSON.stringify(se)})`);
 
   // SNP-23 the rate limit: a 429 within six accepted-or-refused attempts, and no snapshot is written by it.
-  // It runs as the sysadmin account, whose limiter slots nothing else here uses, so the main admin keeps its own
-  // (the limiter is per user and in memory; a second run inside the window still finds its 429 at once).
+  // It runs as the sysadmin account, so the slots it uses up are not the main admin's. The limiter is per user and
+  // in memory: the admin's own snapshot POSTs of this suite still count, so a second run inside the window can 429 them.
   const limitedCookie = sysadminCookie || adminCookie;
   let limited = null, before = null;
   for (let i = 0; i < 6 && !limited; i++) {

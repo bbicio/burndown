@@ -345,7 +345,8 @@
         }
       },
 
-      retry() { return this.load(this.currentUrl()); },
+      // The first load of a deep link retries that link; later the current selection, so the tab chosen since is kept.
+      retry() { return this.load(this.ready ? this.currentUrl() : this._lastUrl); },
 
       // Every selection keeps the tab it was made on and clears the status line and the Retry message.
       selectYear(year) {

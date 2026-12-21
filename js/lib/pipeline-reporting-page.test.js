@@ -320,10 +320,18 @@ describe('pipeline-reporting page script behaviour', () => {
   describe('retry and the caches', () => {
     it('retry loads the current selection, so the tab chosen after the failure is kept', async () => {
       const load = vi.fn();
-      const ctx = { _lastUrl: { year: 2026, tab: null }, state: { year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'snapshots' }, load };
+      const ctx = { ready: true, _lastUrl: { year: 2026, tab: null }, state: { year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'snapshots' }, load };
       ctx.currentUrl = opts.methods.currentUrl.bind(ctx);
       await opts.methods.retry.call(ctx);
       expect(load).toHaveBeenCalledWith(expect.objectContaining({ year: 2026, tab: 'snapshots' }));
+    });
+
+    it('retry of a failed first load asks for the deep link again', async () => {
+      const load = vi.fn();
+      const ctx = { ready: false, _lastUrl: { year: 2025, tab: 'snapshots' }, state: { year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'overview' }, load };
+      ctx.currentUrl = opts.methods.currentUrl.bind(ctx);
+      await opts.methods.retry.call(ctx);
+      expect(load).toHaveBeenCalledWith({ year: 2025, tab: 'snapshots' });
     });
 
     it('invalidateAfterWrite drops the cached target histories, and so does an explicit year change', async () => {
