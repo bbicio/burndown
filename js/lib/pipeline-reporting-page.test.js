@@ -270,8 +270,8 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('versions the page files with a new number', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    expect(raw).toMatch(/css\/pipeline-reporting\.css\?v=([6-9]|\d{2,})"/);
-    expect(raw).toMatch(/js\/pages\/pipeline-reporting\.js\?v=([9]|\d{2,})"/);
+    expect(raw).toMatch(/css\/pipeline-reporting\.css\?v=([7-9]|\d{2,})"/);
+    expect(raw).toMatch(/js\/pages\/pipeline-reporting\.js\?v=(\d{2,})"/);
   });
 });
 
@@ -320,7 +320,7 @@ describe('pipeline-reporting.html Evolution views source', () => {
   it('makes the month bands, the on-request columns, the Lines hit areas and the Table rows keyboard buttons', () => {
     const shapes = [
       /<g[^>]*v-if="c\.id"[^>]*>/, /<g[^>]*v-for="o in c\.onRequest"[^>]*>/,
-      /<g[^>]*v-if="h\.id"[^>]*>/, /<g[^>]*v-for="g in linesOnRequest"[^>]*>/, /<tr[^>]*v-for="r in evoRows\.rows"[^>]*>/,
+      /<g[^>]*v-if="h\.id"[^>]*>/, /<g[^>]*v-for="g in linesOnRequest"[^>]*>/,
     ];
     for (const re of shapes) {
       const t = tag(re);
@@ -331,6 +331,23 @@ describe('pipeline-reporting.html Evolution views source', () => {
       expect(t, String(re)).toMatch(/@keydown\.enter\.prevent="selectEvo\(/);
       expect(t, String(re)).toMatch(/@keydown\.space\.prevent="selectEvo\(/);
     }
+  });
+
+  it('keeps the table rows plain rows, with a real button in the first cell as the keyboard target', () => {
+    const tr = tag(/<tr[^>]*v-for="r in evoRows\.rows"[^>]*>/);
+    expect(tr).not.toContain('role=');
+    expect(tr).not.toContain('tabindex');
+    expect(tr).toContain('@click="selectEvo(r.id)"');
+    const btn = tag(/<button[^>]*class="pr-evo-rowbtn"[^>]*>/);
+    expect(btn).toContain('type="button"');
+    expect(btn).toContain(':aria-label="rowLabel(r)"');
+    expect(btn).toContain('@click.stop="selectEvo(r.id)"');
+  });
+
+  it('gives the Lines points and on-request dots native titles', () => {
+    expect(page).toContain('<title>{{ p.title }}</title>');
+    expect(page).toContain('<title>{{ d.title }}</title>');
+    expect(css).toMatch(/\.pr-evo-or\.is-selected [^{]*\{[^}]*var\(--/);
   });
 
   it('writes the empty-year sentences as text and has no v-html', () => {
@@ -428,6 +445,7 @@ describe('pipeline-reporting Evolution views behaviour', () => {
       const snap = [{ source: 'snapshot' }];
       expect(text(2027, [{ source: null }])).toBe('2027 has not started yet.');
       expect(text(2026, [{ source: 'today' }])).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
+      expect(text(2025, [{ source: null }])).toBe('No month-end snapshot of 2025.');
       expect(text(2026, snap)).toBe('');
     });
   });

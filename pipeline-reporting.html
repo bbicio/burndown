@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=6">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=7">
 </head>
 <body>
 <div id="app-shell">
@@ -336,10 +336,15 @@
               <rect class="pr-evo-hit" :x="h.x" y="0" :width="h.width" :height="box.height"></rect>
             </g>
           </template>
+          <!-- the points sit above the hit areas so their native titles show; a click on one still selects its month -->
+          <template v-for="l in lines.lines" :key="'p' + l.stage">
+            <circle v-for="p in l.points" :key="p.month" class="pr-evo-pt" :cx="p.x" :cy="p.y" r="7"
+                    @click="selectEvo(series.months[p.month - 1].snapshotId)"><title>{{ p.title }}</title></circle>
+          </template>
           <g v-for="g in linesOnRequest" :key="g.id" class="pr-evo-or" :class="{ 'is-selected': g.id === state.asOf }"
              role="button" tabindex="0" :aria-label="onRequestLabel(g.id)" @click="selectEvo(g.id)" @keydown.enter.prevent="selectEvo(g.id)" @keydown.space.prevent="selectEvo(g.id)">
             <rect class="pr-evo-hit" :x="g.x - 8" :y="box.top" width="16" :height="box.bottom - box.top"></rect>
-            <circle v-for="d in g.dots" :key="d.stage" class="pr-evo-dot is-onrequest" :class="'is-' + d.stage.toLowerCase()" :cx="d.x" :cy="d.y" r="3.5"></circle>
+            <circle v-for="d in g.dots" :key="d.stage" class="pr-evo-dot is-onrequest" :class="'is-' + d.stage.toLowerCase()" :cx="d.x" :cy="d.y" r="3.5"><title>{{ d.title }}</title></circle>
             <title>{{ onRequestLabel(g.id) }}</title>
           </g>
         </svg>
@@ -358,8 +363,8 @@
               </thead>
               <tbody>
                 <tr v-for="r in evoRows.rows" :key="r.id" class="pr-evo-row" :class="{ 'is-selected': r.selected, 'is-onrequest': r.kind === 'onRequest', 'is-today': r.kind === 'today' }"
-                    role="button" tabindex="0" :aria-label="rowLabel(r)" @click="selectEvo(r.id)" @keydown.enter.prevent="selectEvo(r.id)" @keydown.space.prevent="selectEvo(r.id)">
-                  <th scope="row" class="pr-evo-cell-date"><span>{{ r.dateText }}</span><span v-if="r.kind === 'onRequest'" class="pr-pill is-on-request">On request</span><span v-if="r.label" class="pr-evo-cell-label">{{ r.label }}</span></th>
+                    @click="selectEvo(r.id)">
+                  <th scope="row"><span class="pr-evo-cell-date"><button type="button" class="pr-evo-rowbtn" :aria-label="rowLabel(r)" @click.stop="selectEvo(r.id)">{{ r.dateText }}</button><span v-if="r.kind === 'onRequest'" class="pr-pill is-on-request">On request</span><span v-if="r.label" class="pr-evo-cell-label">{{ r.label }}</span></span></th>
                   <td v-for="(cell, i) in r.cells" :key="i" class="is-num">{{ cell }}</td>
                 </tr>
               </tbody>
@@ -636,6 +641,6 @@
 <script type="module" src="js/lib/pipeline-evolution-chart.js?v=5"></script>
 <script type="module" src="js/lib/pipeline-evolution-lines.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=9"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=10"></script>
 </body>
 </html>

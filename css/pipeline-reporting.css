@@ -383,7 +383,13 @@
 .pr-evo-endlabel.is-sip { fill: var(--pipeline-sip-color); }
 .pr-evo-endlabel.is-lost { fill: var(--text-muted); }
 .pr-evo-date.is-selected { fill: var(--brand-navy); font-weight: var(--weight-bold); }
+.pr-evo-pt { fill: transparent; cursor: pointer; }
+.pr-evo-dot.is-onrequest { pointer-events: auto; }
 .pr-evo-or { cursor: pointer; outline: none; }
+.pr-evo-or.is-selected .pr-evo-hit { fill: var(--indigo-50); stroke: var(--brand-navy); stroke-width: 2; }
+.pr-evo-or.is-selected .pr-evo-dot { fill: var(--brand-navy); }
+.pr-evo-rowbtn { padding: 0; border: 0; background: none; font: inherit; font-weight: var(--weight-semibold); color: var(--brand-navy); cursor: pointer; }
+.pr-evo-rowbtn:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; }
 .pr-evo-or .pr-evo-seg { fill-opacity: .55; stroke: var(--brand-navy); stroke-width: 1; stroke-dasharray: 2 2; }
 .pr-evo-or:hover .pr-evo-hit { fill: var(--surface-light); opacity: .6; }
 .pr-evo-or:focus-visible .pr-evo-hit { fill: none; stroke: var(--brand-navy); stroke-width: 2; }

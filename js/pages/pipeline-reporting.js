@@ -172,6 +172,7 @@
         const year = this.state.year;
         if (this.series.months.some(m => m.source === 'snapshot')) return '';
         if (year > this.currentYear) return year + ' has not started yet.';
+        if (year < this.currentYear) return 'No month-end snapshot of ' + year + '.';
         return 'No month-end snapshot of ' + year + ' yet.' + (year === this.currentYear ? ' Months fill in as each month ends.' : '');
       },
       // The on-request snapshots of the Lines view, grouped by snapshot (one dot per stage each).
