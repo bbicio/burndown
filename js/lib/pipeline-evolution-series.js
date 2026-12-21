@@ -18,7 +18,7 @@ const monthOf = (iso) => Number(String(iso).slice(5, 7));
 const yearOf = (iso) => Number(String(iso).slice(0, 4));
 
 // The revision in force at a date among the non-scheduled ones: latest effectiveDate <= date, then latest enteredAt.
-function targetInForce(targets, date) {
+export function targetInForce(targets, date) {
   const revisions = (targets || []).filter(t => t.status !== 'scheduled')
     .sort((a, b) => cmp(a.effectiveDate, b.effectiveDate) || cmp(String(a.enteredAt), String(b.enteredAt)));
   let found = null;
@@ -122,4 +122,5 @@ export function columnDetail(item, { reading, mix, currencies } = {}) {
 if (typeof window !== 'undefined') {
   window.buildEvolutionSeries = buildEvolutionSeries;
   window.columnDetail = columnDetail;
+  window.targetInForce = targetInForce;
 }

@@ -1,10 +1,12 @@
 // js/lib/pipeline-evolution-chart.js
-// Pure model of the evolution chart of pipeline-reporting.html: columns, scale, target steps, milestones,
-// scheduled change, weight markers. Coordinates are in units of the viewBox that `chartBox(width)` returns
+// Pure model of the evolution chart of pipeline-reporting.html: the twelve month bands of a year (from
+// `buildEvolutionSeries`), scale, Mix, thin on-request columns, target steps, milestones, scheduled change,
+// weight markers. Coordinates are in units of the viewBox that `chartBox(width)` returns
 // for the measured card width (`CHART_BOX` before the first measure).
 // Native ES module with a window bridge; read the bridge only after DOMContentLoaded.
 import { formatMoney, formatMoneyCompact } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
+import { targetInForce } from './pipeline-evolution-series.js?v=1';
 
 export const CHART_BOX = { width: 1000, height: 300, left: 64, right: 880, top: 36, bottom: 260 };
 // The box for a measured card width: 1 unit = 1 CSS px, so the labels keep their size at every width.
@@ -28,16 +30,19 @@ export function nextChartWidth(prev, measured) {
   return prev > 0 && Math.abs(target - prev) <= 2 ? prev : target;
 }
 
-const STACK = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const WEIGHT_ORDER = ['sip', 'expected', 'anticipated', 'committed'];
-const MAX_COLUMNS = 12;
 const MAX_COLUMN_WIDTH = 56;
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+  'October', 'November', 'December'];
+const THIN_WIDTH = 6;
+const THIN_GAP = 1;
 
 const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
-const cents = (n) => Math.round(n * 100) / 100;
 const weightsText = (w) => WEIGHT_ORDER.map(k => w[k]).join(' · ');
 const sameWeights = (a, b) => WEIGHT_ORDER.every(k => a[k] === b[k]);
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const pct = (share) => Math.round(share * 100) + '%';
+const daysIn = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 
 // Smallest 1, 2 or 5 times a power of ten that is >= raw.
 function niceMax(raw) {
@@ -48,15 +53,8 @@ function niceMax(raw) {
   return step * p;
 }
 
-function stageValues(reading, weighted) {
-  return STACK.map((stage) => {
-    const total = reading.stages[stage].total;
-    const w = reading.weights[stage.toLowerCase()];
-    return { stage, value: weighted ? cents(total * w / 100) : total };
-  });
-}
-
-// Revisions of the target, oldest first by (effectiveDate, enteredAt); scheduled ones apart.
+// Revisions of the target, oldest first by (effectiveDate, enteredAt); scheduled ones apart. Which revision is in
+// force at a date is decided only by `targetInForce` of the series module.
 function splitTargets(targets) {
   const all = (targets || []).slice().sort((a, b) =>
     cmp(a.effectiveDate, b.effectiveDate) || cmp(String(a.enteredAt), String(b.enteredAt)));
@@ -66,70 +64,104 @@ function splitTargets(targets) {
   };
 }
 
-// The revision in force at a date: latest effectiveDate <= date, then latest enteredAt.
-function inForce(revisions, date) {
-  let found = null;
-  for (const r of revisions) if (r.effectiveDate <= date) found = r;
-  return found;
+// Thin on-request columns of one month band: at the day's position, side by side when they collide.
+function placeOnRequest(items, bandLeft, slot) {
+  const w = Math.min(THIN_WIDTH, Math.max(2, slot / (items.length + 2)));
+  const xs = items.map((o) => {
+    const year = Number(o.asOf.slice(0, 4));
+    const month = Number(o.asOf.slice(5, 7));
+    const day = Number(o.asOf.slice(8, 10));
+    const centre = bandLeft + slot * (day - 0.5) / daysIn(year, month);
+    return Math.min(Math.max(centre - w / 2, bandLeft), bandLeft + slot - w);
+  });
+  for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i], xs[i - 1] + w + THIN_GAP);
+  for (let i = xs.length - 2; i >= 0; i--) xs[i] = Math.min(xs[i], xs[i + 1] - w - THIN_GAP);
+  return xs.map(x => ({ x, width: w }));
 }
 
-export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, currencies, width }) {
+export function buildEvolutionChart({ series, targets, reading, mix, asOf, currencies, width, year }) {
   const weighted = reading === 'weighted';
   const box = chartBox(width);
   const phone = box.width < COMPACT_BELOW;
   const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
   const compact = (n) => formatMoneyCompact(n, 'EUR', currencies);
   const { revisions, scheduled } = splitTargets(targets);
-  const hasTarget = revisions.length + scheduled.length > 0;
+  const nextScheduled = !mix && scheduled.length ? scheduled[0] : null;
+  const hasTarget = !mix && revisions.length + scheduled.length > 0;
+  const list = series.months;
+  const n = list.length;
 
-  const monthEnds = (snapshots || [])
-    .filter(s => s.kind === 'month_end')
-    .sort((a, b) => cmp(a.asOf, b.asOf) || cmp(String(a.takenAt), String(b.takenAt)))
-    .slice(-MAX_COLUMNS);
-  const sources = monthEnds.map(s => ({ id: s.id, isToday: false, date: s.asOf, r: s }))
-    .concat([{ id: 'today', isToday: true, date: today.asOf, r: today }]);
-  const n = sources.length;
-
-  const nextScheduled = scheduled.length ? scheduled[0] : null;
   const slots = n + (nextScheduled ? 1 : 0);
   const slot = (box.right - box.left) / slots;
   const colW = Math.min(slot * 0.6, MAX_COLUMN_WIDTH);
-  const todayX = box.left + n * slot;
-  const centerOf = (i) => box.left + slot * (i + 0.5);
+  const bandLeft = (i) => box.left + slot * i;
+  const todayIndex = list.findIndex(m => m.source === 'today');
+  const todayX = todayIndex >= 0 ? bandLeft(todayIndex + 1) : null;
 
-  const items = sources.map((src) => {
-    const segs = stageValues(src.r, weighted);
-    const value = cents(segs.reduce((s, x) => s + x.value, 0));
-    const tgt = inForce(revisions, src.date);
-    return { src, segs, value, tgt };
-  });
-
-  // scale
-  let maxVal = 0;
-  for (const it of items) maxVal = Math.max(maxVal, it.value, it.tgt ? it.tgt.amount : 0);
-  if (nextScheduled) maxVal = Math.max(maxVal, nextScheduled.amount);
-  const max = niceMax(maxVal * 1.1);
+  // scale: amounts, or 0-100 in Mix
+  let max;
+  if (mix) {
+    max = 100;
+  } else {
+    let maxVal = 0;
+    for (const m of list) {
+      maxVal = Math.max(maxVal, m.total, m.target || 0);
+      for (const o of m.onRequest) maxVal = Math.max(maxVal, o.total);
+    }
+    if (nextScheduled) maxVal = Math.max(maxVal, nextScheduled.amount);
+    max = niceMax(maxVal * 1.1);
+  }
   const k = (box.bottom - box.top) / max;
   const yOf = (v) => box.bottom - v * k;
-  const ticks = [0, 1, 2, 3].map(i => {
-    const v = max * i / 3;
-    return { y: yOf(v), label: compact(v) };
-  });
+  const ticks = (mix ? [0, 25, 50, 75, 100] : [0, 1, 2, 3].map(i => max * i / 3)).map(v => ({
+    y: yOf(v), label: mix ? v + '%' : compact(v),
+  }));
 
-  const columns = items.map((it, i) => {
+  // stacked segments of a month or an on-request item
+  const segmentsOf = (stages, total) => {
+    if (mix ? !(total > 0) : false) return [];
     let acc = 0;
-    const segments = it.segs.map((s) => {
-      acc += s.value;
-      return { stage: s.stage, value: s.value, y: yOf(acc), height: s.value * k };
+    return stages.map((s) => {
+      const value = mix ? (s.share === null ? 0 : s.share * 100) : s.amount;
+      acc += value;
+      return {
+        stage: s.stage, value, y: yOf(acc), height: value * k,
+        share: s.share, shareText: s.share === null ? '' : pct(s.share),
+      };
     });
-    const dateText = it.src.isToday ? (phone ? 'Today' : 'Today · ' + shortDay(it.src.date)) : shortDay(it.src.date);
-    const kind = weighted ? 'Weighted' : 'Total';
+  };
+
+  const columns = list.map((m, i) => {
+    const has = m.source !== null;
+    const isToday = m.source === 'today';
+    let dateText = '';
+    if (isToday) dateText = phone ? 'Today' : 'Today · ' + shortDay(m.asOf);
+    else if (has) dateText = shortDay(m.asOf);
+    const name = MONTH_NAMES[m.month - 1];
+    let ariaLabel;
+    if (!has) {
+      ariaLabel = name + ': no data';
+    } else {
+      const parts = m.stages.map(s => s.stage + ' ' + (mix ? (s.share === null ? '—' : pct(s.share)) : money(s.amount)));
+      parts.push((weighted ? 'Weighted ' : 'Total ') + money(m.total));
+      if (!mix) parts.push('target ' + (m.target !== null ? money(m.target) : 'none'));
+      ariaLabel = name + ': ' + parts.join(', ') + '. ' + (isToday ? 'View today' : 'View this snapshot');
+    }
+    const left = bandLeft(i);
+    const onRequest = m.onRequest.length ? placeOnRequest(m.onRequest, left, slot).map((p, j) => {
+      const o = m.onRequest[j];
+      return {
+        id: o.id, x: p.x, width: p.width, segments: segmentsOf(o.stages, o.total),
+        title: shortDay(o.asOf) + (o.label ? ' · ' + o.label : ''), selected: o.id === asOf,
+      };
+    }) : [];
     return {
-      id: it.src.id, isToday: it.src.isToday, dateText, valueText: compact(it.value), value: it.value,
-      x: centerOf(i) - colW / 2, width: colW, hitX: centerOf(i) - slot / 2, hitW: slot, segments,
-      selected: it.src.id === asOf,
-      ariaLabel: dateText + ': ' + kind + ' amount ' + money(it.value) + ', target '
-        + (it.tgt ? money(it.tgt.amount) : 'none') + '. ' + (it.src.isToday ? 'View today' : 'View this snapshot'),
+      month: m.month, label: m.label, dateText, source: m.source, id: m.snapshotId,
+      x: left + slot / 2 - colW / 2, width: colW, hitX: left, hitW: slot,
+      segments: has ? segmentsOf(m.stages, m.total) : [],
+      valueText: !has ? '' : mix ? (m.total > 0 ? '100%' : '') : compact(m.total),
+      selected: m.snapshotId !== null && m.snapshotId === asOf,
+      isToday, ariaLabel, onRequest,
     };
   });
 
@@ -137,26 +169,22 @@ export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, 
   let target = null;
   if (hasTarget) {
     const steps = [];
-    items.forEach((it, i) => {
-      if (!it.tgt) return;
-      steps.push({
-        x1: i === 0 ? box.left : box.left + slot * i,
-        x2: box.left + slot * (i + 1),
-        y: yOf(it.tgt.amount),
-      });
+    list.forEach((m, i) => {
+      if (m.target === null) return;
+      steps.push({ x1: bandLeft(i), x2: bandLeft(i + 1), y: yOf(m.target) });
     });
 
-    // milestones: a non-initial revision dated after column i-1 and up to column i, on the step between them
+    // milestones: a non-initial revision dated in month i, on the step of that band
+    const y0 = year || firstYear(list);
     const milestones = [];
-    for (let i = 1; i < n; i++) {
-      const prevDate = items[i - 1].src.date;
-      const date = items[i].src.date;
+    for (let i = 0; i < n && y0; i++) {
+      const prefix = y0 + '-' + String(i + 1).padStart(2, '0');
       const group = revisions.map((r, idx) => ({ r, idx }))
-        .filter(({ r, idx }) => idx > 0 && r.effectiveDate > prevDate && r.effectiveDate <= date);
+        .filter(({ r, idx }) => idx > 0 && r.effectiveDate.slice(0, 7) === prefix);
       group.forEach(({ r, idx }, j) => {
         const old = revisions[idx - 1].amount;
         milestones.push({
-          x: box.left + slot * i + (j - (group.length - 1) / 2) * 12,
+          x: bandLeft(i) + slot / 2 + (j - (group.length - 1) / 2) * 12,
           y: yOf(r.amount),
           label: shortDay(r.effectiveDate) + ' · ' + compact(old) + ' → ' + compact(r.amount),
           title: r.reason || '',
@@ -164,40 +192,51 @@ export function buildEvolutionChart({ snapshots, today, targets, reading, asOf, 
       });
     }
 
+    // the target in force "now": Today's month if drawn, else the last month
+    const now = list[todayIndex >= 0 ? todayIndex : n - 1].target;
     let sched = null;
     if (nextScheduled) {
-      const cur = items[n - 1].tgt;
-      const x = box.left + slot * (n + 0.5);
+      const cur = targetInForce(targets, '9999-12-31');
+      const x = bandLeft(n) + slot / 2;
       const label = 'Scheduled · ' + shortDay(nextScheduled.effectiveDate) + ' · '
-        + (cur ? compact(cur.amount) + ' → ' : '') + compact(nextScheduled.amount);
+        + (cur !== null ? compact(cur) + ' → ' : '') + compact(nextScheduled.amount);
       sched = {
-        x1: todayX, x2: x, y: yOf(cur ? cur.amount : nextScheduled.amount), x,
+        x1: bandLeft(n), x2: x, y: yOf(cur !== null ? cur : nextScheduled.amount), x,
         label, title: nextScheduled.reason || '', dateText: shortDay(nextScheduled.effectiveDate),
       };
     }
-    const now = items[n - 1].tgt;
     target = {
       steps, milestones, scheduled: sched,
-      endLabel: now ? (phone ? compact(now.amount) : 'Target ' + money(now.amount)) : null,
-      endY: now ? yOf(now.amount) : null,
+      endLabel: now !== null ? (phone ? compact(now) : 'Target ' + money(now)) : null,
+      endY: now !== null ? yOf(now) : null,
     };
   }
 
+  // weight markers: between a month with data and the next one with data whose weights differ
   const weightMarkers = [];
-  if (weighted) {
-    for (let i = 0; i + 1 < n; i++) {
-      const a = items[i].src.r.weights;
-      const b = items[i + 1].src.r.weights;
-      if (!sameWeights(a, b)) {
+  if (weighted && !mix) {
+    let prev = null;
+    list.forEach((m, i) => {
+      if (!m.weights) return;
+      if (prev && !sameWeights(prev.weights, m.weights)) {
         weightMarkers.push({
-          x: box.left + slot * (i + 1),
-          title: 'Weights changed: ' + weightsText(a) + ' → ' + weightsText(b),
+          x: (columns[prev.i].x + columns[prev.i].width / 2 + columns[i].x + columns[i].width / 2) / 2,
+          title: 'Weights changed: ' + weightsText(prev.weights) + ' → ' + weightsText(m.weights),
         });
       }
-    }
+      prev = { i, weights: m.weights };
+    });
   }
 
-  return { columns, ticks, max, target, weightMarkers, todayX, box };
+  return { months: columns, ticks, max, target, weightMarkers, todayX, box };
+}
+
+function firstYear(list) {
+  for (const m of list) {
+    if (m.asOf) return Number(m.asOf.slice(0, 4));
+    if (m.onRequest.length) return Number(m.onRequest[0].asOf.slice(0, 4));
+  }
+  return 0;
 }
 
 if (typeof window !== 'undefined') {
