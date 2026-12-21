@@ -224,9 +224,9 @@ Tests: `money-rules.test.js`, `money-format.test.js`; `test-api.js` `MR-01..MR-1
 
 `isUuid(v)` (a string UUID, any case — the one rule every route under `api/src/routes` uses), `decimalRangeError(n, { min, max, label })` (message or `null`; refuses a non-number, a non-finite value and one out of range — the currency rate uses `0.000001`..`9999.999999`), `SPECIAL_POT_LABELS` and `specialLabelError(v)` (exact match, no trim). Tests: `input-rules.test.js`.
 
-## phasing-export.js (2026-11-11, backlog cycle 2)
+## phasing-export.js (2026-11-11, removed 2026-12-21)
 
-`phasingByVersion(rows, year)` builds the per-version months of `GET /api/exports/phasing` from its query rows: hours spread evenly over the task's months (version dates when the task has none, nothing when neither), clipped to the year; hours are `task_roles.days` as stored (no ×8); amounts are hours × rate divided by the version's `currency_rate` (EUR; null or 0 counts as 1). The route feeds it only reference versions, one per proposal. Tests: `phasing-export.test.js`.
+Absorbed into `phasing.js` above; its test cases moved to `phasing.test.js`.
 
 ## xlsx-file.js (2026-11-15, security cycle 2)
 

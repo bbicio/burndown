@@ -69,6 +69,8 @@ const GONE = new Map([
     'cycle-5 proposal that was rejected in favour of architecture-guard.test.js'],
   ['api/src/restore-backup.js',  'deleted 2026-11-02 (remove-legacy-restore-scripts); legacy localStorage-backup import'],
   ['api/src/db/migrate-backup.js', 'deleted 2026-11-02 (remove-legacy-restore-scripts); legacy localStorage-backup import'],
+  ['api/src/lib/phasing-export.js', 'deleted 2026-12-21 (pipeline-reporting-c3-snapshot-phasing): absorbed into api/src/lib/phasing.js; only historical BACKLOG mentions remain'],
+  ['api/src/lib/phasing-export.test.js', 'deleted with api/src/lib/phasing-export.js (2026-12-21); its cases moved to api/src/lib/phasing.test.js'],
 ]);
 
 const DOCS = [
