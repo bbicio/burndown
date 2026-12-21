@@ -572,6 +572,11 @@
 | SNP-10 | Missing rate, client and owner | A version with `currency_rate` 0, a proposal without client, a row whose owner no longer exists | `feeEur` equals `feeOriginal`; `clientName` null; `ownerName` null | ✓ |
 | SNP-11 | A year without proposals | List and `reading` for such a year | 200; `deals`, `total`, `weighted` 0, stages at zero, `target` and `coverage` null | ✓ |
 | SNP-12 | Two retries at once | The month end without its snapshot; two `POST …/retry` together | One 201, one 409 `SNAPSHOT_EXISTS` or `SNAPSHOT_BUSY`; one `month_end` for that date | ✓ |
+| PHS-01 | Monthly phasing per version (2026-12-21) | One year with: A Committed EUR, version Dec–Mar across the year boundary, a task over Jan–Feb and an undated task; B Anticipated USD at rate 2, undated version, a task Nov–Feb of the next year; C SIP, version and task undated. `GET /api/reporting/phasing?year=` | A: Jan and Feb 20 h / 2000, Mar 10 h / 1000, the December of the year before left out; B: Nov and Dec 10 h / 500 in USD, the next year's months left out; C listed with no months | ✓ |
+| PHS-02 | Phasing totals are in EUR | Same request | Totals per month: B's amounts divided by its rate (250), the other months at zero; `totalsCurrency` EUR | ✓ |
+| PHS-03 | Project phasing | A project generated from A whose phasing is Dec 300, Jan 1000, Feb 500; `GET /api/reporting/project-phasing?year=` | The project's months are Jan 1000, Feb 500, the rest 0; the totals are equal | ✓ |
+| PHS-04 | The phasing export | `GET /api/exports/phasing?year=` | € sheet: TOTAL row 2000, 2000, 1000, …, 250, 250 and 5500; A totals 5000, B 500, no row for the SIP proposal; hours sheet: TOTAL 20, 20, 10, …, 10, 10 and 70 | ✓ |
+| PHS-05 | Only admins read phasing | As a plain user, `GET /api/reporting/phasing` and `/project-phasing` | 403 each | ✓ |
 
 ---
 
