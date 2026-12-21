@@ -143,3 +143,26 @@ describe('line', () => {
     expect(m.line.labels.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('days and gaps', () => {
+  it('reads in stage since from a timestamp', () => {
+    const m = build(answer({ inStageSince: { date: '2026-11-10T09:30:00.000Z', recorded: true } }));
+    expect(m.tiles.since).toBe('Nov 10, 2026');
+  });
+  it('turns a timestamp into its Europe/Rome day', () => {
+    const m = build(answer({
+      inStageSince: { date: '2026-11-10T23:30:00.000Z', recorded: true },
+      historyStartsAt: '2026-10-01T22:30:00.000Z',
+      events: [stage('2026-11-10T23:30:00.000Z')],
+    }));
+    expect(m.tiles.since).toBe('Nov 11, 2026');
+    expect(m.tiles.sinceSub).toBe('History starts Oct 2, 2026');
+    expect(m.items[1].dateText).toBe('Nov 11');
+  });
+  it('renders a dash for a missing fee', () => {
+    const m = build(answer({ events: [stage('2026-11-10T09:30:00Z', { feeBefore: null, feeAfter: null }), published('2026-09-15T10:00:00Z', { fee: null })] }));
+    expect(m.items[1].sub).toBe('Moved by Ada Rossi · fee — → —');
+    expect(m.items[1].fee).toBe('—');
+    expect(m.items[2].fee).toBe('—');
+  });
+});

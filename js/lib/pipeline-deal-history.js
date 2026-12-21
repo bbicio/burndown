@@ -8,11 +8,14 @@ import { formatDayText } from './dates.js?v=9';
 export const LINE_BOX = { width: 520, height: 90 };
 
 const shortDay = (iso) => formatDayText(iso).replace(/, \d{4}$/, '');
-const dayOf = (ts) => String(ts).slice(0, 10);
+// A day ('YYYY-MM-DD') passes through; a timestamp becomes its Europe/Rome day, like snapshot dates and today.
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const dayOf = (ts) => (DAY.test(String(ts)) ? String(ts)
+  : new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' }));
 const who = (name) => name || 'unknown user';
 
 // Sort key of an event: a snapshot is as of the end of its day; a timestamp keeps its own time.
-const keyOf = (e) => (e.type === 'snapshot' ? e.date + 'T24:00:00' : String(e.at));
+const keyOf = (e) => (e.type === 'snapshot' ? e.date + 'T24:00:00' : dayOf(e.at) + 'T' + String(e.at).slice(11));
 const dayOfEvent = (e) => (e.type === 'snapshot' ? e.date : dayOf(e.at));
 
 function eventItem(e, labelOf, money) {
@@ -85,7 +88,7 @@ function buildLine(answer, todayIso, money) {
 }
 
 export function buildDealHistory(answer, { todayIso, currencies }) {
-  const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
+  const money = (n) => (typeof n === 'number' ? formatMoney(n, 'EUR', currencies, { rounded: true }) : '—');
   const cur = answer.current;
   const events = answer.events || [];
   const a = { ...answer, events };
@@ -105,7 +108,7 @@ export function buildDealHistory(answer, { todayIso, currencies }) {
     stageText: cur ? cur.stage : 'Not in the pipeline',
     fee: cur ? money(cur.feeEur) : '—',
     feeOriginal: cur && cur.currency !== 'EUR' ? formatMoney(cur.feeOriginal, cur.currency, currencies) : null,
-    since: since && since.recorded ? formatDayText(since.date) : 'Not recorded',
+    since: since && since.recorded ? formatDayText(dayOf(since.date)) : 'Not recorded',
     sinceSub: answer.historyStartsAt ? 'History starts ' + formatDayText(dayOf(answer.historyStartsAt)) : 'No history recorded',
   };
 
