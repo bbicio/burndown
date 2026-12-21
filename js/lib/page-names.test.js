@@ -32,7 +32,7 @@ describe('menu entry = <title> = breadcrumb', () => {
   }
   it('labels match the agreed list', () => {
     expect([...nav.NAV_MAIN, ...nav.NAV_GROUPS.flatMap(g => g.items)].map(i => i.label)).toEqual([
-      'Pipeline', 'Portfolio', 'Planning', 'Master Data', 'Timesheets', 'User Admin', 'Team', 'Attribute Lists',
+      'Pipeline', 'Portfolio', 'Planning', 'Pipeline reporting', 'Master Data', 'Timesheets', 'User Admin', 'Team', 'Attribute Lists',
       'DB Reset', 'Terms & Conditions']);
   });
 });

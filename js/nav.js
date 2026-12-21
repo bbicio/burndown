@@ -10,6 +10,7 @@ const NAV_MAIN = [
   { id: 'pipeline',  label: 'Pipeline',  href: '/pipeline.html',  icon: 'pipeline'  },
   { id: 'portfolio', label: 'Portfolio', href: '/portfolio.html', icon: 'portfolio' },
   { id: 'planning',  label: 'Planning',  href: '/planning.html',  icon: 'planning'  },
+  { id: 'pipelinereporting', label: 'Pipeline reporting', href: '/pipeline-reporting.html', icon: 'reporting', roles: ['admin', 'sysadmin'] },
 ];
 
 const NAV_GROUPS = [
@@ -83,7 +84,7 @@ function navGroupHtml(g, activeTab) {
 }
 
 function buildNavHtml(user, activeTab) {
-  const main = NAV_MAIN.map(it => navItemHtml(it, activeTab, 'md')).join('');
+  const main = NAV_MAIN.filter(it => !it.roles || it.roles.includes(user.role)).map(it => navItemHtml(it, activeTab, 'md')).join('');
   const groups = NAV_GROUPS.filter(g => g.roles.includes(user.role)).map(g => navGroupHtml(g, activeTab)).join('');
   const accountActive = activeTab === 'profile';
   return `<aside class="pd-nav" aria-label="Main navigation">

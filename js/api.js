@@ -205,6 +205,12 @@ const Api = {
     targets: (id)         => apiFetch(`/pipeline-years/${id}/targets`),
   },
 
+  pipelineReporting: {
+    snapshots: (year)         => apiFetch(`/pipeline-snapshots?year=${encodeURIComponent(year)}`),
+    reading:   (year, asOf)   => apiFetch(`/pipeline-reporting/reading?year=${encodeURIComponent(year)}&asOf=${encodeURIComponent(asOf)}`),
+    deals:     (year, asOf)   => apiFetch(`/pipeline-reporting/deals?year=${encodeURIComponent(year)}&asOf=${encodeURIComponent(asOf)}`),
+  },
+
   stageWeights: {
     get: () => apiFetch('/app-settings/stage-weights'),
   },

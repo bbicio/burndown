@@ -45,6 +45,7 @@ On a wide screen the menu is a sidebar on the left; the button at its top collap
 | Pipeline | The board of commercial offers by deal stage. It is the page that opens first. |
 | Portfolio | Budget overview of the projects and the report of each one. |
 | Planning | Hours by role, project or owner across all projects. |
+| Pipeline reporting (admin) | The pipeline of a year as of a chosen date, compared with an earlier one. |
 | Master Data (admin) | Clients, pipelines, roles and rates, currencies. |
 | Timesheets (admin) | Upload of the actual hours. |
 | User Admin (admin) | Invite and manage users. |
