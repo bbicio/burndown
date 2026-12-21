@@ -452,7 +452,7 @@
                     <ul class="dropdown-menu dropdown-menu-end">
                       <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
                       <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
-                      <li><button type="button" class="dropdown-item mdp-menu-item" disabled aria-disabled="true"><span>Open in Pipeline reporting <span class="mdp-menu-hint">Not available yet.</span></span></button></li>
+                      <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span>Open in Pipeline reporting</span></a></li>
                       <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
                       <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
                       <li><hr class="dropdown-divider"></li>
@@ -542,7 +542,7 @@
               <ul class="dropdown-menu dropdown-menu-end">
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
-                <li><button type="button" class="dropdown-item mdp-menu-item" disabled aria-disabled="true"><span>Open in Pipeline reporting <span class="mdp-menu-hint">Not available yet.</span></span></button></li>
+                <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span>Open in Pipeline reporting</span></a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
@@ -688,7 +688,7 @@
         <h2 class="mdp-title">Pipeline {{ activePipeline.year }}</h2>
         <span class="mdp-pill" :class="activePipeline.active ? 'is-visible' : 'is-hidden'">{{ activePipeline.active ? 'Visible' : 'Hidden' }}</span>
         <span class="mdp-spacer"></span>
-        <button type="button" class="mdp-link" disabled aria-disabled="true" title="Not available yet.">Open in Pipeline reporting</button>
+        <a class="mdp-link" :href="'/pipeline-reporting.html?year=' + year">Open in Pipeline reporting</a>
         <span class="dropdown mdp-phasing-menu">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false">Phasing <ph-icon name="chevron-down" :size="12"></ph-icon></button>
           <ul class="dropdown-menu dropdown-menu-end">
