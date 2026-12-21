@@ -225,7 +225,7 @@
             </div>
           </div>
           <div class="pr-recon">
-            <span><strong>Total amount</strong> {{ money(then.total) }} → {{ money(now.total) }} · <span class="pr-muted">the rows above add up to this change</span></span>
+            <span><strong>Total amount</strong> {{ money(movements.compareTotal) }} → {{ money(movements.asOfTotal) }} · <span class="pr-muted">the rows above add up to this change</span></span>
             <strong class="pr-recon-val">{{ signed(movements.total) }}</strong>
             <span><strong>Weighted amount</strong> {{ money(then.weighted) }} → {{ money(now.weighted) }} · <span class="pr-muted">{{ weightedNote }}</span></span>
             <strong class="pr-recon-val">{{ signed(weightedDelta) }}</strong>

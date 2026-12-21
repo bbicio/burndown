@@ -144,6 +144,15 @@ describe('classifyMovements, reconciliation on generated data', () => {
       const rowSum = r.rows.reduce((s, x) => cents(s + x.delta), 0);
       expect(r.total).toBe(rowSum);
       expect(r.total).toBe(cents(sumOpen(asOf) - sumOpen(compare)));
+      expect(r.asOfTotal).toBe(sumOpen(asOf));
+      expect(r.compareTotal).toBe(sumOpen(compare));
+      expect(r.total).toBe(cents(r.asOfTotal - r.compareTotal));
     }
+  });
+  it('returns the open-stage sum of each side, ignoring Canceled', () => {
+    const r = classifyMovements([deal('a', 'SIP', 10.1), deal('b', 'Canceled', 99)], [deal('a', 'Committed', 10.2), deal('c', 'Expected', 5)]);
+    expect(r.compareTotal).toBe(10.1);
+    expect(r.asOfTotal).toBe(15.2);
+    expect(r.total).toBe(5.1);
   });
 });

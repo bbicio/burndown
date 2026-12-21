@@ -62,6 +62,7 @@ export function classifyMovements(compareDeals, asOfDeals) {
     });
   }
 
+  const openSum = (m) => [...m.values()].reduce((s, d) => cents(s + contribution(d)), 0);
   let total = 0;
   for (const r of rows) {
     r.deals.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta) || String(x.proposalName).localeCompare(String(y.proposalName)));
@@ -69,7 +70,7 @@ export function classifyMovements(compareDeals, asOfDeals) {
     r.delta = r.deals.reduce((s, d) => cents(s + d.delta), 0);
     total = cents(total + r.delta);
   }
-  return { rows, total };
+  return { rows, total, compareTotal: openSum(compare), asOfTotal: openSum(asOf) };
 }
 
 if (typeof window !== 'undefined') {
