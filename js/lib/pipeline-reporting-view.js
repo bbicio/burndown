@@ -73,6 +73,16 @@ export function offersLabel(py) {
   return py.offers === 1 ? '1 offer' : py.offers + ' offers';
 }
 
+// A request counter: a response is shown only while its token is the latest one issued, so a quick
+// series of selections never ends on the data of an earlier selection that answered late.
+export function createRequestCounter() {
+  let last = 0;
+  return {
+    next() { last += 1; return last; },
+    isLatest(token) { return token === last; },
+  };
+}
+
 // ---- Overview tiles and stage bar ----
 const STAGES_BAR = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const WEIGHT_ORDER = ['SIP', 'Expected', 'Anticipated', 'Committed'];
@@ -238,6 +248,7 @@ if (typeof window !== 'undefined') {
   window.defaultCompare = defaultCompare;
   window.yearPill = yearPill;
   window.offersLabel = offersLabel;
+  window.createRequestCounter = createRequestCounter;
   window.buildTiles = buildTiles;
   window.buildStageBar = buildStageBar;
 }

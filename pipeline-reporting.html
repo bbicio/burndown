@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="js/sidebar-state.js?v=1"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDash — Pipeline reporting</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230B1840'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-family='Segoe UI,Arial,sans-serif' font-size='42' font-weight='700' fill='%23F0287A'%3EP%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+  <link rel="stylesheet" href="css/tokens.css?v=14">
+  <link rel="stylesheet" href="css/style.css?v=38">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=1">
+</head>
+<body>
+<div id="app-shell">
+<div id="nav-container"></div>
+<div id="app-main">
+
+<div id="app" v-cloak>
+  <div class="ph">
+    <div class="ph-main">
+      <div class="ph-title-row"><h1 class="ph-title">Pipeline reporting</h1></div>
+      <div class="ph-sub">{{ subtitle }}</div>
+    </div>
+    <div class="ph-side">
+      <div class="ph-actions pr-controls">
+        <!-- Year menu (PR-12b) -->
+        <div class="pr-menu pr-menu-year">
+          <button type="button" class="pr-btn" ref="yearBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'year'"
+                  :disabled="controlsDisabled" @click="toggleMenu('year')">
+            <span class="pr-btn-main">Pipeline {{ state.year }}</span>
+            <span v-if="selectedYearRow" class="pr-pill" :class="'is-' + selectedYearRow.pill.toLowerCase()">{{ selectedYearRow.pill }}</span>
+            <ph-icon name="chevron-down" :size="11"></ph-icon>
+          </button>
+          <div v-if="openMenu === 'year'" class="pr-listbox" role="listbox" aria-label="Pipeline year" @keydown="onListKeydown">
+            <button v-for="r in yearRows" :key="r.year" type="button" role="option" class="pr-option"
+                    :class="{ 'is-selected': r.year === state.year }" :aria-selected="r.year === state.year" @click="selectYear(r.year)">
+              <span class="pr-option-main">Pipeline {{ r.year }}</span>
+              <span class="pr-pill" :class="'is-' + r.pill.toLowerCase()">{{ r.pill }}</span>
+              <span class="pr-spacer"></span>
+              <span class="pr-option-meta">{{ r.offers }}</span>
+            </button>
+          </div>
+        </div>
+        <!-- As of menu (PR-12a) -->
+        <div class="pr-menu pr-menu-asof">
+          <button type="button" class="pr-btn" ref="asOfBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'asof'"
+                  :disabled="controlsDisabled" @click="toggleMenu('asof')">
+            <ph-icon name="info" :size="13"></ph-icon>
+            <span class="pr-btn-main">As of <strong>{{ asOfButtonText }}</strong></span>
+            <ph-icon name="chevron-down" :size="11"></ph-icon>
+          </button>
+          <div v-if="openMenu === 'asof'" class="pr-listbox" role="listbox" aria-label="As of date" @keydown="onListKeydown">
+            <button type="button" role="option" class="pr-option" :class="{ 'is-selected': state.asOf === 'today' }"
+                    :aria-selected="state.asOf === 'today'" @click="selectAsOf('today')">
+              <span class="pr-option-main">{{ todayLabel }}</span>
+              <span class="pr-spacer"></span>
+              <span class="pr-pill is-live">Live</span>
+            </button>
+            <button v-for="s in snapshots" :key="s.id" type="button" role="option" class="pr-option"
+                    :class="{ 'is-selected': state.asOf === s.id }" :aria-selected="state.asOf === s.id" @click="selectAsOf(s.id)">
+              <span class="pr-option-main">{{ snapshotLabel(s) }}</span>
+              <span class="pr-spacer"></span>
+              <span class="pr-pill" :class="s.kind === 'on_request' ? 'is-on-request' : 'is-month-end'">{{ s.kind === 'on_request' ? 'On request' : 'Month-end' }}</span>
+            </button>
+          </div>
+        </div>
+        <!-- Total / Weighted -->
+        <div class="md-seg pr-seg" role="group" aria-label="Amounts">
+          <button type="button" class="md-seg-btn" :class="{ active: state.reading === 'total' }" :aria-pressed="state.reading === 'total'"
+                  :disabled="controlsDisabled" @click="setReading('total')">Total</button>
+          <button type="button" class="md-seg-btn" :class="{ active: state.reading === 'weighted' }" :aria-pressed="state.reading === 'weighted'"
+                  :disabled="controlsDisabled" @click="setReading('weighted')">Weighted</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pr-tabs" role="tablist" aria-label="Report sections">
+    <button type="button" role="tab" class="pr-tab is-active" aria-selected="true">Overview</button>
+    <button type="button" role="tab" class="pr-tab" aria-selected="false" aria-disabled="true" tabindex="0" title="Coming soon">Clients</button>
+    <button type="button" role="tab" class="pr-tab" aria-selected="false" aria-disabled="true" tabindex="0" title="Coming soon">Phasing</button>
+    <button type="button" role="tab" class="pr-tab" aria-selected="false" aria-disabled="true" tabindex="0" title="Coming soon">Snapshots</button>
+  </div>
+
+  <div class="pr-body">
+    <!-- read only (PR-11) -->
+    <div v-if="readOnly" class="pr-banner is-info" role="status">
+      <ph-icon name="info" :size="15"></ph-icon>
+      <span>Viewing the <strong>{{ asOfDateText }}</strong> snapshot · read only</span>
+      <span class="pr-spacer"></span>
+      <button type="button" class="pr-link" @click="backToToday">Back to today</button>
+    </div>
+
+    <!-- request failed (PR-25e): no numbers -->
+    <div v-if="error" class="pr-banner is-danger" role="alert">
+      <ph-icon name="warning" :size="15"></ph-icon>
+      <span>Couldn’t load the figures of Pipeline {{ state.year }}. The page shows nothing rather than numbers that may be wrong.</span>
+      <span class="pr-spacer"></span>
+      <button type="button" class="pr-retry" @click="retry">Retry</button>
+    </div>
+
+    <!-- loading (PR-25a) -->
+    <div v-else-if="loading" class="pr-skeleton" aria-busy="true" aria-label="Loading">
+      <div class="pr-sk-tiles"><div class="pr-sk pr-sk-tile" v-for="n in 5" :key="n"></div></div>
+      <div class="pr-sk pr-sk-bar"></div>
+      <div class="pr-sk pr-sk-movements"></div>
+    </div>
+
+    <!-- Overview body: the next task renders Compare with, the tiles, the weights note, the stage bar and the
+         Movements here, from `state`, `now`, `then`, `nowDeals`, `thenDeals`, `snapshots` and `currencies`. -->
+    <section v-else-if="now" id="pr-overview" class="pr-overview" aria-label="Overview"></section>
+  </div>
+</div><!-- #app -->
+
+</div><!-- /#app-main -->
+</div><!-- /#app-shell -->
+<script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+<script defer src="https://unpkg.com/vue@3.5.45/dist/vue.global.prod.js" integrity="sha384-K2FjvpG1y48yCE+7CBPhnKc16ShPmT3dlNwvoA3dhjV18+L5ugI0P8PWPvdjm/Fa" crossorigin="anonymous"></script>
+<script defer src="js/api.js?v=25"></script>
+<script defer src="js/core.js?v=18"></script>
+<script type="module" src="js/lib/notif-browser.js?v=2"></script>
+<script type="module" src="js/lib/notification-url.js?v=1"></script>
+<script defer src="js/notifications.js?v=7"></script>
+<script type="module" src="js/lib/icons.js?v=8"></script>
+<script type="module" src="js/lib/save.js?v=4"></script>
+<script defer src="js/nav.js?v=26"></script>
+<script type="module" src="js/lib/money.js?v=7"></script>
+<script type="module" src="js/lib/dates.js?v=9"></script>
+<script type="module" src="js/lib/pipeline-year.js?v=1"></script>
+<script type="module" src="js/lib/pipeline-movements.js?v=1"></script>
+<script type="module" src="js/lib/pipeline-reporting-view.js?v=1"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=1"></script>
+</body>
+</html>
