@@ -228,13 +228,15 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
       steps, milestones, scheduled: sched,
       endLabel: now !== null ? (phone ? compact(now) : 'Target ' + money(now)) : null,
       endY: now !== null ? yOf(now) : null,
-      endX: box.right,
+      endX: box.right, endSub: null, endTitle: null,
     };
     // with a scheduled revision inside the year the line that reaches the right margin is the dashed scheduled level: the label names it
-    if (schedIdx !== null) {
+    if (schedIdx !== null && stopIdx < n) {
+      const from = shortDay(nextScheduled.effectiveDate);
       target.endY = sched.y;
-      target.endLabel = phone ? compact(sched.amount) + ' from ' + shortDay(nextScheduled.effectiveDate)
-        : 'Target ' + money(sched.amount) + ' from ' + shortDay(nextScheduled.effectiveDate);
+      target.endLabel = phone ? compact(sched.amount) : 'Target ' + money(sched.amount);
+      target.endSub = phone ? null : 'from ' + from;   // the margin holds one short line on a phone, two on a wide chart
+      target.endTitle = 'Target ' + money(sched.amount) + ' from ' + from;
     }
   }
 

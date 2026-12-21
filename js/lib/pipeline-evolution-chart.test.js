@@ -227,6 +227,26 @@ describe('target', () => {
     expect(after.anchor).toBe('end');
     expect(after.labelX).toBeCloseTo(after.x + 10);
   });
+  it('keeps the visible end label inside the right margin, scheduled or not, wide or compact', () => {
+    const plainT = [T('a', 10000000, '2026-01-01', 'inForce')];
+    const schedT = [...plainT, T('s', 12000000, '2026-09-01', 'scheduled')];
+    for (const width of [1000, 400]) {
+      for (const targets of [plainT, schedT]) {
+        const m = build({ snapshots: snaps, targets, width });
+        const margin = m.box.width - m.box.right - 8;
+        for (const l of [m.target.endLabel, m.target.endSub].filter(Boolean)) expect(l.length * 5.8).toBeLessThanOrEqual(margin);   // 10.5px bold, about 5.8 per character
+      }
+    }
+  });
+  it('keeps the in-force end label when the scheduled revision is dated in Today\'s December (no dashed stretch)', () => {
+    const m = build({ snapshots: snaps, targets: [
+      T('a', 10000000, '2026-01-01', 'inForce'), T('s', 12000000, '2026-12-28', 'scheduled')] });
+    expect(m.target.scheduled.x2).toBeLessThanOrEqual(m.target.scheduled.x1 + 1e-9);
+    expect(m.target.endLabel).toBe('Target ' + money(10000000));
+    expect(m.target.endSub).toBeNull();
+    expect(m.target.endTitle).toBeNull();
+    expect(m.target.endY).toBeCloseTo(m.box.bottom - 10000000 * (m.box.bottom - m.box.top) / m.max);
+  });
   it('names the line that reaches the right margin when a scheduled revision sits inside the year', () => {
     const at = (amount, date, extra = {}) => build({ snapshots: snaps, ...extra, targets: [
       T('a', 10000000, '2026-01-01', 'inForce'), T('s', amount, date, 'scheduled')] });
@@ -234,9 +254,14 @@ describe('target', () => {
       const m = at(amount, date);
       expect(m.target.endX).toBeCloseTo(m.box.right);
       expect(m.target.endY).toBeCloseTo(m.target.scheduled.y);
-      expect(m.target.endLabel).toBe('Target ' + money(amount) + ' from ' + day);
+      expect(m.target.endLabel).toBe('Target ' + money(amount));
+      expect(m.target.endSub).toBe('from ' + day);
+      expect(m.target.endTitle).toBe('Target ' + money(amount) + ' from ' + day);
     }
-    expect(at(12000000, '2026-09-01', { width: 400 }).target.endLabel).toBe(compact(12000000) + ' from Sep 1');
+    const compactEnd = at(12000000, '2026-09-01', { width: 400 }).target;
+    expect(compactEnd.endLabel).toBe(compact(12000000));
+    expect(compactEnd.endSub).toBeNull();
+    expect(compactEnd.endTitle).toBe('Target ' + money(12000000) + ' from Sep 1');
     const plain = build({ snapshots: snaps, targets: [T('a', 10000000, '2026-01-01', 'inForce')] });
     expect(plain.target.endX).toBeCloseTo(plain.box.right);
     expect(plain.target.endLabel).toBe('Target ' + money(10000000));
