@@ -313,7 +313,55 @@ export function buildSnapshotRows(snapshots, failedMonthEnd, currencies) {
   return rows;
 }
 
+// ---- Evolution table ----
+// Rows of the Evolution card's Table view from the series of buildEvolutionSeries, newest first: the
+// month-end columns and Today, with the on-request snapshots placed among them by date. An empty month
+// has no row. In Mix the stage and Lost cells are whole percentages, Total stays an amount and there is
+// no Target column.
+export function buildEvolutionRows(series, { reading, mix, showLost, asOf, currencies } = {}) {
+  const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
+  const share = (s) => (s === null || s === undefined ? '—' : Math.round(s * 100) + '%');
+  const columns = ['Committed', 'Anticipated', 'Expected', 'SIP', reading === 'weighted' ? 'Weighted' : 'Total'];
+  if (!mix) columns.push('Target');
+  if (showLost) columns.push('Lost');
+
+  const cellsOf = (item) => {
+    const cells = item.stages.map(s => (mix ? share(s.share) : money(s.amount)));
+    cells.push(money(item.total));
+    if (!mix) cells.push(item.target === null || item.target === undefined ? '—' : money(item.target));
+    if (showLost) cells.push(!item.lost ? '—' : (mix ? share(item.lost.share) : money(item.lost.amount)));
+    return cells;
+  };
+
+  const items = [];
+  for (const m of (series && series.months) || []) {
+    if (m.source !== null) {
+      const today = m.source === 'today';
+      items.push({
+        asOf: m.asOf, takenAt: today ? '9' : '',
+        row: {
+          id: m.snapshotId, kind: today ? 'today' : 'month',
+          dateText: today ? 'Today · ' + shortDay(m.asOf) : shortDay(m.asOf),
+          label: '', cells: cellsOf(m), selected: m.snapshotId === asOf,
+        },
+      });
+    }
+    for (const o of m.onRequest || []) {
+      items.push({
+        asOf: o.asOf, takenAt: String(o.takenAt),
+        row: {
+          id: o.id, kind: 'onRequest', dateText: shortDay(o.asOf), label: o.label || '',
+          cells: cellsOf(o), selected: o.id === asOf,
+        },
+      });
+    }
+  }
+  items.sort((a, b) => (a.asOf < b.asOf ? 1 : a.asOf > b.asOf ? -1 : (a.takenAt < b.takenAt ? 1 : a.takenAt > b.takenAt ? -1 : 0)));
+  return { columns, rows: items.map(i => i.row) };
+}
+
 if (typeof window !== 'undefined') {
+  window.buildEvolutionRows = buildEvolutionRows;
   window.buildSnapshotRows = buildSnapshotRows;
   window.parseReportingUrl = parseReportingUrl;
   window.resolveReportingState = resolveReportingState;

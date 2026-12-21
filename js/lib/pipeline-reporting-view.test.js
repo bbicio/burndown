@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   parseReportingUrl, resolveReportingState, reportingSearch,
   compareCandidates, defaultCompare, yearPill, offersLabel, buildTiles, buildStageBar, buildSnapshotRows,
+  buildEvolutionRows,
 } from './pipeline-reporting-view.js';
+import { buildEvolutionSeries } from './pipeline-evolution-series.js';
+import { formatMoney } from './money.js';
 
 const S = (id, asOf, kind, takenAt) => ({ id, asOf, kind, label: null, takenAt: takenAt || asOf + 'T20:00:00Z' });
 const oct = S('oct', '2026-10-31', 'month_end');
@@ -400,5 +403,85 @@ describe('buildSnapshotRows', () => {
     expect(buildSnapshotRows([snap({ id: 'a' })], f, C).map(r => r.key)).toEqual(['a', 'failed-2026-09-30']);
     expect(buildSnapshotRows([], f, C).map(r => r.key)).toEqual(['failed-2026-09-30']);
     expect(buildSnapshotRows([], null, C)).toEqual([]);
+  });
+});
+
+describe('buildEvolutionRows', () => {
+  const EW = (sip = 5) => ({ sip, expected: 70, anticipated: 90, committed: 100 });
+  const est = (c, a, e, s, lost = 0) => ({
+    SIP: { count: 1, total: s }, Expected: { count: 1, total: e },
+    Anticipated: { count: 1, total: a }, Committed: { count: 1, total: c }, Canceled: { count: 0, total: lost },
+  });
+  const esnap = (id, asOf, kind = 'month_end', o = {}) => ({
+    id, asOf, kind, label: null, takenAt: asOf + 'T20:00:00Z', takenBy: null, late: false, phasingRecorded: true,
+    weights: EW(), deals: 4, total: 0, weighted: 0, stages: est(1000000, 2000000, 3000000, 4000000, 500000), ...o,
+  });
+  const ETODAY = { asOf: '2026-12-21', stages: est(1000000, 2000000, 3000000, 4000000), weights: EW(), total: 10000000, weighted: 0, target: null };
+  const TG = [{ id: 't', amount: 12000000, change: 0, effectiveDate: '2026-01-01', reason: 'r', enteredAt: '2026-01-01T08:00:00Z', enteredBy: null, status: 'past' }];
+  const money = (n) => formatMoney(n, 'EUR', C, { rounded: true });
+  const rows = (o = {}) => {
+    const p = {
+      year: 2026, currentYear: 2026, todayIso: '2026-12-21', snapshots: [], today: ETODAY, targets: TG,
+      reading: 'total', mix: false, asOf: 'today', showLost: false, includeOnRequest: true, ...o,
+    };
+    return buildEvolutionRows(buildEvolutionSeries(p), { reading: p.reading, mix: p.mix, showLost: p.showLost, asOf: p.asOf, currencies: C });
+  };
+
+  it('lists rows newest first with an on-request between two month ends, and no empty or future month', () => {
+    const m = rows({ snapshots: [
+      esnap('oct', '2026-10-31'), esnap('nov', '2026-11-30'), esnap('x', '2026-11-12', 'on_request', { label: 'Pre-board' }),
+    ] });
+    expect(m.rows.map(r => r.id)).toEqual(['today', 'nov', 'x', 'oct']);
+    expect(m.rows.map(r => r.kind)).toEqual(['today', 'month', 'onRequest', 'month']);
+    expect(m.rows[0].dateText).toBe('Today · Dec 21');
+    expect(m.rows[1].dateText).toBe('Nov 30');
+    expect(m.rows[2]).toMatchObject({ dateText: 'Nov 12', label: 'Pre-board' });
+  });
+
+  it('orders on-request items of the same day by takenAt, newest first', () => {
+    const m = rows({ snapshots: [
+      esnap('a', '2026-11-12', 'on_request', { takenAt: '2026-11-12T08:00:00Z' }),
+      esnap('b', '2026-11-12', 'on_request', { takenAt: '2026-11-12T09:00:00Z' }),
+    ] });
+    expect(m.rows.map(r => r.id)).toEqual(['today', 'b', 'a']);
+  });
+
+  it('has the four stages, Total and Target columns, with amount cells', () => {
+    const m = rows({ snapshots: [esnap('oct', '2026-10-31')] });
+    expect(m.columns).toEqual(['Committed', 'Anticipated', 'Expected', 'SIP', 'Total', 'Target']);
+    expect(m.rows[1].cells).toEqual([money(1000000), money(2000000), money(3000000), money(4000000), money(10000000), money(12000000)]);
+  });
+
+  it('Weighted names the total column and weights each snapshot with its own weights', () => {
+    const m = rows({ reading: 'weighted', snapshots: [esnap('oct', '2026-10-31', 'month_end', { weights: EW(1) })] });
+    expect(m.columns[4]).toBe('Weighted');
+    expect(m.rows[1].cells[3]).toBe(money(40000));
+  });
+
+  it('Mix shows whole percentages and drops the Target column', () => {
+    const m = rows({ mix: true, snapshots: [esnap('oct', '2026-10-31')] });
+    expect(m.columns).toEqual(['Committed', 'Anticipated', 'Expected', 'SIP', 'Total']);
+    expect(m.rows[1].cells).toEqual(['10%', '20%', '30%', '40%', money(10000000)]);
+  });
+
+  it('Lost is the last column and a null share reads as a dash in Mix', () => {
+    const m = rows({ showLost: true, snapshots: [esnap('oct', '2026-10-31')] });
+    expect(m.columns[m.columns.length - 1]).toBe('Lost');
+    expect(m.rows[1].cells[m.rows[1].cells.length - 1]).toBe(money(500000));
+    const empty = rows({ mix: true, showLost: true, snapshots: [esnap('oct', '2026-10-31', 'month_end', { stages: est(0, 0, 0, 0, 0) })] });
+    expect(empty.rows[1].cells).toEqual(['—', '—', '—', '—', money(0), '—']);
+  });
+
+  it('shows a dash for a month without target and marks the row of asOf', () => {
+    const m = rows({ targets: [], asOf: 'oct', snapshots: [esnap('oct', '2026-10-31')] });
+    expect(m.rows[1].cells[5]).toBe('—');
+    expect(m.rows.map(r => r.selected)).toEqual([false, true]);
+    expect(rows().rows[0].selected).toBe(true);
+  });
+
+  it('is empty without data and leaves on-request rows out when not asked', () => {
+    expect(rows({ today: null, currentYear: 2027 }).rows).toEqual([]);
+    const m = rows({ includeOnRequest: false, snapshots: [esnap('x', '2026-11-12', 'on_request')] });
+    expect(m.rows.map(r => r.id)).toEqual(['today']);
   });
 });
