@@ -36,6 +36,7 @@
         todayReading: null,      // the live reading, always (the chart's Today column) beside `now` at As of
         box: window.CHART_BOX,   // the evolution chart's coordinate box (js/lib/pipeline-evolution-chart.js)
         snapModal: { open: false, label: '', sending: false, error: '', unknown: false },   // Take snapshot (PR-14)
+        drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
       };
     },
 
@@ -139,6 +140,13 @@
         return joins;
       },
 
+      // ── Deal history drawer ──
+      dealModel() {
+        if (!this.drawer.answer) return null;
+        return window.buildDealHistory(this.drawer.answer, { todayIso: this.todayIso, currencies: this.currencies });
+      },
+      dealLinePoints() { return this.dealModel ? this.dealModel.line.points.map(p => p.x + ',' + p.y).join(' ') : ''; },
+
       // ── Take snapshot ──
       todayDayText() { return this.todayIso ? window.formatDayText(this.todayIso) : ''; },
       // The last day of the current month: when the first month-end snapshot is taken automatically.
@@ -160,7 +168,9 @@
       this._snapshotCache = new Map();   // year -> { snapshots, failedMonthEnd }
       this._readingCache = new Map();    // `${year}|${asOf}` -> { reading, deals }
       this._historyCache = new Map();    // costGridId -> deal history (filled by the drawer)
-      this._userReading = null;          // the Total / Weighted choice made on this page
+      this._dealToken = 0;               // counts drawer requests: only the latest answer is shown
+      this._drawerOrigin = null;         // the deal name button that opened the drawer
+      this._userReading = null;         // the Total / Weighted choice made on this page
       this._lastUrl = window.parseReportingUrl(window.location.search);
 
       const user = await initNav('pipelinereporting', { breadcrumbs: [
@@ -445,6 +455,61 @@
         }
       },
       reloadPage() { window.location.reload(); },
+
+      // ── Deal history drawer (Spec 5.2): opened from a deal name in Movements ──
+      async openDeal(costGridId, ev) {
+        this._drawerOrigin = (ev && ev.currentTarget) || null;
+        this.drawer = { open: true, loading: false, error: '', costGridId, answer: null };
+        this.$nextTick(() => this.focusDrawer());
+        await this.loadDeal(costGridId);
+      },
+      // The answer comes from the per-deal cache or one request; only the latest call (and an open drawer) writes.
+      async loadDeal(costGridId) {
+        const token = ++this._dealToken;
+        const cached = this._historyCache.get(costGridId);
+        if (cached) {
+          this.drawer = { ...this.drawer, loading: false, error: '', answer: cached };
+          return;
+        }
+        this.drawer = { ...this.drawer, loading: true, error: '', answer: null };
+        try {
+          const answer = await Api.pipelineReporting.dealHistory(costGridId);
+          if (token !== this._dealToken) return;
+          this._historyCache.set(costGridId, answer);
+          this.drawer = { ...this.drawer, loading: false, answer };
+        } catch (e) {
+          if (token !== this._dealToken) return;
+          this.drawer = { ...this.drawer, loading: false, error: (e && e.message) || 'The deal history could not be loaded.' };
+        }
+      },
+      retryDeal() { return this.loadDeal(this.drawer.costGridId); },
+      closeDeal() {
+        if (!this.drawer.open) return;
+        this._dealToken++;
+        this.drawer = { open: false, loading: false, error: '', costGridId: null, answer: null };
+        this.$nextTick(() => {
+          const el = this._drawerOrigin;
+          if (el && el.isConnected && el.focus) el.focus();
+        });
+      },
+      // The first visible close control: the X on desktop, the back arrow on a phone.
+      focusDrawer() {
+        const btn = [this.$refs.drawerClose, this.$refs.drawerBack].find(b => b && getComputedStyle(b).display !== 'none');
+        if (btn) btn.focus();
+      },
+      onDrawerKeydown(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeDeal(); return; }
+        if (e.key !== 'Tab') return;
+        const items = [...e.currentTarget.querySelectorAll('button, a[href]')]
+          .filter(x => !x.disabled && getComputedStyle(x).display !== 'none');
+        if (!items.length) { e.preventDefault(); return; }
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !e.currentTarget.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (document.activeElement === last || !e.currentTarget.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+      },
+      // Text anchor of a date label under the fee line, so the end labels stay inside the box.
+      anchorOf(x) { return x < 40 ? 'start' : x > 480 ? 'end' : 'middle'; },
 
       // ── Snapshots tab / Target history helpers ──
       dayText(iso) { return window.formatDayText(iso); },

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=3">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=4">
 </head>
 <body>
 <div id="app-shell">
@@ -300,8 +300,7 @@
             <div v-if="isExpanded(row)" :id="'pr-mv-' + row.key" class="pr-mv-deals">
               <div v-for="d in row.deals" :key="d.costGridId" class="pr-deal">
                 <span class="pr-deal-name">
-                  <a v-if="row.key !== 'removed'" :href="'/costgrid.html?cgId=' + encodeURIComponent(d.costGridId) + '&verId=' + encodeURIComponent(d.versionId)">{{ d.proposalName }}</a>
-                  <span v-else>{{ d.proposalName }}</span>
+                  <button type="button" class="pr-deal-open" @click="openDeal(d.costGridId, $event)">{{ d.proposalName }}</button>
                 </span>
                 <span class="pr-deal-client">{{ d.clientName }}</span>
                 <span class="pr-deal-stages">
@@ -436,6 +435,93 @@
       </div>
     </div>
   </div>
+
+  <!-- Deal history drawer (PR-13, PR-24) -->
+  <template v-if="drawer.open">
+    <div class="pr-drawer-scrim" @mousedown.self="closeDeal"></div>
+    <aside class="pr-drawer" role="dialog" aria-modal="true" aria-labelledby="pr-drawer-title" @keydown="onDrawerKeydown">
+      <div class="pr-drawer-bar">
+        <button type="button" class="pr-drawer-back" ref="drawerBack" @click="closeDeal">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"></path></svg>
+          <span>Movements</span>
+        </button>
+      </div>
+      <div class="pr-drawer-head">
+        <div class="pr-drawer-titles">
+          <span class="pr-lbl pr-drawer-kicker"><span class="pr-dh-wide">Deal history · Pipeline {{ state.year }}</span><span class="pr-dh-narrow">Deal history</span></span>
+          <h2 v-if="dealModel" id="pr-drawer-title" class="pr-drawer-name">{{ dealModel.header.name }}</h2>
+          <h2 v-else id="pr-drawer-title" class="pr-drawer-name">Deal history</h2>
+          <span v-if="dealModel" class="pr-drawer-meta">{{ dealModel.header.meta }}</span>
+        </div>
+        <button type="button" class="pr-drawer-close" ref="drawerClose" aria-label="Close" @click="closeDeal">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+        </button>
+      </div>
+
+      <div class="pr-drawer-body">
+        <div v-if="drawer.loading" class="pr-skeleton" aria-busy="true" aria-label="Loading">
+          <div class="pr-sk pr-sk-dh-tiles"></div><div class="pr-sk pr-sk-dh-line"></div><div class="pr-sk pr-sk-dh-list"></div>
+        </div>
+        <div v-else-if="drawer.error" class="pr-banner is-danger" role="alert">
+          <ph-icon name="warning" :size="15"></ph-icon>
+          <span>{{ drawer.error }}</span>
+          <span class="pr-spacer"></span>
+          <button type="button" class="pr-retry" @click="retryDeal">Retry</button>
+        </div>
+        <template v-else-if="dealModel">
+          <div class="pr-dh-tiles">
+            <div class="pr-dh-tile">
+              <span class="pr-lbl"><span class="pr-dh-wide">Current stage</span><span class="pr-dh-narrow">Stage</span></span>
+              <span><span v-if="dealModel.tiles.stage" class="pr-stagepill" :class="stageClass(dealModel.tiles.stage)">{{ dealModel.tiles.stageText }}</span><span v-else class="pr-dh-value is-text">{{ dealModel.tiles.stageText }}</span></span>
+            </div>
+            <div class="pr-dh-tile">
+              <span class="pr-lbl">Fee</span>
+              <span class="pr-dh-value">{{ dealModel.tiles.fee }}</span>
+              <span v-if="dealModel.tiles.feeOriginal" class="pr-dh-sub">{{ dealModel.tiles.feeOriginal }}</span>
+            </div>
+            <div class="pr-dh-tile pr-dh-wide">
+              <span class="pr-lbl">In stage since</span>
+              <span class="pr-dh-value is-date">{{ dealModel.tiles.since }}</span>
+              <span class="pr-dh-sub">{{ dealModel.tiles.sinceSub }}</span>
+            </div>
+          </div>
+
+          <section class="pr-dh-line" aria-label="Fee over time">
+            <span class="pr-lbl">Fee over time</span>
+            <template v-if="dealModel.line.enough">
+              <svg role="img" viewBox="0 0 520 110" class="pr-dh-svg"
+                   :aria-label="'Fee over time: ' + dealModel.line.points[0].title + ' to ' + dealModel.line.points[dealModel.line.points.length - 1].title">
+                <polyline class="pr-dh-poly" :points="dealLinePoints"></polyline>
+                <circle v-for="(p, i) in dealModel.line.points" :key="i" class="pr-dh-dot" :class="stageClass(p.stage)" :cx="p.x" :cy="p.y" r="3.5"><title>{{ p.title }}</title></circle>
+                <text v-for="(l, i) in dealModel.line.labels" :key="'l' + i" class="pr-dh-axis" :x="l.x" y="106" :text-anchor="anchorOf(l.x)">{{ l.text }}</text>
+              </svg>
+            </template>
+            <p v-else class="pr-dh-empty">Not enough history for a line yet.</p>
+          </section>
+
+          <section class="pr-dh-timeline" aria-label="Snapshots and stage changes">
+            <span class="pr-lbl pr-dh-tl-head">Snapshots and stage changes</span>
+            <ol class="pr-dh-items">
+              <li v-for="(it, i) in dealModel.items" :key="i" class="pr-dh-item" :class="'is-' + it.kind">
+                <span class="pr-dh-spine" aria-hidden="true"><span class="pr-dh-marker"></span></span>
+                <span class="pr-dh-main">
+                  <span class="pr-dh-title">{{ it.dateText }} <span class="pr-dh-kind">· {{ it.title }}</span></span>
+                  <span class="pr-dh-itemsub">{{ it.sub || '—' }}</span>
+                </span>
+                <span v-if="it.stage" class="pr-stagepill" :class="stageClass(it.stage)">{{ it.stage }}</span>
+                <span v-if="it.fee" class="pr-dh-fee">{{ it.fee }}</span>
+              </li>
+            </ol>
+            <p v-if="dealModel.recordedFrom" class="pr-dh-recorded">{{ dealModel.recordedFrom }}</p>
+          </section>
+        </template>
+      </div>
+
+      <div v-if="dealModel && dealModel.costGridHref" class="pr-drawer-foot">
+        <a v-if="dealModel.costGridHref" class="pr-drawer-open" :href="dealModel.costGridHref" target="_blank" rel="noopener">Open cost grid ↗</a>
+      </div>
+    </aside>
+  </template><!-- /drawer -->
 </div><!-- #app -->
 
 </div><!-- /#app-main -->
@@ -456,6 +542,7 @@
 <script type="module" src="js/lib/pipeline-movements.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-reporting-view.js?v=2"></script>
 <script type="module" src="js/lib/pipeline-evolution-chart.js?v=1"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=3"></script>
+<script type="module" src="js/lib/pipeline-deal-history.js?v=1"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=4"></script>
 </body>
 </html>

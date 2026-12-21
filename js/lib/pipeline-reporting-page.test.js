@@ -73,10 +73,13 @@ describe('pipeline-reporting.html Overview source', () => {
     expect(script).not.toMatch(/rows\.reduce|\.reduce\(\(s/);
   });
 
-  it('links a deal name to its proposal, except in the Removed row', () => {
-    expect(page).toMatch(/<a [^>]*:href="'\/costgrid\.html\?cgId=' \+ encodeURIComponent\(d\.costGridId\) \+ '&verId=' \+ encodeURIComponent\(d\.versionId\)"[^>]*>\{\{ d\.proposalName \}\}<\/a>/);
-    expect(page).toMatch(/v-if="row\.key !== 'removed'"/);
-    expect(page).toMatch(/v-else[^>]*>\{\{ d\.proposalName \}\}/);
+  it('opens the deal history from a deal name button in every row, Removed included, with no link left to the proposal', () => {
+    expect(page).toMatch(/<button [^>]*@click="openDeal\(d\.costGridId, \$event\)"[^>]*>\{\{ d\.proposalName \}\}<\/button>/);
+    expect(page).not.toMatch(/v-if="row\.key !== 'removed'"/);
+    // the only costgrid.html reference is the drawer's "Open cost grid" link, bound to costGridHref
+    const refs = page.match(/costgrid\.html/g) || [];
+    expect(refs).toHaveLength(0);
+    expect(page).not.toMatch(/href="\/?costgrid/);
   });
 
   it('expands a row with aria-expanded and leaves a row without deals closed', () => {
@@ -276,10 +279,11 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 // computed properties and methods can be called on a minimal instance without a CDN build of Vue.
 describe('pipeline-reporting page script behaviour', () => {
   const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  const apiStub = {};   // a test sets apiStub.pipelineReporting before calling a method that reads it
   function options() {
     let opts = null;
     const app = { component() { return app; }, mount() { return app; } };
-    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(o) { opts = o; return app; } }, window, document, () => null, {});
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(o) { opts = o; return app; } }, window, document, () => null, apiStub);
     return opts;
   }
   const opts = options();
@@ -430,6 +434,147 @@ describe('pipeline-reporting page script behaviour', () => {
       expect(ctx.snapModal.error).toBe('Boom');
       expect(ctx.snapModal.unknown).toBe(false);
     });
+  });
+});
+
+describe('pipeline-reporting.html deal history drawer source', () => {
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+
+  it('is a modal dialog labelled by the deal name', () => {
+    const dlg = /<(?:aside|div)[^>]*class="pr-drawer"[^>]*>/.exec(page);
+    expect(dlg).not.toBeNull();
+    expect(dlg[0]).toContain('role="dialog"');
+    expect(dlg[0]).toContain('aria-modal="true"');
+    expect(dlg[0]).toContain('aria-labelledby="pr-drawer-title"');
+    expect(dlg[0]).toContain('@keydown="onDrawerKeydown"');
+    expect(page).toMatch(/id="pr-drawer-title"[^>]*>\{\{ dealModel\.header\.name \}\}/);
+    expect(page).toMatch(/class="pr-drawer-scrim"[^>]*@(?:mousedown|click)(?:\.self)?="closeDeal"/);
+  });
+
+  it('opens the cost grid in a new tab, only when there is a href', () => {
+    const a = /<a [^>]*>[^<]*Open cost grid[^<]*<\/a>/.exec(page);
+    expect(a).not.toBeNull();
+    expect(a[0]).toContain('target="_blank"');
+    expect(a[0]).toContain('rel="noopener"');
+    expect(a[0]).toContain(':href="dealModel.costGridHref"');
+    expect(a[0]).toContain('v-if="dealModel.costGridHref"');
+  });
+
+  it('draws the fee line on a 520x110 box with the empty-history sentence, and the phone back arrow', () => {
+    expect(page).toMatch(/<svg[^>]*viewBox="0 0 520 110"/);
+    expect(page).toContain('Not enough history for a line yet.');
+    expect(page).toContain('Deal history · Pipeline {{ state.year }}');
+    expect(page).toMatch(/class="pr-drawer-back"[^>]*>[\s\S]*?Movements/);
+    expect(page).toContain('Snapshots and stage changes');
+    // the "Not in the pipeline" tile text comes from the model (pipeline-deal-history.js), bound as text
+    expect(page).toContain('{{ dealModel.tiles.stageText }}');
+  });
+
+  it('shows the loading skeleton and an error banner with Retry inside the drawer', () => {
+    expect(page).toMatch(/class="pr-drawer-body"[\s\S]*?aria-busy="true"/);
+    expect(page).toMatch(/class="pr-banner is-danger"[^>]*role="alert"[\s\S]*?@click="retryDeal"/);
+  });
+
+  it('loads the history module and binds every name and label as text', () => {
+    expect(page).toMatch(/<script type="module" src="js\/lib\/pipeline-deal-history\.js\?v=1">/);
+    expect(script).toContain('window.buildDealHistory(');
+    expect(script).toContain('Api.pipelineReporting.dealHistory(');
+    expect(script).not.toMatch(/innerHTML/);
+    expect(page).not.toContain('v-html');
+  });
+
+  it('shows no weight but the one on a snapshot item and keeps the drawer CSS on tokens', () => {
+    const drawer = page.slice(page.indexOf('class="pr-drawer-scrim"'));
+    expect(drawer.slice(0, drawer.indexOf('<!-- /drawer -->'))).not.toMatch(/weighted/i);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    for (const c of ['.pr-drawer', '.pr-drawer-scrim', '.pr-dh-line', '.pr-dh-item']) expect(css, c).toContain(c);
+    expect(css).not.toMatch(/(?:fill|stroke)\s*[:=]\s*"?#/);
+  });
+});
+
+describe('pipeline-reporting deal history drawer behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  const apiStub = {};
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, apiStub);
+    return o;
+  };
+  // a minimal instance whose methods are the page's own, bound to it
+  function instance(extra = {}) {
+    const ctx = {
+      drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },
+      _historyCache: new Map(), _dealToken: 0, $refs: {}, $nextTick: (f) => f(),
+      ...extra,
+    };
+    for (const [k, f] of Object.entries(opts.methods)) ctx[k] = f.bind(ctx);
+    return ctx;
+  }
+  const answer = (name) => ({ costGridId: 'cg-1', proposalName: name, events: [] });
+  beforeEach(() => { opts = loadOpts(); apiStub.pipelineReporting = { dealHistory: vi.fn(async () => answer('AURORA')) }; });
+
+  it('opens, loads once and serves the second open from the cache', async () => {
+    const ctx = instance();
+    const btn = document.createElement('button');
+    await ctx.openDeal('cg-1', { currentTarget: btn });
+    expect(ctx.drawer.open).toBe(true);
+    expect(ctx.drawer.loading).toBe(false);
+    expect(ctx.drawer.answer.proposalName).toBe('AURORA');
+    expect(ctx._drawerOrigin).toBe(btn);
+    ctx.closeDeal();
+    await ctx.openDeal('cg-1', { currentTarget: btn });
+    expect(apiStub.pipelineReporting.dealHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the error in the drawer, does not cache it, and Retry asks again', async () => {
+    apiStub.pipelineReporting.dealHistory = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error('Deal not found'), { status: 404 }))
+      .mockResolvedValueOnce(answer('AURORA'));
+    const ctx = instance();
+    await ctx.openDeal('cg-1', { currentTarget: document.createElement('button') });
+    expect(ctx.drawer.open).toBe(true);
+    expect(ctx.drawer.error).toBe('Deal not found');
+    expect(ctx.drawer.answer).toBeNull();
+    await ctx.retryDeal();
+    expect(ctx.drawer.error).toBe('');
+    expect(ctx.drawer.answer.proposalName).toBe('AURORA');
+    expect(apiStub.pipelineReporting.dealHistory).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a slow answer for a deal that was replaced or closed', async () => {
+    let release;
+    apiStub.pipelineReporting.dealHistory = vi.fn(() => new Promise(r => { release = () => r(answer('SLOW')); }));
+    const ctx = instance();
+    const p = ctx.openDeal('cg-1', { currentTarget: document.createElement('button') });
+    ctx.closeDeal();
+    release();
+    await p;
+    expect(ctx.drawer.open).toBe(false);
+    expect(ctx.drawer.answer).toBeNull();
+  });
+
+  it('Esc closes and returns the focus to the deal name button; Tab stays inside', async () => {
+    document.body.innerHTML = '<button id="origin">AURORA</button><div id="dlg"><button id="a">x</button><a id="b" href="#x">l</a></div>';
+    const origin = document.getElementById('origin');
+    const ctx = instance();
+    await ctx.openDeal('cg-1', { currentTarget: origin });
+    const dlg = document.getElementById('dlg');
+    const press = (key, shiftKey = false) => {
+      const e = { key, shiftKey, currentTarget: dlg, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      ctx.onDrawerKeydown(e);
+      return e;
+    };
+    document.getElementById('b').focus();
+    expect(press('Tab').preventDefault).toHaveBeenCalled();
+    expect(document.activeElement.id).toBe('a');
+    expect(press('Tab', true).preventDefault).toHaveBeenCalled();
+    expect(document.activeElement.id).toBe('b');
+    const esc = press('Escape');
+    expect(esc.preventDefault).toHaveBeenCalled();
+    expect(ctx.drawer.open).toBe(false);
+    expect(document.activeElement).toBe(origin);
   });
 });
 
