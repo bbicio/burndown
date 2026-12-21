@@ -29,8 +29,8 @@ describe('New Proposal / Clone modals removed', () => {
 
     expect(costgridJsVersion(pipeline)).toBe('65');
     expect(costgridJsVersion(costgrid)).toBe('65');
-    expect(costgridCalcVersion(pipeline)).toBe('16');
-    expect(costgridCalcVersion(costgrid)).toBe('16');
+    expect(costgridCalcVersion(pipeline)).toBe('17');
+    expect(costgridCalcVersion(costgrid)).toBe('17');
   });
 });
 
