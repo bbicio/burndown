@@ -144,5 +144,21 @@ Accessed via "+ New Proposal" or the Edit button on a card. The editor opens as 
 
 **Back button:** Returns to Pipeline Board.
 
+### 4.10 Pipeline Reporting (2026-12-21)
+
+**Purpose:** Show where a pipeline year stands against its target on a chosen date, and what changed since an earlier date. It reads the live pipeline ("Today") or a saved snapshot; nothing on the page writes.
+
+**Access:** admins and sysadmins, from the main-menu entry **Pipeline reporting** after Planning; another role does not see the entry and is sent to the Pipeline board if it opens the page.
+
+**Header:** the year menu (each year with its offers and a Current / Closed / Hidden pill), the **As of** menu (Today, then the snapshots newest first, each with its label and a Month-end or On request pill) and a **Total / Weighted** switch. Viewing a snapshot adds "read only" to the subtitle and a banner with **Back to today**. The tabs Clients, Phasing and Snapshots are shown disabled ("Coming soon"). The URL carries year, As of, Compare and reading, so a link reopens the same view; the year is the one the Pipeline board remembers.
+
+**Overview:**
+- **Compare with** — the earlier snapshot the changes are measured against: by default the latest month-end before the As of date, otherwise the latest earlier snapshot; disabled with "No earlier snapshot to compare with" when there is none.
+- **Five tiles** — Pipeline target ("No target set" with a link to Master Data when the year has none), Committed, Total or Weighted amount, Coverage (always Total amount / target) and To be identified (or Over target), each with its change since Compare (▲ / ▼, green when favourable). Notes appear when the target or the stage weights differ between the two dates.
+- **Progress to target** — one bar of the four open stages (in Weighted each stage total × its weight), a dashed part up to the target and a target tick, with a legend per stage.
+- **Movements** — seven rows (Lost, Won, New, Advanced, Moved back, Value changed, Removed); each deal counts once, in the first row that applies, with its real fee change (never weighted). A row expands into its deals (name linking to the proposal, client, stage from → to). A reconciliation line shows that the rows add up to the change of the Total amount, and the change of the Weighted amount. Movements are the net change between the two dates, not the history of each deal.
+
+**States:** loading skeletons, "No snapshots yet…" before the first month-end snapshot, a message in place of the bar for a year with no deals, and an error banner with Retry and no figures when a request fails.
+
 ---
 

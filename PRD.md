@@ -13,7 +13,7 @@ This document holds the product-wide sections; each product area lives in its ow
 | Sections | Area | File |
 |---|---|---|
 | §1, §2, §3, §13 | Overview, users, navigation, non-functional requirements | this file |
-| §4 | Pipeline board and offer editor | [docs/prd/pipeline.md](docs/prd/pipeline.md) |
+| §4 | Pipeline board, offer editor and Pipeline reporting | [docs/prd/pipeline.md](docs/prd/pipeline.md) |
 | §5 | Resource planning | [docs/prd/planning.md](docs/prd/planning.md) |
 | §6 | Project reporting and the Program Dashboard | [docs/prd/reporting.md](docs/prd/reporting.md) |
 | §7.1 | Project configuration form | [docs/prd/project-config.md](docs/prd/project-config.md) |
@@ -43,15 +43,16 @@ The app is backed by a Node.js/Express REST API and a PostgreSQL database, with 
 
 ## 3. Views and Navigation
 
-The application has three primary views accessible from the main navigation.
+The application has three primary views accessible from the main navigation, and a fourth, Pipeline reporting, for admins and sysadmins.
 
-**Navigation (2026-10-02, replaces the former top navbar and footer):** on screens at least 1024px wide a **left sidebar** is shown, open by default and collapsible to a narrow icon rail with a button at the top; the choice is remembered across pages and visits. The sidebar lists the three views, then — for admins and sysadmins — an **ADMIN** section and — for sysadmins only — a **SYSADMIN** section, always expanded (no dropdowns); the current page is highlighted with a magenta marker. At its bottom it shows the user's initials and email (opening the account menu: My Profile, Privacy Notice, Help, Send Notification, Change password, Sign out), the notification bell, and a "© 2026 PDash" line (open sidebar only). In the collapsed icon rail, hovering (or tabbing to) an icon, the initials or the bell shows a small dark tooltip to the right of the rail with its name (the user's email for the initials, "Notifications" for the bell); with the sidebar open, and on narrow screens, the browser's standard tooltip is used instead. On narrower screens (phones, portrait tablets) the navigation becomes a dark top bar with icons only: logo, bell and initials on the right, an icon per view, and one icon (with a small dot) for each of Admin and Sysadmin, which opens a full-width panel listing their pages. The breadcrumb is shown only on wide screens, and there is no footer anywhere in the application. A page's menu name, browser-tab title and breadcrumb are the same.
+**Navigation (2026-10-02, replaces the former top navbar and footer):** on screens at least 1024px wide a **left sidebar** is shown, open by default and collapsible to a narrow icon rail with a button at the top; the choice is remembered across pages and visits. The sidebar lists the views the user's role may see, then — for admins and sysadmins — an **ADMIN** section and — for sysadmins only — a **SYSADMIN** section, always expanded (no dropdowns); the current page is highlighted with a magenta marker. At its bottom it shows the user's initials and email (opening the account menu: My Profile, Privacy Notice, Help, Send Notification, Change password, Sign out), the notification bell, and a "© 2026 PDash" line (open sidebar only). In the collapsed icon rail, hovering (or tabbing to) an icon, the initials or the bell shows a small dark tooltip to the right of the rail with its name (the user's email for the initials, "Notifications" for the bell); with the sidebar open, and on narrow screens, the browser's standard tooltip is used instead. On narrower screens (phones, portrait tablets) the navigation becomes a dark top bar with icons only: logo, bell and initials on the right, an icon per view, and one icon (with a small dot) for each of Admin and Sysadmin, which opens a full-width panel listing their pages. The breadcrumb is shown only on wide screens, and there is no footer anywhere in the application. A page's menu name, browser-tab title and breadcrumb are the same.
 
 | Menu entry | View |
 |---|---|
 | Pipeline | Kanban board of cost grid offers organised by deal stage |
 | Portfolio | Portfolio budget overview — estimated vs. spent (described in §6 "Project Reporting"; formerly named Project Reporting in the menu) |
 | Planning | Cross-project hours distribution by role, project or owner (described in §5 "Resource Planning"; formerly named Resource Planning in the menu) |
+| Pipeline reporting | Admins and sysadmins only (hidden for other roles): a pipeline year against its target as of a chosen date, with the changes since an earlier snapshot (described in §4.10 "Pipeline Reporting") |
 
 Admin section entries: **Master Data** (the Config page, formerly "Config"), **Timesheets** (formerly "Actuals Repository"), **User Admin**, **Team**, **Attribute Lists**. Sysadmin section entries: **DB Reset**, **Terms & Conditions**.
 

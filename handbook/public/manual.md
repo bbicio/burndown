@@ -218,6 +218,22 @@ Select tasks in the editor and choose **Generate project**. Each role's hours be
 
 </details>
 
+### Pipeline reporting (admin)
+
+**Pipeline reporting**, after Planning in the menu, shows how a pipeline year stands against its target. Pick the year, the date in **As of** (Today or a saved snapshot) and **Total** or **Weighted**; nothing on the page can be changed. Viewing a snapshot shows a "read only" banner with **Back to today**. The address bar keeps your choices, so a copied link opens the same view.
+
+<details>
+<summary>Details</summary>
+
+- **Compare with** picks the earlier snapshot the changes are measured against; it starts on the latest month-end snapshot before your As of date. Without an earlier snapshot it reads "No earlier snapshot to compare with".
+- The five tiles show the Pipeline target, Committed, the Total or Weighted amount, Coverage (always total amount / target) and what is still To be identified, or how far the pipeline is Over target. Each tile shows its change since the compared date with ▲ / ▼, green when the change is good. A year without a target shows "No target set" with a link to Master Data.
+- **Progress to target** splits the amount by stage up to the target; in Weighted each stage counts at its weight.
+- **Movements** sorts every deal that changed between the two dates into one row (Lost, Won, New, Advanced, Moved back, Value changed, Removed), with its real fee change. Open a row to see its deals; a deal name opens the offer. The last lines show that the rows add up to the change of the Total amount. Movements show the change between the two dates, not every step a deal went through.
+- Snapshots are taken automatically at the end of each month; before the first one the page says so.
+- Clients, Phasing and Snapshots are shown as "Coming soon".
+
+</details>
+
 ## Resource planning
 
 Planning compares the hours sold in offers and projects with the hours already worked, and shows what is still to be planned in the coming weeks. Rows can be grouped by role, by project or by owner.

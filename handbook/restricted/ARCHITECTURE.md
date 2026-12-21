@@ -94,6 +94,7 @@ Backend authorization has two middleware tiers (`api/src/middleware/auth.js`), b
 | Manage resource registry / attribute lists (`team.html`/`attribute-lists.html`, 2026-09) | ✅ | ✅ | ❌ |
 | Read attribute lists (assign tags on a proposal/project one has access to, 2026-09 Cycle 2) | ✅ | ✅ | ✅ |
 | Manage profile-engine jobs (`profile-jobs.html`, 2026-09 Cycle 3d) | ✅ | ✅ | ❌ |
+| View pipeline reporting (`pipeline-reporting.html`, 2026-12) | ✅ | ✅ | ❌ |
 
 "Modify a sysadmin" mutations (`PATCH /api/users/:id`, `POST /:id/anonymize`, `DELETE /:id`) are guarded by `sysAdminTargetError()` (`api/src/routes/users.js`), checked against the actor's *live* DB role (`liveRole`), read again right before the write because these routes can also grant/revoke sysadmin itself.
 
@@ -1352,6 +1353,7 @@ burndown/
     portfolio.css         ← page stylesheet shared by portfolio.html and program.html. Detail: docs/css/stylesheets.md
     project-config.css    ← page stylesheet of project-config.html only (section index, cards, task table, phasing card, phone bottom sheet). Detail: docs/css/stylesheets.md
     planning.css          ← page stylesheet of planning.html only (toolbar, period selector, grid, Filters panel, Team assistant drawer and its full-screen layout, smartphone layout below 768px). Detail: docs/css/stylesheets.md
+    pipeline-reporting.css ← page stylesheet of pipeline-reporting.html only. Detail: docs/css/stylesheets.md
     admin-crud.css        ← shared layout for the simple admin CRUD pages. Detail: docs/css/stylesheets.md
     team.css              ← page stylesheet of team.html only, loaded after admin-crud.css. Detail: docs/css/stylesheets.md
     profile.css           ← page stylesheet of profile.html only. Detail: docs/css/stylesheets.md
@@ -1375,6 +1377,7 @@ burndown/
   portfolio.html          ← portfolio overview + per-project reporting view; adds js/lib/portfolio-calc.js, program-calc.js, project-report-calc.js, report-entries.js, chart-today.js, stylesheet css/portfolio.css. Detail: docs/pages/portfolio.md
   program.html            ← Program Dashboard, no menu entry; adds js/lib/program-calc.js, chart-today.js, dates.js, shares css/portfolio.css; no endpoint of its own. Detail: docs/pages/program.md
   planning.html           ← resource planning; the three views render the server model (POST /api/planning/model) through js/lib/planning-rows.js; own stylesheet css/planning.css, period pickers from js/cg-controls.js. Detail: docs/pages/planning.md
+  pipeline-reporting.html ← Pipeline reporting, admin or sysadmin (menu entry filtered by role); reads the snapshot routes (GET /api/pipeline-snapshots, /api/pipeline-reporting/reading|deals) through Api.pipelineReporting; adds js/lib/pipeline-reporting-view.js, pipeline-movements.js, pipeline-year.js; own stylesheet css/pipeline-reporting.css. Detail: docs/pages/pipeline-reporting.md
   costgrid.html           ← cost grid editor; own stylesheet css/costgrid.css and form controls from js/cg-controls.js. Detail: docs/pages/costgrid.md
   timesheets.html         ← admin-only Actuals list (Timesheets section, sub-menu .md-subnav shared with profile-jobs.html); adds js/lib/timesheets-list.js. Detail: docs/pages/timesheets.md
   config.html             ← redirect stub (no shell, no Vue) to /master-clients.html
