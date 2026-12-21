@@ -50,6 +50,7 @@
 }
 .pr-pill.is-current, .pr-pill.is-live { background: var(--color-success-bg); color: var(--color-success-text); }
 .pr-pill.is-closed, .pr-pill.is-hidden { background: var(--surface-subtle); color: var(--text-secondary); }
+.pr-pill.is-upcoming { background: var(--surface-white); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--border-medium); }
 .pr-pill.is-month-end { background: var(--surface-medium); color: var(--text-secondary); }
 .pr-pill.is-on-request { background: var(--portfolio-violet-tint-bg); color: var(--kpi-purple); }
 
@@ -348,6 +349,56 @@
 .pr-evo-wmark text { fill: var(--pipeline-anticipated-color); font-size: 10px; font-weight: var(--weight-bold); }
 .pr-sk-chart { height: 300px; }
 
+/* Evolution views: controls, Lines, on-request columns, Table */
+.pr-evo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.pr-evo-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pr-evo-seg-group .md-seg-btn { height: 28px; font-size: 12px; }
+.pr-evo-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.pr-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+.pr-check input { accent-color: var(--brand-navy); }
+.pr-swatch.is-lost { background: var(--text-muted); }
+.pr-evo-lg-onrequest { width: 10px; height: 10px; border: 1px dashed var(--brand-navy); border-radius: 2px; background: var(--surface-subtle); }
+.pr-evo-empty { padding: 8px 10px; border-radius: var(--radius-md); background: var(--surface-light); font-size: 12px; color: var(--text-muted); }
+.pr-evo-date.is-empty { fill: var(--text-muted); font-weight: var(--weight-regular, 400); }
+.pr-evo-col.is-empty { cursor: default; }
+.pr-evo-target-line { fill: none; stroke: var(--brand-navy); stroke-width: 1.5; pointer-events: none; }
+.pr-evo-line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.pr-evo-line.is-dashed { stroke-dasharray: 7 5; }
+.pr-evo-line.is-committed { stroke: var(--pipeline-committed-color); }
+.pr-evo-line.is-anticipated { stroke: var(--pipeline-anticipated-color); }
+.pr-evo-line.is-expected { stroke: var(--pipeline-expected-color); }
+.pr-evo-line.is-sip { stroke: var(--pipeline-sip-color); }
+.pr-evo-line.is-lost { stroke: var(--text-muted); }
+.pr-evo-dot { fill: var(--surface-white); stroke-width: 2; pointer-events: none; }
+.pr-evo-dot.is-onrequest { stroke-dasharray: 2 2; }
+.pr-evo-dot.is-committed { stroke: var(--pipeline-committed-color); }
+.pr-evo-dot.is-anticipated { stroke: var(--pipeline-anticipated-color); }
+.pr-evo-dot.is-expected { stroke: var(--pipeline-expected-color); }
+.pr-evo-dot.is-sip { stroke: var(--pipeline-sip-color); }
+.pr-evo-dot.is-lost { stroke: var(--text-muted); }
+.pr-evo-endlabel { font-size: 10.5px; font-weight: var(--weight-bold); pointer-events: none; }
+.pr-evo-endlabel.is-committed { fill: var(--pipeline-committed-color); }
+.pr-evo-endlabel.is-anticipated { fill: var(--pipeline-anticipated-color); }
+.pr-evo-endlabel.is-expected { fill: var(--pipeline-expected-color); }
+.pr-evo-endlabel.is-sip { fill: var(--pipeline-sip-color); }
+.pr-evo-endlabel.is-lost { fill: var(--text-muted); }
+.pr-evo-date.is-selected { fill: var(--brand-navy); font-weight: var(--weight-bold); }
+.pr-evo-or { cursor: pointer; outline: none; }
+.pr-evo-or .pr-evo-seg { fill-opacity: .55; stroke: var(--brand-navy); stroke-width: 1; stroke-dasharray: 2 2; }
+.pr-evo-or:hover .pr-evo-hit { fill: var(--surface-light); opacity: .6; }
+.pr-evo-or:focus-visible .pr-evo-hit { fill: none; stroke: var(--brand-navy); stroke-width: 2; }
+.pr-evo-tablewrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-x: auto; }
+.pr-evo-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 12.5px; color: var(--text-secondary); }
+.pr-evo-table th, .pr-evo-table td { padding: 8px 10px; border-bottom: 1px solid var(--surface-subtle); text-align: left; white-space: nowrap; }
+.pr-evo-table thead th { font-size: 11px; font-weight: var(--weight-bold); color: var(--text-muted); background: var(--surface-light); }
+.pr-evo-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
+.pr-evo-cell-date { display: flex; align-items: center; gap: 6px; font-weight: var(--weight-semibold); color: var(--brand-navy); }
+.pr-evo-cell-label { font-weight: var(--weight-regular, 400); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; max-width: 18ch; }
+.pr-evo-row { cursor: pointer; }
+.pr-evo-row:hover { background: var(--surface-light); }
+.pr-evo-row.is-selected { background: var(--indigo-50); box-shadow: inset 3px 0 0 var(--brand-navy); }
+.pr-evo-row:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: -2px; }
+
 /* ── Take snapshot modal (PR-14) ── */
 .pr-modal-backdrop {
   position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: flex-start; justify-content: center;
@@ -543,6 +594,11 @@
 
   /* Evolution: no value or milestone labels (diamonds, W and titles stay); only Today and the selected month keep a date */
   .pr-evo-card { padding: 12px; }
+  .pr-evo-controls { flex-direction: column; align-items: stretch; gap: 6px; }
+  .pr-evo-groups { flex-wrap: nowrap; }
+  .pr-evo-seg-group { flex: 1 1 0; display: flex; }
+  .pr-evo-seg-group .md-seg-btn { flex: 1 1 0; height: 44px; }
+  .pr-check { min-height: 44px; }
   .pr-evo-val, .pr-evo-ms { display: none; }
   .pr-evo-col:not(.is-today):not(.is-selected) .pr-evo-date { display: none; }
   .pr-evo-sched-date { display: none; }

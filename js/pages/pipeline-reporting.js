@@ -21,7 +21,11 @@
         failedMonthEnd: null,
         currencies: [],
         currentYear,
-        state: { year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview' },
+        state: {
+          year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview',
+          evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
+        },
+        pinnedDetail: null,      // the month or on-request snapshot whose detail is pinned (id, or null); drawn by the detail region
         now: null,               // reading at state.asOf
         then: null,              // reading at state.compare, or null
         nowDeals: null,          // deals at state.asOf
@@ -124,18 +128,65 @@
       },
       // ── Evolution chart (Spec 4) ──
       // The chart's coordinate box (js/lib/pipeline-evolution-chart.js), the model's own once there is one.
-      box() { return this.chart ? this.chart.box : window.chartBox(this.chartWidth); },
-      chart() {
+      box() { return window.chartBox(this.chartWidth); },
+      // The twelve months of the year (js/lib/pipeline-evolution-series.js); the three views read it. The live
+      // reading only enters the chart of the current year.
+      series() {
         if (!this.todayReading || !this.now) return null;
-        return window.buildEvolutionChart({
-          width: this.chartWidth,
-          snapshots: this.snapshots, today: this.todayReading, targets: this.targetRevisions,
-          reading: this.state.reading, asOf: this.state.asOf, currencies: this.currencies,
+        return window.buildEvolutionSeries({
+          year: this.state.year, currentYear: this.currentYear, todayIso: this.todayIso, snapshots: this.snapshots,
+          today: this.todayReading, targets: this.targetRevisions, reading: this.state.reading,
+          includeOnRequest: this.state.evo.onRequest, showLost: this.state.evo.lost,
         });
+      },
+      stacked() {
+        if (!this.series || this.state.evo.view !== 'stacked') return null;
+        return window.buildEvolutionChart({
+          series: this.series, targets: this.targetRevisions, reading: this.state.reading, mix: this.state.evo.mix,
+          asOf: this.state.asOf, currencies: this.currencies, width: this.chartWidth, year: this.state.year,
+        });
+      },
+      lines() {
+        if (!this.series || this.state.evo.view !== 'lines') return null;
+        return window.buildEvolutionLines({
+          series: this.series, targets: this.targetRevisions, reading: this.state.reading, mix: this.state.evo.mix,
+          showLost: this.state.evo.lost, asOf: this.state.asOf, currencies: this.currencies, width: this.chartWidth,
+          year: this.state.year,
+        });
+      },
+      evoRows() {
+        if (!this.series || this.state.evo.view !== 'table') return null;
+        return window.buildEvolutionRows(this.series, {
+          reading: this.state.reading, mix: this.state.evo.mix, showLost: this.state.evo.lost,
+          asOf: this.state.asOf, currencies: this.currencies,
+        });
+      },
+      evoSubText() {
+        return this.state.evo.mix
+          ? 'Share of the ' + this.readingWord + ' amount by stage at each month-end snapshot'
+          : this.readingName + ' amount at each month-end snapshot';
+      },
+      // What an empty year lacks (Spec 7); '' once the year has a month-end snapshot of its own.
+      evoEmptyText() {
+        if (!this.series) return '';
+        const year = this.state.year;
+        if (this.series.months.some(m => m.source === 'snapshot')) return '';
+        if (year > this.currentYear) return year + ' has not started yet.';
+        return 'No month-end snapshot of ' + year + ' yet.' + (year === this.currentYear ? ' Months fill in as each month ends.' : '');
+      },
+      // The on-request snapshots of the Lines view, grouped by snapshot (one dot per stage each).
+      linesOnRequest() {
+        const groups = [];
+        const byId = {};
+        for (const d of this.lines ? this.lines.onRequestDots : []) {
+          if (!byId[d.id]) { byId[d.id] = { id: d.id, x: d.x, dots: [] }; groups.push(byId[d.id]); }
+          byId[d.id].dots.push(d);
+        }
+        return groups;
       },
       // The vertical joins between two neighbouring target steps that sit at different heights.
       stepJoins() {
-        const steps = this.chart && this.chart.target ? this.chart.target.steps : [];
+        const steps = this.stacked && this.stacked.target ? this.stacked.target.steps : [];
         const joins = [];
         for (let i = 0; i + 1 < steps.length; i++) {
           if (steps[i].x2 === steps[i + 1].x1 && steps[i].y !== steps[i + 1].y) joins.push({ x: steps[i].x2, y1: steps[i].y, y2: steps[i + 1].y });
@@ -266,7 +317,12 @@
       // The URL of the current selection with its Compare spelled out, so a reload keeps it.
       currentUrl() {
         const s = this.state;
-        return { year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null };
+        const e = s.evo || {};
+        return {
+          year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null,
+          evo: e.view === 'lines' || e.view === 'table' ? e.view : null,
+          mix: e.mix ? '1' : null, ondemand: e.onRequest ? '1' : null, lost: e.lost ? '1' : null,
+        };
       },
 
       // Drops what a write made stale and loads the current selection again, keeping the chosen Compare.
@@ -424,8 +480,40 @@
         }
       },
 
-      // ── Evolution chart helpers ──
-      stackTop(c) { return c.segments[c.segments.length - 1].y; },
+      // ── Evolution card: view, options, selection ──
+      // These change what is shown, not what is loaded: the URL is rewritten and nothing is requested.
+      setEvo(patch) {
+        this.state = { ...this.state, evo: { ...this.state.evo, ...patch } };
+        this.syncUrl();
+      },
+      setEvoView(view) {
+        if (!['stacked', 'lines', 'table'].includes(view)) return;
+        this.setEvo({ view });
+      },
+      setEvoMix(on) { this.setEvo({ mix: !!on }); },
+      setEvoOnRequest(on) { this.setEvo({ onRequest: !!on }); },
+      setEvoLost(on) { this.setEvo({ lost: !!on }); },
+      // A click, Enter or Space on a month, an on-request snapshot or a table row: As of, and the detail to pin.
+      selectEvo(id) {
+        const loaded = this.selectAsOf(id);
+        this.pinnedDetail = id;
+        return loaded;
+      },
+      stackTop(c) { return c.segments.length ? c.segments[c.segments.length - 1].y : this.box.bottom; },
+      shortDay(iso) { return window.formatDayText(iso).replace(/, \d{4}$/, ''); },
+      // The accessible name of an on-request snapshot: its day and label, from the series.
+      onRequestLabel(id) {
+        let item = null;
+        for (const m of this.series ? this.series.months : []) item = item || m.onRequest.find(o => o.id === id) || null;
+        if (!item) return 'On request snapshot. View this snapshot';
+        return 'On request ' + this.shortDay(item.asOf) + (item.label ? ' · ' + item.label : '') + '. View this snapshot';
+      },
+      // The accessible name of a table row: its day, then each column, then the action.
+      rowLabel(r) {
+        const cols = this.evoRows.columns;
+        const head = (r.kind === 'onRequest' ? 'On request ' : '') + r.dateText + (r.label ? ' · ' + r.label : '');
+        return head + ': ' + cols.map((c, i) => c + ' ' + r.cells[i]).join(', ') + '. ' + (r.kind === 'today' ? 'View today' : 'View this snapshot');
+      },
 
       // ── Take snapshot (Spec 6): the modal, its focus and the outcomes of the POST ──
       openSnapshotModal(origin) {
