@@ -260,10 +260,10 @@
       money(v) { return window.formatMoney(v, 'EUR', this.currencies, { rounded: true }); },
       // A signed amount: "+ € 1.000" / "− € 1.000" (U+2212); "—" at zero.
       signed(d) {
-        if (!d) return '—';
+        if (Math.round(Math.abs(d || 0)) === 0) return '—';
         return (d > 0 ? '+ ' : '− ') + this.money(Math.abs(d));
       },
-      deltaTone(d) { return d > 0 ? 'is-up' : d < 0 ? 'is-down' : 'is-zero'; },
+      deltaTone(d) { return Math.round(Math.abs(d || 0)) === 0 ? 'is-zero' : d > 0 ? 'is-up' : 'is-down'; },
       stageClass(stage) { return stage ? 'is-' + stage.toLowerCase() : 'is-none'; },
       isExpanded(row) { return row.count > 0 && !!this.expanded[row.key]; },
       toggleRow(row) {
