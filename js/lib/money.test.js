@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { currencyInfo, formatMoney, formatMoneyInput, readMoneyInput, moneyFormatExample } from './money.js';
+import { currencyInfo, formatMoney, formatMoneyCompact, formatMoneyInput, readMoneyInput, moneyFormatExample } from './money.js';
 
 const C = [
   { code: 'EUR', symbol: '€',   locale: 'it-IT' },
@@ -58,6 +58,30 @@ describe('formatMoney', () => {
     expect(formatMoney(5, 'XYZ', [])).toBe('XYZ 5,00');
     expect(formatMoney(5, 'EUR', undefined)).toBe('€ 5,00');
     expect(formatMoney(5, '€', C)).toBe('€ 5,00');
+  });
+});
+
+describe('formatMoneyCompact', () => {
+  it('writes millions with one decimal', () => {
+    expect(formatMoneyCompact(12000000, 'EUR', C)).toBe('€ 12,0M');
+    expect(formatMoneyCompact(2400000, 'EUR', C)).toBe('€ 2,4M');
+    expect(formatMoneyCompact(15949999, 'EUR', C)).toBe('€ 15,9M');
+    expect(formatMoneyCompact(1000000, 'EUR', C)).toBe('€ 1,0M');
+  });
+  it('writes thousands without decimals and never produces 1000K', () => {
+    expect(formatMoneyCompact(850000, 'EUR', C)).toBe('€ 850K');
+    expect(formatMoneyCompact(999499, 'EUR', C)).toBe('€ 999K');
+    expect(formatMoneyCompact(999500, 'EUR', C)).toBe('€ 1,0M');
+  });
+  it('writes the full amount below one thousand', () => {
+    expect(formatMoneyCompact(650, 'EUR', C)).toBe(formatMoney(650, 'EUR', C, { rounded: true }));
+  });
+  it('keeps the sign of a negative amount', () => {
+    expect(formatMoneyCompact(-180000, 'EUR', C)).toBe('€ -180K');
+  });
+  it('uses the locale of the currency and tolerates non-numeric input', () => {
+    expect(formatMoneyCompact(2400000, 'USD', C)).toBe('$ 2.4M');
+    expect(formatMoneyCompact('abc', 'EUR', C)).toBe('€ 0');
   });
 });
 

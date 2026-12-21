@@ -41,6 +41,22 @@ export function formatMoney(amount, code, currencies, { rounded = false, symbol 
   return symbol ? `${info.symbol} ${text}` : text;
 }
 
+// Compact amount for charts and notes: millions with one decimal (€ 12,0M), thousands without (€ 850K),
+// the full amount below one thousand. The M/K choice uses the amount rounded to thousands, so 999500 is
+// "€ 1,0M", never "€ 1000K"; the digits of the millions come from the raw amount.
+export function formatMoneyCompact(amount, code, currencies) {
+  const n = parseFloat(amount);
+  const v = Number.isFinite(n) ? n : 0;
+  if (Math.abs(v) < 1000) return formatMoney(v, code, currencies, { rounded: true });
+  const info = currencyInfo(code, currencies);
+  if (Math.round(Math.abs(v) / 1000) * 1000 >= 1000000) {
+    const text = numberFormat(info.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v / 1000000);
+    return `${info.symbol} ${text}M`;
+  }
+  const text = numberFormat(info.locale, { maximumFractionDigits: 0 }).format(Math.round(v / 1000));
+  return `${info.symbol} ${text}K`;
+}
+
 // Text shown in a money <input> while it has focus: same number format the parser reads.
 // keepZero: a stored 0 opens as "0" instead of blank (for fields where 0 is a real value).
 export function formatMoneyInput(amount, code, currencies, { keepZero = false } = {}) {
@@ -116,6 +132,7 @@ export function moneyFormatExample(code, currencies) {
 if (typeof window !== 'undefined') {
   window.currencyInfo = currencyInfo;
   window.formatMoney = formatMoney;
+  window.formatMoneyCompact = formatMoneyCompact;
   window.formatMoneyInput = formatMoneyInput;
   window.readMoneyInput = readMoneyInput;
   window.moneyFormatExample = moneyFormatExample;
