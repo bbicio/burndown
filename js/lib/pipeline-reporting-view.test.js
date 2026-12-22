@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   parseReportingUrl, resolveReportingState, reportingSearch,
   compareCandidates, defaultCompare, yearPill, offersLabel, buildTiles, buildStageBar, buildSnapshotRows,
+  buildEvolutionRows,
 } from './pipeline-reporting-view.js';
+import { buildEvolutionSeries } from './pipeline-evolution-series.js';
+import { formatMoney } from './money.js';
 
 const S = (id, asOf, kind, takenAt) => ({ id, asOf, kind, label: null, takenAt: takenAt || asOf + 'T20:00:00Z' });
 const oct = S('oct', '2026-10-31', 'month_end');
@@ -15,12 +18,21 @@ const newestFirst = (...a) => a.slice().sort((x, y) => (y.asOf + y.takenAt).loca
 describe('parseReportingUrl', () => {
   it('reads the raw values', () => {
     expect(parseReportingUrl('?year=2027&asOf=abc&compare=def&reading=weighted&tab=overview'))
-      .toEqual({ year: 2027, asOf: 'abc', compare: 'def', reading: 'weighted', tab: 'overview' });
+      .toEqual({
+        year: 2027, asOf: 'abc', compare: 'def', reading: 'weighted', tab: 'overview',
+        evo: null, mix: null, ondemand: null, lost: null,
+      });
   });
   it('gives null for a non four-digit year and for missing values', () => {
     expect(parseReportingUrl('?year=abc').year).toBeNull();
     expect(parseReportingUrl('?year=20271').year).toBeNull();
-    expect(parseReportingUrl('')).toEqual({ year: null, asOf: null, compare: null, reading: null, tab: null });
+    expect(parseReportingUrl('')).toEqual({
+      year: null, asOf: null, compare: null, reading: null, tab: null, evo: null, mix: null, ondemand: null, lost: null,
+    });
+  });
+  it('reads the Evolution card parameters', () => {
+    expect(parseReportingUrl('?evo=lines&mix=1&ondemand=1&lost=1'))
+      .toMatchObject({ evo: 'lines', mix: '1', ondemand: '1', lost: '1' });
   });
 });
 
@@ -64,7 +76,18 @@ describe('resolveReportingState', () => {
   });
   it('falls back on hostile or wrong values', () => {
     const st = resolveReportingState({ ...base, url: url({ asOf: '<script>', compare: 'nope', reading: 'WEIGHTED', tab: 'clients' }) });
-    expect(st).toEqual({ year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview' });
+    expect(st).toEqual({
+      year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview',
+      evo: { view: 'stacked', mix: false, onRequest: false, lost: false },
+    });
+  });
+  it('resolves the Evolution parameters and falls back on unknown values', () => {
+    const evo = (o) => resolveReportingState({ ...base, url: url(o) }).evo;
+    expect(evo({ evo: 'lines', mix: '1', ondemand: '1', lost: '1' }))
+      .toEqual({ view: 'lines', mix: true, onRequest: true, lost: true });
+    expect(evo({ evo: 'table' }).view).toBe('table');
+    expect(evo({ evo: 'pie', mix: 'yes', ondemand: 'true', lost: '0' }))
+      .toEqual({ view: 'stacked', mix: false, onRequest: false, lost: false });
   });
   it('resolves tab: snapshots only for snapshots, overview otherwise', () => {
     const tab = (t) => resolveReportingState({ ...base, url: url(t === undefined ? {} : { tab: t }) }).tab;
@@ -104,6 +127,23 @@ describe('reportingSearch', () => {
     expect(reportingSearch({ ...st, tab: 'overview' }, snaps)).toBe('?year=2027');
     expect(reportingSearch({ ...st, tab: undefined }, snaps)).toBe('?year=2027');
   });
+  it('writes the Evolution parameters after the current ones, only when not default', () => {
+    const evo = (o) => ({ view: 'stacked', mix: false, onRequest: false, lost: false, ...o });
+    expect(reportingSearch({ ...st, evo: evo({}) }, snaps)).toBe('?year=2027');
+    expect(reportingSearch({ ...st, evo: evo({ view: 'stacked' }) }, snaps)).toBe('?year=2027');
+    expect(reportingSearch({ ...st, evo: evo({ view: 'lines', mix: true, onRequest: true, lost: true }) }, snaps))
+      .toBe('?year=2027&evo=lines&mix=1&ondemand=1&lost=1');
+    expect(reportingSearch({ ...st, reading: 'weighted', tab: 'snapshots', evo: evo({ view: 'table' }) }, snaps))
+      .toBe('?year=2027&reading=weighted&tab=snapshots&evo=table');
+  });
+  it('round-trips the Evolution parameters', () => {
+    const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
+    const s = '?year=2027&evo=lines&mix=1&ondemand=1&lost=1';
+    const state = resolveReportingState({ ...base2, url: parseReportingUrl(s) });
+    expect(reportingSearch(state, snaps)).toBe(s);
+    const bad = resolveReportingState({ ...base2, url: parseReportingUrl('?year=2027&evo=pie&mix=yes') });
+    expect(reportingSearch(bad, snaps)).toBe('?year=2027');
+  });
 });
 
 describe('yearPill and offersLabel', () => {
@@ -111,7 +151,8 @@ describe('yearPill and offersLabel', () => {
     expect(yearPill({ year: 2028, active: false }, 2026)).toBe('Hidden');
     expect(yearPill({ year: 2025, active: true }, 2026)).toBe('Closed');
     expect(yearPill({ year: 2026, active: true }, 2026)).toBe('Current');
-    expect(yearPill({ year: 2027, active: true }, 2026)).toBe('Current');
+    expect(yearPill({ year: 2027, active: true }, 2026)).toBe('Upcoming');
+    expect(yearPill({ year: 2027, active: false }, 2026)).toBe('Hidden');
   });
   it('words the offers like the pipeline board', () => {
     expect(offersLabel({ offers: 1 })).toBe('1 offer');
@@ -362,5 +403,98 @@ describe('buildSnapshotRows', () => {
     expect(buildSnapshotRows([snap({ id: 'a' })], f, C).map(r => r.key)).toEqual(['a', 'failed-2026-09-30']);
     expect(buildSnapshotRows([], f, C).map(r => r.key)).toEqual(['failed-2026-09-30']);
     expect(buildSnapshotRows([], null, C)).toEqual([]);
+  });
+});
+
+describe('buildEvolutionRows', () => {
+  const EW = (sip = 5) => ({ sip, expected: 70, anticipated: 90, committed: 100 });
+  const est = (c, a, e, s, lost = 0) => ({
+    SIP: { count: 1, total: s }, Expected: { count: 1, total: e },
+    Anticipated: { count: 1, total: a }, Committed: { count: 1, total: c }, Canceled: { count: 0, total: lost },
+  });
+  const esnap = (id, asOf, kind = 'month_end', o = {}) => ({
+    id, asOf, kind, label: null, takenAt: asOf + 'T20:00:00Z', takenBy: null, late: false, phasingRecorded: true,
+    weights: EW(), deals: 4, total: 0, weighted: 0, stages: est(1000000, 2000000, 3000000, 4000000, 500000), ...o,
+  });
+  const ETODAY = { asOf: '2026-12-21', stages: est(1000000, 2000000, 3000000, 4000000), weights: EW(), total: 10000000, weighted: 0, target: null };
+  const TG = [{ id: 't', amount: 12000000, change: 0, effectiveDate: '2026-01-01', reason: 'r', enteredAt: '2026-01-01T08:00:00Z', enteredBy: null, status: 'past' }];
+  const money = (n) => formatMoney(n, 'EUR', C, { rounded: true });
+  const rows = (o = {}) => {
+    const p = {
+      year: 2026, currentYear: 2026, todayIso: '2026-12-21', snapshots: [], today: ETODAY, targets: TG,
+      reading: 'total', mix: false, asOf: 'today', showLost: false, includeOnRequest: true, ...o,
+    };
+    return buildEvolutionRows(buildEvolutionSeries(p), { reading: p.reading, mix: p.mix, showLost: p.showLost, asOf: p.asOf, currencies: C });
+  };
+
+  it('lists rows newest first with an on-request between two month ends, and no empty or future month', () => {
+    const m = rows({ snapshots: [
+      esnap('oct', '2026-10-31'), esnap('nov', '2026-11-30'), esnap('x', '2026-11-12', 'on_request', { label: 'Pre-board' }),
+    ] });
+    expect(m.rows.map(r => r.id)).toEqual(['today', 'nov', 'x', 'oct']);
+    expect(m.rows.map(r => r.kind)).toEqual(['today', 'month', 'onRequest', 'month']);
+    expect(m.rows[0].dateText).toBe('Today · Dec 21');
+    expect(m.rows[1].dateText).toBe('Nov 30');
+    expect(m.rows[2]).toMatchObject({ dateText: 'Nov 12', label: 'Pre-board' });
+  });
+
+  it('orders on-request items of the same day by takenAt, newest first', () => {
+    const m = rows({ snapshots: [
+      esnap('a', '2026-11-12', 'on_request', { takenAt: '2026-11-12T08:00:00Z' }),
+      esnap('b', '2026-11-12', 'on_request', { takenAt: '2026-11-12T09:00:00Z' }),
+    ] });
+    expect(m.rows.map(r => r.id)).toEqual(['today', 'b', 'a']);
+  });
+
+  it('orders a month end and an on-request item of the same day by takenAt, newest first', () => {
+    const later = rows({ snapshots: [
+      esnap('me', '2026-11-30', 'month_end', { takenAt: '2026-12-01T02:00:00Z' }),
+      esnap('x', '2026-11-30', 'on_request', { takenAt: '2026-11-30T20:00:00Z' }),
+    ] });
+    expect(later.rows.map(r => r.id)).toEqual(['today', 'me', 'x']);
+    const earlier = rows({ snapshots: [
+      esnap('me', '2026-11-30', 'month_end', { takenAt: '2026-11-30T10:00:00Z' }),
+      esnap('x', '2026-11-30', 'on_request', { takenAt: '2026-11-30T20:00:00Z' }),
+    ] });
+    expect(earlier.rows.map(r => r.id)).toEqual(['today', 'x', 'me']);
+  });
+
+  it('has the four stages, Total and Target columns, with amount cells', () => {
+    const m = rows({ snapshots: [esnap('oct', '2026-10-31')] });
+    expect(m.columns).toEqual(['Committed', 'Anticipated', 'Expected', 'SIP', 'Total', 'Target']);
+    expect(m.rows[1].cells).toEqual([money(1000000), money(2000000), money(3000000), money(4000000), money(10000000), money(12000000)]);
+  });
+
+  it('Weighted names the total column and weights each snapshot with its own weights', () => {
+    const m = rows({ reading: 'weighted', snapshots: [esnap('oct', '2026-10-31', 'month_end', { weights: EW(1) })] });
+    expect(m.columns[4]).toBe('Weighted');
+    expect(m.rows[1].cells[3]).toBe(money(40000));
+  });
+
+  it('Mix shows whole percentages and drops the Target column', () => {
+    const m = rows({ mix: true, snapshots: [esnap('oct', '2026-10-31')] });
+    expect(m.columns).toEqual(['Committed', 'Anticipated', 'Expected', 'SIP', 'Total']);
+    expect(m.rows[1].cells).toEqual(['10%', '20%', '30%', '40%', money(10000000)]);
+  });
+
+  it('Lost is the last column and a null share reads as a dash in Mix', () => {
+    const m = rows({ showLost: true, snapshots: [esnap('oct', '2026-10-31')] });
+    expect(m.columns[m.columns.length - 1]).toBe('Lost');
+    expect(m.rows[1].cells[m.rows[1].cells.length - 1]).toBe(money(500000));
+    const empty = rows({ mix: true, showLost: true, snapshots: [esnap('oct', '2026-10-31', 'month_end', { stages: est(0, 0, 0, 0, 0) })] });
+    expect(empty.rows[1].cells).toEqual(['—', '—', '—', '—', money(0), '—']);
+  });
+
+  it('shows a dash for a month without target and marks the row of asOf', () => {
+    const m = rows({ targets: [], asOf: 'oct', snapshots: [esnap('oct', '2026-10-31')] });
+    expect(m.rows[1].cells[5]).toBe('—');
+    expect(m.rows.map(r => r.selected)).toEqual([false, true]);
+    expect(rows().rows[0].selected).toBe(true);
+  });
+
+  it('is empty without data and leaves on-request rows out when not asked', () => {
+    expect(rows({ today: null, currentYear: 2027 }).rows).toEqual([]);
+    const m = rows({ includeOnRequest: false, snapshots: [esnap('x', '2026-11-12', 'on_request')] });
+    expect(m.rows.map(r => r.id)).toEqual(['today']);
   });
 });

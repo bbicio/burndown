@@ -8,6 +8,18 @@
   const TAB_ORDER = ['overview', 'clients', 'phasing', 'snapshots'];
   const TAB_SELECTABLE = ['overview', 'snapshots'];   // Clients and Phasing are not built yet
 
+  const POPOVER_WIDTH = 240;       // px, as .pr-evo-pop in the stylesheet
+  const POPOVER_HEIGHT = 200;      // px, an upper estimate used only to keep it inside the card
+  const POPOVER_MARGIN = 8;        // px kept free between the popover and the card edges
+  const PHONE_QUERY = '(max-width: 767.98px)';   // the same breakpoint as the stylesheet's phone block
+
+  // The detail text of the series item with this id, or null.
+  function detailText(ctx, id) {
+    if (!id) return null;
+    const item = ctx.findEvoItem(id);
+    return item ? window.columnDetail(item, { reading: ctx.state.reading, mix: ctx.state.evo.mix, currencies: ctx.currencies }) : null;
+  }
+
   Vue.createApp({
     data() {
       const url = window.parseReportingUrl(window.location.search);
@@ -21,7 +33,13 @@
         failedMonthEnd: null,
         currencies: [],
         currentYear,
-        state: { year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview' },
+        state: {
+          year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview',
+          evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
+        },
+        pinnedDetail: null,      // the month or on-request snapshot whose detail is pinned (id, or null); drawn by the detail region
+        hoverDetail: null,       // the popover: { id, left, top } of the hovered or focused chart shape, or null
+        phone: false,            // below 768px: the detail is a bottom sheet and there is no popover
         now: null,               // reading at state.asOf
         then: null,              // reading at state.compare, or null
         nowDeals: null,          // deals at state.asOf
@@ -124,18 +142,70 @@
       },
       // ── Evolution chart (Spec 4) ──
       // The chart's coordinate box (js/lib/pipeline-evolution-chart.js), the model's own once there is one.
-      box() { return this.chart ? this.chart.box : window.chartBox(this.chartWidth); },
-      chart() {
+      box() { return window.chartBox(this.chartWidth); },
+      // The twelve months of the year (js/lib/pipeline-evolution-series.js); the three views read it. The live
+      // reading only enters the chart of the current year.
+      series() {
         if (!this.todayReading || !this.now) return null;
-        return window.buildEvolutionChart({
-          width: this.chartWidth,
-          snapshots: this.snapshots, today: this.todayReading, targets: this.targetRevisions,
-          reading: this.state.reading, asOf: this.state.asOf, currencies: this.currencies,
+        return window.buildEvolutionSeries({
+          year: this.state.year, currentYear: this.currentYear, todayIso: this.todayIso, snapshots: this.snapshots,
+          today: this.todayReading, targets: this.targetRevisions, reading: this.state.reading,
+          includeOnRequest: this.state.evo.onRequest, showLost: this.state.evo.lost,
         });
+      },
+      stacked() {
+        if (!this.series || this.state.evo.view !== 'stacked') return null;
+        return window.buildEvolutionChart({
+          series: this.series, targets: this.targetRevisions, reading: this.state.reading, mix: this.state.evo.mix,
+          asOf: this.state.asOf, currencies: this.currencies, width: this.chartWidth, year: this.state.year,
+        });
+      },
+      lines() {
+        if (!this.series || this.state.evo.view !== 'lines') return null;
+        return window.buildEvolutionLines({
+          series: this.series, targets: this.targetRevisions, reading: this.state.reading, mix: this.state.evo.mix,
+          showLost: this.state.evo.lost, asOf: this.state.asOf, currencies: this.currencies, width: this.chartWidth,
+          year: this.state.year,
+        });
+      },
+      evoRows() {
+        if (!this.series || this.state.evo.view !== 'table') return null;
+        return window.buildEvolutionRows(this.series, {
+          reading: this.state.reading, mix: this.state.evo.mix, showLost: this.state.evo.lost,
+          asOf: this.state.asOf, currencies: this.currencies,
+        });
+      },
+      evoSubText() {
+        return this.state.evo.mix
+          ? 'Share of the ' + this.readingWord + ' amount by stage at each month-end snapshot'
+          : this.readingName + ' amount at each month-end snapshot';
+      },
+      // What an empty year lacks (Spec 7); '' once the year has a month-end snapshot of its own.
+      evoEmptyText() {
+        if (!this.series) return '';
+        const year = this.state.year;
+        if (this.series.months.some(m => m.source === 'snapshot')) return '';
+        if (year > this.currentYear) return year + ' has not started yet.';
+        if (year < this.currentYear) return 'No month-end snapshot of ' + year + '.';
+        return 'No month-end snapshot of ' + year + ' yet.' + (year === this.currentYear ? ' Months fill in as each month ends.' : '');
+      },
+      // The text of the popover and of the pinned detail (columnDetail), from the series item with that id.
+      hoverModel() { return detailText(this, this.hoverDetail && this.hoverDetail.id); },
+      detailModel() { return detailText(this, this.pinnedDetail); },
+      sheetOpen() { return !!(this.phone && this.pinnedDetail && this.detailModel); },
+      // The on-request snapshots of the Lines view, grouped by snapshot (one dot per stage each).
+      linesOnRequest() {
+        const groups = [];
+        const byId = {};
+        for (const d of this.lines ? this.lines.onRequestDots : []) {
+          if (!byId[d.id]) { byId[d.id] = { id: d.id, x: d.x, hitW: d.hitW, dots: [] }; groups.push(byId[d.id]); }
+          byId[d.id].dots.push(d);
+        }
+        return groups;
       },
       // The vertical joins between two neighbouring target steps that sit at different heights.
       stepJoins() {
-        const steps = this.chart && this.chart.target ? this.chart.target.steps : [];
+        const steps = this.stacked && this.stacked.target ? this.stacked.target.steps : [];
         const joins = [];
         for (let i = 0; i + 1 < steps.length; i++) {
           if (steps[i].x2 === steps[i + 1].x1 && steps[i].y !== steps[i + 1].y) joins.push({ x: steps[i].x2, y1: steps[i].y, y2: steps[i + 1].y });
@@ -176,6 +246,18 @@
       this._userReading = null;         // the Total / Weighted choice made on this page
       this._lastUrl = window.parseReportingUrl(window.location.search);
 
+      if (typeof window.matchMedia === 'function') {
+        this._phoneQuery = window.matchMedia(PHONE_QUERY);
+        this.phone = this._phoneQuery.matches;
+        this._onPhoneChange = e => {
+          this.phone = e.matches;
+          if (!e.matches) return;
+          this.hoverDetail = null;
+          if (this.pinnedDetail) this.$nextTick(() => this.focusSheet());   // the region has become the sheet
+        };
+        this._phoneQuery.addEventListener('change', this._onPhoneChange);
+      }
+
       const user = await initNav('pipelinereporting', { breadcrumbs: [
         { label: 'Home', href: '/pipeline.html' },
         { label: 'Pipeline reporting' },
@@ -184,7 +266,11 @@
       if (!['admin', 'sysadmin'].includes(user.role)) { window.location.href = '/pipeline.html'; return; }
 
       this._onDocClick = e => { if (this.openMenu && !(e.target.closest && e.target.closest('.pr-menu'))) this.openMenu = null; };
-      this._onKeydown = e => { if (e.key === 'Escape' && this.openMenu) { e.preventDefault(); this.closeMenu(true); } };
+      this._onKeydown = e => {
+        if (e.key !== 'Escape') return;
+        if (this.openMenu) { e.preventDefault(); this.closeMenu(true); return; }
+        this.onEscape(e);
+      };
       document.addEventListener('click', this._onDocClick);
       document.addEventListener('keydown', this._onKeydown);
 
@@ -194,7 +280,16 @@
     beforeUnmount() {
       document.removeEventListener('click', this._onDocClick);
       document.removeEventListener('keydown', this._onKeydown);
+      if (this._phoneQuery) this._phoneQuery.removeEventListener('change', this._onPhoneChange);
+      document.body.classList.remove('pr-sheet-open');
       if (this._chartObserver) this._chartObserver.disconnect();
+    },
+
+    // The page behind the bottom sheet does not scroll while it is open.
+    watch: {
+      sheetOpen(open) { document.body.classList.toggle('pr-sheet-open', open); },
+      // a pinned item that is no longer drawn (its snapshot option or view went away) is dropped, not kept hidden
+      detailModel(model) { if (!model && this.pinnedDetail && this.series && !this.loading) this.pinnedDetail = null; },
     },
 
     // The chart is drawn 1 unit = 1 px: its card is observed once rendered (it appears with the first reading).
@@ -266,7 +361,12 @@
       // The URL of the current selection with its Compare spelled out, so a reload keeps it.
       currentUrl() {
         const s = this.state;
-        return { year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null };
+        const e = s.evo || {};
+        return {
+          year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null,
+          evo: e.view === 'lines' || e.view === 'table' ? e.view : null,
+          mix: e.mix ? '1' : null, ondemand: e.onRequest ? '1' : null, lost: e.lost ? '1' : null,
+        };
       },
 
       // Drops what a write made stale and loads the current selection again, keeping the chosen Compare.
@@ -352,6 +452,7 @@
       selectYear(year) {
         this.closeMenu(true);
         this.statusMessage = ''; this.retryMessage = '';
+        this.pinnedDetail = null; this.hoverDetail = null;
         if (year === this.state.year) return;
         window.storePipelineYear(year);
         this.targets = {};   // a reload asks the server again, so a Master Data edit made elsewhere shows
@@ -362,6 +463,7 @@
       },
       selectAsOf(asOf) {
         this.closeMenu(true);
+        this.pinnedDetail = null;   // selectEvo pins its own detail after this call
         this.statusMessage = ''; this.retryMessage = '';
         if (asOf === this.state.asOf) return;
         this.state = { ...this.state, asOf, compare: null };
@@ -424,8 +526,94 @@
         }
       },
 
-      // ── Evolution chart helpers ──
-      stackTop(c) { return c.segments[c.segments.length - 1].y; },
+      // ── Evolution card: view, options, selection ──
+      // These change what is shown, not what is loaded: the URL is rewritten and nothing is requested.
+      setEvo(patch) {
+        this.state = { ...this.state, evo: { ...this.state.evo, ...patch } };
+        this.syncUrl();
+      },
+      setEvoView(view) {
+        if (!['stacked', 'lines', 'table'].includes(view)) return;
+        this.setEvo({ view });
+      },
+      setEvoMix(on) { this.setEvo({ mix: !!on }); },
+      setEvoOnRequest(on) { this.setEvo({ onRequest: !!on }); },
+      setEvoLost(on) { this.setEvo({ lost: !!on }); },
+      // A click, Enter or Space on a month, an on-request snapshot or a table row: As of, and the detail to pin.
+      selectEvo(id) {
+        const loaded = this.selectAsOf(id);
+        this.pinnedDetail = id;
+        this.hoverDetail = null;
+        // the page redraws once the selection is loaded: the sheet takes the focus then
+        if (this.phone) return Promise.resolve(loaded).then(() => this.$nextTick(() => this.focusSheet()));
+        return loaded;
+      },
+      // The series month or on-request snapshot with this id (a month's snapshotId, 'today' included).
+      findEvoItem(id) {
+        for (const m of this.series ? this.series.months : []) {
+          if (m.snapshotId === id) return m;
+          const o = m.onRequest.find(x => x.id === id);
+          if (o) return o;
+        }
+        return null;
+      },
+      // ── column detail: popover on hover or focus, pinned region after a click, bottom sheet on a phone ──
+      showHover(id, ev) {
+        const card = this.$refs.evoCard;
+        if (this.phone || !id || !card || !ev || !ev.currentTarget) return;
+        const s = ev.currentTarget.getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        const w = Math.min(POPOVER_WIDTH, c.width - 2 * POPOVER_MARGIN);
+        const left = Math.max(POPOVER_MARGIN, Math.min(s.left - c.left + s.width / 2 - w / 2, c.width - w - POPOVER_MARGIN));
+        const top = Math.max(POPOVER_MARGIN, Math.min(s.top - c.top + 28, c.height - POPOVER_HEIGHT - POPOVER_MARGIN));
+        this.hoverDetail = { id, left, top };
+        // the estimate above is only a first guess: once shown, clamp again by the popover's real height
+        this.$nextTick(() => {
+          const pop = document.getElementById('pr-evo-pop');
+          const h = pop ? pop.offsetHeight : 0;
+          if (!(h > 0) || !this.hoverDetail || this.hoverDetail.id !== id) return;
+          const clamped = Math.max(POPOVER_MARGIN, Math.min(top, c.height - h - POPOVER_MARGIN));
+          if (clamped !== this.hoverDetail.top) this.hoverDetail = { id, left, top: clamped };
+        });
+      },
+      hideHover() { this.hoverDetail = null; },
+      describedBy(id) { return this.hoverDetail && this.hoverDetail.id === id ? 'pr-evo-pop' : null; },
+      closeDetail() {
+        const id = this.pinnedDetail;
+        this.pinnedDetail = null;
+        this.$nextTick(() => {
+          const el = id && this.$el && this.$el.querySelector ? this.$el.querySelector('[data-evo-id="' + id + '"]') : null;
+          if (el && el.focus) el.focus();
+        });
+      },
+      focusSheet() {
+        const btn = this.$refs.detailClose;
+        if (btn && btn.focus) btn.focus();
+      },
+      // Esc: the popover first; on a phone the sheet too (a pinned region on a wide screen is closed by its ✕)
+      onEscape(e) {
+        if (this.hoverDetail) { this.hideHover(); return; }
+        if (this.phone && this.pinnedDetail) { e.preventDefault(); this.closeDetail(); }
+      },
+      // The sheet has one control: Tab stays on it.
+      onSheetKeydown(e) {
+        if (this.phone && e.key === 'Tab') e.preventDefault();
+      },
+      stackTop(c) { return c.segments.length ? c.segments[c.segments.length - 1].y : this.box.bottom; },
+      shortDay(iso) { return window.formatDayText(iso).replace(/, \d{4}$/, ''); },
+      // The accessible name of an on-request snapshot: its day and label, from the series.
+      onRequestLabel(id) {
+        let item = null;
+        for (const m of this.series ? this.series.months : []) item = item || m.onRequest.find(o => o.id === id) || null;
+        if (!item) return 'On request snapshot. View this snapshot';
+        return 'On request ' + this.shortDay(item.asOf) + (item.label ? ' · ' + item.label : '') + '. View this snapshot';
+      },
+      // The accessible name of a table row: its day, then each column, then the action.
+      rowLabel(r) {
+        const cols = this.evoRows.columns;
+        const head = (r.kind === 'onRequest' ? 'On request ' : '') + r.dateText + (r.label ? ' · ' + r.label : '');
+        return head + ': ' + cols.map((c, i) => c + ' ' + r.cells[i]).join(', ') + '. ' + (r.kind === 'today' ? 'View today' : 'View this snapshot');
+      },
 
       // ── Take snapshot (Spec 6): the modal, its focus and the outcomes of the POST ──
       openSnapshotModal(origin) {

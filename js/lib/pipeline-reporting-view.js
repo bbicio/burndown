@@ -6,6 +6,7 @@ import { formatMoney, formatMoneyCompact, currencyInfo } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
 
 const READINGS = ['total', 'weighted'];
+const EVO_VIEWS = ['stacked', 'lines', 'table'];
 
 export function parseReportingUrl(search) {
   const p = new URLSearchParams(search || '');
@@ -16,6 +17,10 @@ export function parseReportingUrl(search) {
     compare: p.get('compare'),
     reading: p.get('reading'),
     tab: p.get('tab'),
+    evo: p.get('evo'),
+    mix: p.get('mix'),
+    ondemand: p.get('ondemand'),
+    lost: p.get('lost'),
   };
 }
 
@@ -51,7 +56,13 @@ export function resolveReportingState({ url, years, snapshots, storedYear, curre
     ? u.compare : defaultCompare(snaps, asOf);
   const reading = READINGS.includes(u.reading) ? u.reading : 'total';
   const tab = u.tab === 'snapshots' ? 'snapshots' : 'overview';
-  return { year, asOf, compare, reading, tab };
+  const evo = {
+    view: EVO_VIEWS.includes(u.evo) ? u.evo : 'stacked',
+    mix: u.mix === '1',
+    onRequest: u.ondemand === '1',
+    lost: u.lost === '1',
+  };
+  return { year, asOf, compare, reading, tab, evo };
 }
 
 export function reportingSearch(state, snapshots) {
@@ -62,12 +73,20 @@ export function reportingSearch(state, snapshots) {
   }
   if (state.reading !== 'total') parts.push('reading=' + encodeURIComponent(state.reading));
   if (state.tab === 'snapshots') parts.push('tab=snapshots');
+  const evo = state.evo;
+  if (evo) {
+    if (evo.view === 'lines' || evo.view === 'table') parts.push('evo=' + evo.view);
+    if (evo.mix) parts.push('mix=1');
+    if (evo.onRequest) parts.push('ondemand=1');
+    if (evo.lost) parts.push('lost=1');
+  }
   return '?' + parts.join('&');
 }
 
 export function yearPill(py, currentYear) {
   if (py.active === false) return 'Hidden';
-  return py.year < currentYear ? 'Closed' : 'Current';
+  if (py.year < currentYear) return 'Closed';
+  return py.year > currentYear ? 'Upcoming' : 'Current';
 }
 
 export function offersLabel(py) {
@@ -294,7 +313,57 @@ export function buildSnapshotRows(snapshots, failedMonthEnd, currencies) {
   return rows;
 }
 
+// ---- Evolution table ----
+// Rows of the Evolution card's Table view from the series of buildEvolutionSeries, newest first: the
+// month-end columns and Today, with the on-request snapshots placed among them by date. An empty month
+// has no row. In Mix the stage and Lost cells are whole percentages, Total stays an amount and there is
+// no Target column.
+export function buildEvolutionRows(series, { reading, mix, showLost, asOf, currencies } = {}) {
+  const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
+  const share = (s) => (s === null || s === undefined ? '—' : Math.round(s * 100) + '%');
+  const columns = ['Committed', 'Anticipated', 'Expected', 'SIP', reading === 'weighted' ? 'Weighted' : 'Total'];
+  if (!mix) columns.push('Target');
+  if (showLost) columns.push('Lost');
+
+  const cellsOf = (item) => {
+    const cells = item.stages.map(s => (mix ? share(s.share) : money(s.amount)));
+    cells.push(money(item.total));
+    if (!mix) cells.push(item.target === null || item.target === undefined ? '—' : money(item.target));
+    if (showLost) cells.push(!item.lost ? '—' : (mix ? share(item.lost.share) : money(item.lost.amount)));
+    return cells;
+  };
+
+  const items = [];
+  for (const m of (series && series.months) || []) {
+    if (m.source !== null) {
+      const today = m.source === 'today';
+      items.push({
+        asOf: m.asOf, rank: today ? 1 : 0, takenAt: today ? '' : String(m.takenAt),
+        row: {
+          id: m.snapshotId, kind: today ? 'today' : 'month',
+          dateText: today ? 'Today · ' + shortDay(m.asOf) : shortDay(m.asOf),
+          label: '', cells: cellsOf(m), selected: m.snapshotId === asOf,
+        },
+      });
+    }
+    for (const o of m.onRequest || []) {
+      items.push({
+        asOf: o.asOf, rank: 0, takenAt: String(o.takenAt),
+        row: {
+          id: o.id, kind: 'onRequest', dateText: shortDay(o.asOf), label: o.label || '',
+          cells: cellsOf(o), selected: o.id === asOf,
+        },
+      });
+    }
+  }
+  // newest first: by day, Today before anything of its day, then by the time the snapshot was taken
+  const desc = (x, y) => (x < y ? 1 : x > y ? -1 : 0);
+  items.sort((a, b) => desc(a.asOf, b.asOf) || desc(a.rank, b.rank) || desc(a.takenAt, b.takenAt));
+  return { columns, rows: items.map(i => i.row) };
+}
+
 if (typeof window !== 'undefined') {
+  window.buildEvolutionRows = buildEvolutionRows;
   window.buildSnapshotRows = buildSnapshotRows;
   window.parseReportingUrl = parseReportingUrl;
   window.resolveReportingState = resolveReportingState;

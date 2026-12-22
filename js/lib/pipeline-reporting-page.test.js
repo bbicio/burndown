@@ -201,7 +201,7 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('loads the chart module before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=3"');
+    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=11"');
     expect(chart).toBeGreaterThan(-1);
     expect(raw.slice(raw.lastIndexOf('<script', chart), chart)).toContain('type="module"');
     expect(chart).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
@@ -220,20 +220,20 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
     expect(page).toContain('The first month-end snapshot');
   });
 
-  it('makes every column a keyboard-operable button that selects its snapshot', () => {
-    const g = /<g[^>]*v-for="c in chart\.columns"[^>]*>/.exec(page);
+  it('makes every month band a keyboard-operable button that selects its snapshot', () => {
+    const g = /<g[^>]*v-if="c\.id"[^>]*>/.exec(page);
     expect(g).not.toBeNull();
     expect(g[0]).toContain('role="button"');
     expect(g[0]).toContain('tabindex="0"');
     expect(g[0]).toContain(':aria-label="c.ariaLabel"');
-    expect(g[0]).toContain('@click="selectAsOf(c.id)"');
-    expect(g[0]).toMatch(/@keydown\.enter[^"]*="selectAsOf\(c\.id\)"/);
-    expect(g[0]).toMatch(/@keydown\.space[^"]*="selectAsOf\(c\.id\)"/);
+    expect(g[0]).toContain('@click="selectEvo(c.id)"');
+    expect(g[0]).toMatch(/@keydown\.enter[^"]*="selectEvo\(c\.id\)"/);
+    expect(g[0]).toMatch(/@keydown\.space[^"]*="selectEvo\(c\.id\)"/);
   });
 
   it('draws the target, its milestones, the scheduled change and the W marker with titles as text', () => {
-    for (const s of ['chart.target.steps', 'chart.target.milestones', 'chart.target.scheduled', 'chart.weightMarkers',
-      'chart.todayX', 'chart.target.endLabel', '<title>{{ m.title || m.label }}</title>', '<title>{{ w.title }}</title>']) {
+    for (const s of ['stacked.target.steps', 'stacked.target.milestones', 'stacked.target.scheduled', 'stacked.weightMarkers',
+      'stacked.todayX', 'stacked.target.endLabel', '<title>{{ m.title || m.label }}</title>', '<title>{{ w.title }}</title>']) {
       expect(page, s).toContain(s);
     }
   });
@@ -270,8 +270,402 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('versions the page files with a new number', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    expect(raw).toMatch(/css\/pipeline-reporting\.css\?v=([3-9]|\d{2,})"/);
-    expect(raw).toMatch(/js\/pages\/pipeline-reporting\.js\?v=([3-9]|\d{2,})"/);
+    expect(raw).toMatch(/css\/pipeline-reporting\.css\?v=([7-9]|\d{2,})"/);
+    expect(raw).toMatch(/js\/pages\/pipeline-reporting\.js\?v=(\d{2,})"/);
+  });
+});
+
+describe('pipeline-reporting.html Evolution views source', () => {
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+  const tag = (re) => { const m = re.exec(page); expect(m, String(re)).not.toBeNull(); return m[0]; };
+
+  it('loads the series and lines modules as modules before the page script', () => {
+    const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
+    const pageAt = raw.indexOf('src="js/pages/pipeline-reporting.js');
+    for (const f of ['js/lib/pipeline-evolution-series.js?v=2', 'js/lib/pipeline-evolution-lines.js?v=8']) {
+      const at = raw.indexOf('src="' + f + '"');
+      expect(at, f).toBeGreaterThan(-1);
+      expect(raw.slice(raw.lastIndexOf('<script', at), at), f).toContain('type="module"');
+      expect(at, f).toBeLessThan(pageAt);
+    }
+  });
+
+  it('has two aria-pressed button groups and two native checkboxes in the card head', () => {
+    const head = page.slice(page.indexOf('aria-label="Evolution"'), page.indexOf('class="pr-evo-legend"'));
+    expect(head.match(/role="group"/g)).toHaveLength(2);
+    expect(head).toMatch(/aria-label="Evolution view"/);
+    expect(head).toMatch(/aria-label="Evolution amounts"/);
+    expect(head.match(/:aria-pressed="/g)).toHaveLength(5);
+    for (const t of ['Stacked', 'Lines', 'Table', 'Amount', 'Mix']) expect(head, t).toContain('>' + t + '<');
+    expect(head.match(/<input[^>]*type="checkbox"/g)).toHaveLength(2);
+    expect(head).toContain('Include on-request snapshots');
+    for (const fn of ['setEvoView(', 'setEvoMix(', 'setEvoOnRequest(', 'setEvoLost(']) expect(head, fn).toContain(fn);
+  });
+
+  it('shows Show Lost only with Lines or Table', () => {
+    const label = tag(/<label[^>]*>\s*<input[^>]*setEvoLost[^>]*>[\s\S]*?<\/label>/);
+    expect(label).toContain('Show Lost');
+    const open = tag(/<label[^>]*>(?=\s*<input[^>]*setEvoLost)/);
+    expect(open).toMatch(/v-if="state\.evo\.view !== 'stacked'"/);
+  });
+
+  it('draws Stacked, Lines and Table, each conditioned on the view', () => {
+    expect(page).toMatch(/<svg[^>]*v-if="stacked"[^>]*role="group"/);
+    expect(page).toMatch(/<svg[^>]*v-else-if="lines"[^>]*role="group"/);
+    expect(page).toMatch(/<table[^>]*class="pr-evo-table"/);
+    expect(page).toMatch(/<th[^>]*scope="col"/);
+    expect(page).toContain("state.evo.view === 'table'");
+  });
+
+  it('makes the month bands, the on-request columns, the Lines hit areas and the Table rows keyboard buttons', () => {
+    const shapes = [
+      /<g[^>]*v-if="c\.id"[^>]*>/, /<g[^>]*v-for="o in c\.onRequest"[^>]*>/,
+      /<g[^>]*v-if="h\.id"[^>]*>/, /<g[^>]*v-for="g in linesOnRequest"[^>]*>/,
+    ];
+    for (const re of shapes) {
+      const t = tag(re);
+      expect(t, String(re)).toContain('role="button"');
+      expect(t, String(re)).toContain('tabindex="0"');
+      expect(t, String(re)).toMatch(/:aria-label="[^"]+"/);
+      expect(t, String(re)).toMatch(/@click="selectEvo\(/);
+      expect(t, String(re)).toMatch(/@keydown\.enter\.prevent="selectEvo\(/);
+      expect(t, String(re)).toMatch(/@keydown\.space\.prevent="selectEvo\(/);
+    }
+  });
+
+  it('keeps the table rows plain rows, with a real button in the first cell as the keyboard target', () => {
+    const tr = tag(/<tr[^>]*v-for="r in evoRows\.rows"[^>]*>/);
+    expect(tr).not.toContain('role=');
+    expect(tr).not.toContain('tabindex');
+    expect(tr).toContain('@click="selectEvo(r.id)"');
+    const btn = tag(/<button[^>]*class="pr-evo-rowbtn"[^>]*>/);
+    expect(btn).toContain('type="button"');
+    expect(btn).toContain(':aria-label="rowLabel(r)"');
+    expect(btn).toContain('@click.stop="selectEvo(r.id)"');
+  });
+
+  it('gives the Lines points and on-request dots native titles', () => {
+    expect(page).toContain('<title>{{ p.title }}</title>');
+    expect(page).toContain('<title>{{ d.title }}</title>');
+    expect(css).toMatch(/\.pr-evo-or\.is-selected [^{]*\{[^}]*var\(--/);
+  });
+
+  it('writes the empty-year sentences as text and has no v-html', () => {
+    expect(page).toContain('{{ evoEmptyText }}');
+    expect(script).toContain("' has not started yet.'");
+    expect(script).toContain("'No month-end snapshot of '");
+    expect(script).toContain('Months fill in as each month ends.');
+    expect(page).not.toContain('v-html');
+    expect(page).not.toMatch(/innerHTML|insertAdjacentHTML/);
+  });
+
+  it('styles the Upcoming pill and the new views on tokens', () => {
+    expect(css).toMatch(/\.pr-pill\.is-upcoming\s*\{[^}]*var\(--/);
+    for (const c of ['.pr-evo-controls', '.pr-evo-line', '.pr-evo-table', '.pr-check']) expect(css, c).toContain(c);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/(?:fill|stroke)\s*[:=]\s*"?#/);
+  });
+});
+
+describe('pipeline-reporting Evolution views behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  function loadOpts() {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, {});
+    return o;
+  }
+  const opts = loadOpts();
+  const evo = (over = {}) => ({ view: 'stacked', mix: false, onRequest: false, lost: false, ...over });
+  const stateOf = (e = evo()) => ({ year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'overview', evo: e });
+
+  it('the four setters write state.evo and the URL and never load', () => {
+    const ctx = { state: stateOf(), syncUrl: vi.fn(), load: vi.fn() };
+    ctx.setEvo = opts.methods.setEvo.bind(ctx);
+    opts.methods.setEvoView.call(ctx, 'lines');
+    expect(ctx.state.evo.view).toBe('lines');
+    opts.methods.setEvoMix.call(ctx, true);
+    expect(ctx.state.evo.mix).toBe(true);
+    opts.methods.setEvoOnRequest.call(ctx, true);
+    expect(ctx.state.evo.onRequest).toBe(true);
+    opts.methods.setEvoLost.call(ctx, true);
+    expect(ctx.state.evo).toEqual({ view: 'lines', mix: true, onRequest: true, lost: true });
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(4);
+    expect(ctx.load).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unknown view', () => {
+    const ctx = { state: stateOf(), syncUrl: vi.fn() };
+    ctx.setEvo = opts.methods.setEvo.bind(ctx);
+    opts.methods.setEvoView.call(ctx, 'pie');
+    expect(ctx.state.evo.view).toBe('stacked');
+    expect(ctx.syncUrl).not.toHaveBeenCalled();
+  });
+
+  it('selectEvo selects As of and pins the detail', () => {
+    const ctx = { selectAsOf: vi.fn(() => 'p'), pinnedDetail: null };
+    expect(opts.methods.selectEvo.call(ctx, 'snap-1')).toBe('p');
+    expect(ctx.selectAsOf).toHaveBeenCalledWith('snap-1');
+    expect(ctx.pinnedDetail).toBe('snap-1');
+  });
+
+  it('currentUrl keeps the evo choices, so a reload does not reset them', () => {
+    const ctx = { state: stateOf(evo({ view: 'table', mix: true, onRequest: true, lost: true })) };
+    expect(opts.methods.currentUrl.call(ctx)).toMatchObject({ evo: 'table', mix: '1', ondemand: '1', lost: '1' });
+    const dflt = opts.methods.currentUrl.call({ state: stateOf() });
+    expect(dflt).toMatchObject({ evo: null, mix: null, ondemand: null, lost: null });
+  });
+
+  describe('series', () => {
+    const reading = (n) => ({
+      asOf: '2026-12-21', weights: { sip: 10, expected: 30, anticipated: 60, committed: 100 },
+      stages: { SIP: { count: 1, total: n }, Expected: { count: 1, total: n }, Anticipated: { count: 1, total: n }, Committed: { count: 1, total: n }, Canceled: { count: 0, total: 0 } },
+    });
+    const ctx = (year) => ({
+      todayReading: reading(100), now: reading(100), state: { ...stateOf(), year }, currentYear: 2026, todayIso: '2026-12-21',
+      snapshots: [], targetRevisions: [], currencies: [],
+    });
+    beforeEach(async () => { await import('./pipeline-evolution-series.js'); });
+
+    it('puts the live reading in the current year only', () => {
+      const cur = opts.computed.series.call(ctx(2026));
+      expect(cur.months).toHaveLength(12);
+      expect(cur.months[11].source).toBe('today');
+      const up = opts.computed.series.call(ctx(2027));
+      expect(up.hasData).toBe(false);
+      expect(up.months.every(m => m.source === null)).toBe(true);
+    });
+
+    it('has no series before the live reading is in', () => {
+      expect(opts.computed.series.call({ todayReading: null, now: null })).toBeNull();
+    });
+
+    it('says what an empty year lacks', () => {
+      const text = (year, months) => opts.computed.evoEmptyText.call({ series: { months }, state: { year }, currentYear: 2026 });
+      const snap = [{ source: 'snapshot' }];
+      expect(text(2027, [{ source: null }])).toBe('2027 has not started yet.');
+      expect(text(2026, [{ source: 'today' }])).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
+      expect(text(2025, [{ source: null }])).toBe('No month-end snapshot of 2025.');
+      expect(text(2026, snap)).toBe('');
+    });
+  });
+});
+
+describe('pipeline-reporting.html Evolution column detail source', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+
+  it('has one tooltip popover with a stable id, inside the Evolution card, bound as text', () => {
+    const card = page.slice(page.indexOf('ref="evoCard"'), page.indexOf('<!-- movements -->'));
+    expect(card).toMatch(/id="pr-evo-pop"[^>]*role="tooltip"|role="tooltip"[^>]*id="pr-evo-pop"/);
+    expect(card).toContain('v-if="hoverModel && !phone"');
+    expect(card).toContain('{{ hoverModel.title }}');
+    expect(card).toContain('{{ r.amountText }}');
+    expect(page).not.toContain('v-html');
+  });
+
+  it('points aria-describedby of each chart shape at the popover only while it is shown', () => {
+    expect(page).toContain(':aria-describedby="describedBy(c.id)"');
+    expect(page).toContain(':aria-describedby="describedBy(h.id)"');
+    expect(page).toMatch(/@mouseenter="showHover\(c\.id, \$event\)"/);
+    expect(page).toMatch(/@focus="showHover\(c\.id, \$event\)"/);
+    expect(page).toMatch(/@blur="hideHover"/);
+    expect(page).toMatch(/@mouseleave="hideHover"/);
+  });
+
+  it('puts the pinned detail between the Evolution card and Movements as a named region with a close button', () => {
+    const at = page.indexOf('id="pr-evo-detail"');
+    expect(at).toBeGreaterThan(page.indexOf('ref="evoCard"'));
+    expect(at).toBeLessThan(page.indexOf('<!-- movements -->'));
+    const block = page.slice(at - 200, page.indexOf('<!-- movements -->'));
+    expect(block).toContain(":role=\"phone ? 'dialog' : 'region'\"");
+    expect(block).toContain(":aria-label=\"detailModel.title + ' detail'\"");
+    expect(block).toContain(':aria-modal="phone ? \'true\' : null"');
+    expect(block).toContain('{{ detailModel.title }}');
+    expect(block).toContain('ref="detailClose"');
+    expect(block).toContain('@click="closeDetail"');
+    expect(block).toContain('class="pr-sheet-scrim"');
+  });
+
+  it('every shape that selects carries its id, so the focus can come back to it', () => {
+    expect((page.match(/:data-evo-id="/g) || []).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('decides the phone layout once, from the 768px media query, and clears the pinned detail on any other As of change', () => {
+    expect(src).toContain("PHONE_QUERY = '(max-width: 767.98px)'");
+    expect(src).toContain('matchMedia(PHONE_QUERY)');
+    expect(css).toContain('@media (max-width: 767.98px)');
+    expect(src).toMatch(/selectAsOf\(asOf\) \{\s*this\.closeMenu\(true\);\s*this\.pinnedDetail = null;/);
+  });
+
+  it('styles the popover, region and sheet on tokens and locks the page scroll under the sheet', () => {
+    expect(css).toContain('.pr-evo-pop');
+    expect(css).toContain('.pr-evo-detail');
+    expect(css).toContain('.pr-sheet-scrim');
+    expect(css).toContain('body.pr-sheet-open');
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+describe('pipeline-reporting Evolution column detail behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, {});
+    return o;
+  };
+  function instance(extra = {}) {
+    const ctx = { hoverDetail: null, pinnedDetail: null, phone: false, $refs: {}, $nextTick: (f) => f() };
+    for (const [k, f] of Object.entries(opts.methods)) ctx[k] = f.bind(ctx);
+    return Object.assign(ctx, extra);   // the test's own stubs replace the page's methods
+  }
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  beforeEach(async () => { await import('./pipeline-evolution-series.js'); opts = loadOpts(); });
+
+  it('shows a popover for a shape, never takes the focus, and describes only the shown shape', () => {
+    const shape = { getBoundingClientRect: () => rect(300, 120, 40, 200), focus: vi.fn() };
+    const card = { getBoundingClientRect: () => rect(100, 100, 800, 400) };
+    const ctx = instance({ $refs: { evoCard: card } });
+    ctx.showHover('snap-1', { currentTarget: shape });
+    expect(ctx.hoverDetail.id).toBe('snap-1');
+    expect(shape.focus).not.toHaveBeenCalled();
+    expect(ctx.describedBy('snap-1')).toBe('pr-evo-pop');
+    expect(ctx.describedBy('snap-2')).toBeNull();
+    ctx.hideHover();
+    expect(ctx.hoverDetail).toBeNull();
+    expect(ctx.describedBy('snap-1')).toBeNull();
+  });
+
+  it('keeps the popover inside the card edges at both ends', () => {
+    const card = { getBoundingClientRect: () => rect(100, 100, 800, 400) };
+    const at = (left) => {
+      const ctx = instance({ $refs: { evoCard: card } });
+      ctx.showHover('a', { currentTarget: { getBoundingClientRect: () => rect(left, 120, 30, 200) } });
+      return ctx.hoverDetail;
+    };
+    const first = at(100);
+    expect(first.left).toBeGreaterThanOrEqual(8);
+    const last = at(870);
+    expect(last.left + 240).toBeLessThanOrEqual(800 - 8);
+    expect(first.top).toBeGreaterThanOrEqual(8);
+  });
+
+  it('clamps the popover again by its measured height once it is shown', () => {
+    const card = { getBoundingClientRect: () => rect(100, 100, 800, 400) };
+    const pop = document.createElement('div');
+    pop.id = 'pr-evo-pop';
+    Object.defineProperty(pop, 'offsetHeight', { value: 300 });
+    document.body.appendChild(pop);
+    try {
+      const ctx = instance({ $refs: { evoCard: card } });
+      ctx.showHover('a', { currentTarget: { getBoundingClientRect: () => rect(300, 300, 30, 100) } });
+      expect(ctx.hoverDetail.top).toBeLessThanOrEqual(400 - 300 - 8);   // card height - measured - margin
+      expect(ctx.hoverDetail.top).toBeGreaterThanOrEqual(8);
+    } finally { pop.remove(); }
+  });
+
+  it('keeps the estimate when the popover has no height to measure', () => {
+    const card = { getBoundingClientRect: () => rect(100, 100, 800, 400) };
+    const ctx = instance({ $refs: { evoCard: card } });
+    ctx.showHover('a', { currentTarget: { getBoundingClientRect: () => rect(300, 120, 30, 200) } });
+    expect(ctx.hoverDetail.top).toBe(48);
+  });
+
+  it('shows no popover on a phone or for a month without a snapshot', () => {
+    const card = { getBoundingClientRect: () => rect(0, 0, 400, 400) };
+    const shape = { getBoundingClientRect: () => rect(10, 10, 20, 100) };
+    const phone = instance({ phone: true, $refs: { evoCard: card } });
+    phone.showHover('a', { currentTarget: shape });
+    expect(phone.hoverDetail).toBeNull();
+    const ctx = instance({ $refs: { evoCard: card } });
+    ctx.showHover(null, { currentTarget: shape });
+    expect(ctx.hoverDetail).toBeNull();
+  });
+
+  it('Esc hides the popover; it closes a sheet only on a phone', () => {
+    const ctx = instance({ hoverDetail: { id: 'a', left: 0, top: 0 }, pinnedDetail: 'a' });
+    const e = { key: 'Escape', preventDefault: vi.fn() };
+    ctx.onEscape(e);
+    expect(ctx.hoverDetail).toBeNull();
+    expect(ctx.pinnedDetail).toBe('a');
+    ctx.phone = true;
+    ctx.onEscape(e);
+    expect(ctx.pinnedDetail).toBeNull();
+  });
+
+  it('closeDetail clears the pin and returns the focus to the shape that opened it', () => {
+    document.body.innerHTML = '<div id="root"><g tabindex="0" data-evo-id="snap-1"></g></div>';
+    const shape = document.querySelector('[data-evo-id="snap-1"]');
+    const ctx = instance({ pinnedDetail: 'snap-1', $el: document.getElementById('root') });
+    ctx.closeDetail();
+    expect(ctx.pinnedDetail).toBeNull();
+    expect(document.activeElement).toBe(shape);
+  });
+
+  it('selectEvo on a phone puts the focus on the sheet close button once loaded', async () => {
+    const close = { focus: vi.fn() };
+    const ctx = instance({ phone: true, selectAsOf: vi.fn(() => Promise.resolve()), $refs: { detailClose: close }, hoverDetail: { id: 'x' } });
+    await ctx.selectEvo('snap-1');
+    expect(ctx.pinnedDetail).toBe('snap-1');
+    expect(ctx.hoverDetail).toBeNull();
+    expect(close.focus).toHaveBeenCalled();
+  });
+
+  it('any As of change not made by selectEvo, and a year change, clears the pinned detail', () => {
+    const ctx = instance({ pinnedDetail: 'snap-1', state: { asOf: 'today', year: 2026, evo: {} }, statusMessage: '', retryMessage: '', closeMenu: vi.fn(), load: vi.fn(), currentUrl: () => ({}) });
+    ctx.selectAsOf('snap-2');
+    expect(ctx.pinnedDetail).toBeNull();
+    ctx.pinnedDetail = 'snap-1';
+    ctx.selectYear(2025);
+    expect(ctx.pinnedDetail).toBeNull();
+  });
+
+  it('names the region "<title> detail" through its aria-label binding', () => {
+    expect(page).toContain(":aria-label=\"detailModel.title + ' detail'\"");
+    expect(page).not.toContain('aria-labelledby="pr-evo-detail-title"');
+  });
+
+  it('the sheetOpen watcher sets the body class on open and removes it on close', () => {
+    document.body.className = '';
+    opts.watch.sheetOpen(true);
+    expect(document.body.classList.contains('pr-sheet-open')).toBe(true);
+    opts.watch.sheetOpen(false);
+    expect(document.body.classList.contains('pr-sheet-open')).toBe(false);
+    // closeDetail and an As of change both end with sheetOpen false: the pin is null
+    const ctx = instance({ pinnedDetail: 'a', phone: true });
+    ctx.closeDetail();
+    expect(opts.computed.sheetOpen.call({ phone: true, pinnedDetail: ctx.pinnedDetail, detailModel: { title: 't' } })).toBe(false);
+  });
+
+  it('drops a pinned item that is no longer drawn, but not while loading', () => {
+    const ctx = { pinnedDetail: 'or-1', series: { months: [] }, loading: false };
+    opts.watch.detailModel.call(ctx, null);
+    expect(ctx.pinnedDetail).toBeNull();
+    const loading = { pinnedDetail: 'or-1', series: null, loading: true };
+    opts.watch.detailModel.call(loading, null);
+    expect(loading.pinnedDetail).toBe('or-1');
+  });
+
+  it('keeps Tab on the close button while the sheet is open', () => {
+    const ctx = instance({ phone: true });
+    const e = { key: 'Tab', shiftKey: false, preventDefault: vi.fn() };
+    ctx.onSheetKeydown(e);
+    expect(e.preventDefault).toHaveBeenCalled();
+  });
+
+  it('the detail text comes from columnDetail and a label with markup stays a plain string', () => {
+    const label = '<img src=x onerror=1>';
+    const item = { asOf: '2026-05-10', label, stages: [], total: 0, target: null, weights: null };
+    const model = window.columnDetail(item, { reading: 'total', mix: false, currencies: [] });
+    expect(model.title).toContain(label);
+    const ctx = {
+      hoverDetail: { id: 'or-1' }, pinnedDetail: 'or-1', state: { reading: 'total', evo: { mix: false } }, currencies: [],
+      series: { months: [{ snapshotId: null, onRequest: [{ id: 'or-1', ...item }] }] },
+    };
+    ctx.findEvoItem = opts.methods.findEvoItem.bind(ctx);
+    expect(opts.computed.hoverModel.call(ctx).title).toContain(label);
+    expect(opts.computed.detailModel.call(ctx).title).toContain(label);
   });
 });
 
