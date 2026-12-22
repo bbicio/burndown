@@ -69,7 +69,6 @@
 /* ── Body and general states ── */
 .pr-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: var(--space-4) var(--space-6) 28px; }
 .pr-overview { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.pr-overview-mv { margin-top: 14px; }
 
 .pr-banner {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid; border-radius: 10px; font-size: 12.5px;

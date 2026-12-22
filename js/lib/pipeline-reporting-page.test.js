@@ -1316,11 +1316,19 @@ describe('pipeline-reporting Movements over the year behaviour', () => {
     expect(kept.gridClient).toBe('c1');
   });
 
-  it('takes the year of today from the live reading, not the browser clock', () => {
+  it('takes the year of the grid sentences from the grid answer, and the Evolution sentence from currentYear like its chart', () => {
     const near = (year, todayIso) => ({ state: state({ year }), currentYear: 2025, todayIso, gridModel: { months: Array.from({ length: 12 }, () => ({ source: null })) } });
     expect(opts.computed.gridNoSnapshotText.call(near(2026, '2026-01-01'))).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
     expect(opts.computed.gridNoSnapshotText.call(near(2026, '2025-12-31'))).toBe('2026 has not started yet.');
-    expect(opts.computed.evoEmptyText.call({ series: { months: [{ source: null }] }, state: { year: 2026 }, currentYear: 2025, todayIso: '2026-01-01' })).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
+    expect(opts.computed.evoEmptyText.call({ series: { months: [{ source: null }] }, state: { year: 2026 }, currentYear: 2025, todayIso: '2026-01-01' })).toBe('2026 has not started yet.');
+  });
+
+  it('leaves the gap between Evolution and Movements to the panel gap', () => {
+    expect(css).not.toContain('.pr-overview-mv');
+    expect(css).toMatch(/\.pr-panel\s*\{[^}]*gap:\s*14px/);
+    expect(css).toMatch(/\.pr-overview\s*\{[^}]*gap:\s*14px/);
+    const at = page.indexOf('<!-- movements -->');
+    expect(page.slice(at, at + 500)).not.toContain('pr-overview-mv');
   });
 
   it('keeps the Movements card mounted while the Overview reloads under Over the year', () => {

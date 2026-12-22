@@ -131,7 +131,7 @@
       <div v-if="!keepYearGrid" class="pr-sk pr-sk-movements"></div>
     </div>
 
-    <!-- Overview body (Spec 5): Compare with, tiles, weights note, stage bar, Movements -->
+    <!-- Overview body (Spec 5): Compare with, tiles, weights note, stage bar (Movements is its own block below) -->
     <section v-else-if="now && !error" id="pr-overview" class="pr-overview" aria-label="Overview">
 
       <!-- no snapshots yet (PR-25b) -->
@@ -435,7 +435,7 @@
 
     <!-- movements -->
     <!-- outside the Overview's loading swap, so Over the year keeps its grid, scroll and focus while As of or Compare with reload the figures above -->
-    <div v-if="!error && (now || (loading && keepYearGrid))" class="pr-overview pr-overview-mv">
+    <div v-if="!error && (now || (loading && keepYearGrid))" class="pr-overview">
       <section class="pr-card pr-movements" aria-label="Movements">
         <div class="pr-card-head pr-movements-head">
           <h2 class="pr-h2">Movements</h2>

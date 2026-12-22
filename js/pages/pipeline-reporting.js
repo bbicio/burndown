@@ -24,7 +24,7 @@
   ];
   const GRID_NO_STAGE = '_none';   // gridStages when every box is unticked: matches no deal ([] means all)
 
-  // The year of today as the server reads it (Europe/Rome, from the live reading), not the browser clock.
+  // The year of today as the server reads it (Europe/Rome, from the grid answer), for the Over the year sentences only.
   function todayYearOf(ctx) {
     const y = ctx.todayIso ? Number(String(ctx.todayIso).slice(0, 4)) : NaN;
     return Number.isFinite(y) ? y : ctx.currentYear;
@@ -207,7 +207,8 @@
         if (!this.series) return '';
         const year = this.state.year;
         if (this.series.months.some(m => m.source === 'snapshot')) return '';
-        const today = todayYearOf(this);
+        // The same year as the chart and the year pill: the browser's.
+        const today = this.currentYear;
         if (year > today) return year + ' has not started yet.';
         if (year < today) return 'No month-end snapshot of ' + year + '.';
         return 'No month-end snapshot of ' + year + ' yet.' + (year === today ? ' Months fill in as each month ends.' : '');
