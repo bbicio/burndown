@@ -1316,7 +1316,7 @@ describe('pipeline-reporting Movements over the year behaviour', () => {
     expect(kept.gridClient).toBe('c1');
   });
 
-  it('takes the year of the grid sentences from the grid answer, and the Evolution sentence from currentYear like its chart', () => {
+  it('takes the year of the grid sentences from the date of the live reading, and the Evolution sentence from currentYear like its chart', () => {
     const near = (year, todayIso) => ({ state: state({ year }), currentYear: 2025, todayIso, gridModel: { months: Array.from({ length: 12 }, () => ({ source: null })) } });
     expect(opts.computed.gridNoSnapshotText.call(near(2026, '2026-01-01'))).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
     expect(opts.computed.gridNoSnapshotText.call(near(2026, '2025-12-31'))).toBe('2026 has not started yet.');

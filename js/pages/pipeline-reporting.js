@@ -24,7 +24,7 @@
   ];
   const GRID_NO_STAGE = '_none';   // gridStages when every box is unticked: matches no deal ([] means all)
 
-  // The year of today as the server reads it (Europe/Rome, from the grid answer), for the Over the year sentences only.
+  // The year of today as the server reads it (Europe/Rome, from the live reading's date), for the Over the year sentences only.
   function todayYearOf(ctx) {
     const y = ctx.todayIso ? Number(String(ctx.todayIso).slice(0, 4)) : NaN;
     return Number.isFinite(y) ? y : ctx.currentYear;
