@@ -13,6 +13,17 @@
   const POPOVER_MARGIN = 8;        // px kept free between the popover and the card edges
   const PHONE_QUERY = '(max-width: 767.98px)';   // the same breakpoint as the stylesheet's phone block
 
+  // Movements over the year: the sort and Stage filter choices (their keys are those of js/lib/pipeline-year-grid.js).
+  const GRID_SORTS = [
+    { key: 'stage', label: 'Current stage' }, { key: 'fee', label: 'Fee' },
+    { key: 'months', label: 'Months in stage' }, { key: 'name', label: 'Name' },
+  ];
+  const GRID_STAGES = [
+    { key: 'SIP', label: 'SIP' }, { key: 'Expected', label: 'Expected' }, { key: 'Anticipated', label: 'Anticipated' },
+    { key: 'Committed', label: 'Committed' }, { key: 'Canceled', label: 'Lost' }, { key: 'left', label: 'Left the year' },
+  ];
+  const GRID_NO_STAGE = '_none';   // gridStages when every box is unticked: matches no deal ([] means all)
+
   // The detail text of the series item with this id, or null.
   function detailText(ctx, id) {
     if (!id) return null;
@@ -39,7 +50,7 @@
           mov: url.mov === 'year' ? 'year' : 'between',   // the Movements card's view: 'between' | 'year'
         },
         yearGrid: { year: null, loading: false, error: null, data: null },   // Movements over the year: the grid of `year`
-        gridSort: 'stage',       // sort and filters of the year grid (their controls: next task)
+        gridSort: 'stage',       // sort and filters of the year grid; not in the URL
         gridStages: [],          // [] = every stage and "Left the year"
         gridClient: null,        // null = all clients
         pinnedDetail: null,      // the month or on-request snapshot whose detail is pinned (id, or null); drawn by the detail region
@@ -224,6 +235,24 @@
         const g = this.yearGrid;
         if (!g || !g.data || g.year !== this.state.year) return null;
         return window.yearGridRows(g.data, { sort: this.gridSort, stages: this.gridStages, client: this.gridClient, currencies: this.currencies });
+      },
+
+      gridSortOptions() { return GRID_SORTS; },
+      gridStageOptions() { return GRID_STAGES; },
+      gridSortLabel() { return (GRID_SORTS.find(o => o.key === this.gridSort) || GRID_SORTS[0]).label; },
+      gridClientLabel() {
+        if (this.gridClient == null) return 'All clients';
+        const c = this.gridModel && this.gridModel.clients.find(x => x.id === this.gridClient);
+        return c ? c.name : 'All clients';
+      },
+      gridFiltered() { return this.gridStages.length > 0 || this.gridClient != null; },
+      // What a year without a month-end snapshot of its own lacks (the sentences of the Evolution card); '' otherwise.
+      gridNoSnapshotText() {
+        if (!this.gridModel || this.gridModel.months.some(m => m.source === 'snapshot')) return '';
+        const year = this.state.year;
+        if (year > this.currentYear) return year + ' has not started yet.';
+        if (year < this.currentYear) return 'No month-end snapshot of ' + year + '.';
+        return 'No month-end snapshot of ' + year + ' yet. Months fill in as each month ends.';
       },
 
       // ── Deal history drawer ──
@@ -704,6 +733,7 @@
       async loadYearGrid(year) {
         const token = this._yearToken = (this._yearToken || 0) + 1;
         const cache = this._yearGrids || (this._yearGrids = new Map());
+        if (this.yearGrid.year !== year) this.gridClient = null;   // a client of the year left may not be in this one
         if (cache.has(year)) {
           this.yearGrid = { year, loading: false, error: null, data: cache.get(year) };
           return;
@@ -720,6 +750,27 @@
         }
       },
       retryYearGrid() { return this.loadYearGrid(this.state.year); },
+      // Sort and filters of the year grid: local to the page, never in the URL.
+      setGridSort(key) {
+        if (GRID_SORTS.some(o => o.key === key)) this.gridSort = key;
+        this.closeMenu(true);
+      },
+      selectGridClient(id) {
+        this.gridClient = id == null ? null : id;
+        this.closeMenu(true);
+      },
+      // Ticked = included. Every box ticked is stored as [] (the default); none ticked as the no-match marker.
+      gridStageOn(key) { return this.gridStages.length === 0 || this.gridStages.includes(key); },
+      toggleGridStage(key) {
+        const keys = GRID_STAGES.map(s => s.key);
+        const on = new Set(this.gridStages.length === 0 ? keys : this.gridStages.filter(k => keys.includes(k)));
+        if (on.has(key)) on.delete(key); else on.add(key);
+        this.gridStages = on.size === keys.length ? [] : on.size === 0 ? [GRID_NO_STAGE] : keys.filter(k => on.has(k));
+      },
+      clearGridFilters() {
+        this.gridStages = [];
+        this.gridClient = null;
+      },
       // A click on a grid row outside its button: the drawer opens as from the button, which gets the focus back on close.
       openGridRow(costGridId, ev) {
         const row = ev && ev.currentTarget;
@@ -829,7 +880,8 @@
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
-            const btn = name === 'year' ? this.$refs.yearBtn : name === 'compare' ? this.$refs.compareBtn : this.$refs.asOfBtn;
+            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn' };
+            const btn = this.$refs[refs[name] || 'asOfBtn'];
             if (btn) btn.focus();
           });
         }

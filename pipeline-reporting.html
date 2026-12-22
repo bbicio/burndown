@@ -495,24 +495,68 @@
             <div class="pr-sk pr-sk-yg"></div>
           </div>
           <div v-else class="pr-yg">
-            <div class="pr-yg-scroll">
+            <div v-if="gridModel.total" class="pr-yg-controls">
+              <div class="pr-menu pr-menu-gsort">
+                <button type="button" class="pr-btn" ref="gsortBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'gsort'" @click="toggleMenu('gsort')">
+                  <span class="pr-btn-main">Sort by <strong>{{ gridSortLabel }}</strong></span>
+                  <ph-icon name="chevron-down" :size="11"></ph-icon>
+                </button>
+                <div v-if="openMenu === 'gsort'" class="pr-listbox" role="listbox" aria-label="Sort by" @keydown="onListKeydown">
+                  <button v-for="o in gridSortOptions" :key="o.key" type="button" role="option" class="pr-option"
+                          :class="{ 'is-selected': o.key === gridSort }" :aria-selected="o.key === gridSort" @click="setGridSort(o.key)">
+                    <span class="pr-option-main">{{ o.label }}</span>
+                  </button>
+                </div>
+              </div>
+              <div class="pr-yg-stages" role="group" aria-label="Stage">
+                <span class="pr-yg-filter-label">Stage</span>
+                <label v-for="s in gridStageOptions" :key="s.key" class="pr-check">
+                  <input type="checkbox" :checked="gridStageOn(s.key)" @change="toggleGridStage(s.key)">{{ s.label }}
+                </label>
+              </div>
+              <div class="pr-menu pr-menu-gclient">
+                <button type="button" class="pr-btn" ref="gclientBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'gclient'" @click="toggleMenu('gclient')">
+                  <span class="pr-btn-main">Client <strong>{{ gridClientLabel }}</strong></span>
+                  <ph-icon name="chevron-down" :size="11"></ph-icon>
+                </button>
+                <div v-if="openMenu === 'gclient'" class="pr-listbox" role="listbox" aria-label="Client" @keydown="onListKeydown">
+                  <button type="button" role="option" class="pr-option" :class="{ 'is-selected': gridClient == null }" :aria-selected="gridClient == null" @click="selectGridClient(null)">
+                    <span class="pr-option-main">All clients</span>
+                  </button>
+                  <button v-for="c in gridModel.clients" :key="c.id" type="button" role="option" class="pr-option"
+                          :class="{ 'is-selected': c.id === gridClient }" :aria-selected="c.id === gridClient" @click="selectGridClient(c.id)">
+                    <span class="pr-option-main">{{ c.name }}</span>
+                  </button>
+                </div>
+              </div>
+              <span class="pr-spacer"></span>
+              <span class="pr-yg-count" role="status">{{ gridModel.shown }} of {{ gridModel.total }} deals</span>
+              <button v-if="gridFiltered" type="button" class="pr-link" @click="clearGridFilters">Clear filters</button>
+            </div>
+            <p v-if="gridNoSnapshotText" class="pr-yg-note">{{ gridNoSnapshotText }}</p>
+            <div v-if="!gridModel.total" class="pr-movements-empty">No deals in {{ state.year }}.</div>
+            <div v-else-if="!gridModel.rows.length" class="pr-movements-empty">
+              No deals match the filters.
+              <button type="button" class="pr-link" @click="clearGridFilters">Clear filters</button>
+            </div>
+            <div v-if="gridModel.rows.length" class="pr-yg-scroll">
               <table class="pr-yg-table" :aria-label="'Pipeline ' + state.year + ' by month'">
                 <thead>
                   <tr>
                     <th scope="col" class="pr-yg-deal">Deal</th>
-                    <th scope="col" class="pr-yg-client">Client</th>
-                    <th scope="col" class="pr-yg-fee">Fee</th>
+                    <th v-if="!phone" scope="col" class="pr-yg-client">Client</th>
+                    <th v-if="!phone" scope="col" class="pr-yg-fee">Fee</th>
                     <th v-for="m in gridModel.months" :key="m.month" scope="col" class="pr-yg-month" :class="{ 'is-today': m.isToday }">{{ m.label }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="r in gridModel.rows" :key="r.costGridId" class="pr-yg-row" :class="{ 'is-left': r.left }" @click="openGridRow(r.costGridId, $event)">
-                    <th scope="row" class="pr-yg-deal"><button type="button" class="pr-yg-open" :title="r.name + ' · ' + r.clientName + ' · ' + r.feeText" @click.stop="openDeal(r.costGridId, $event)">{{ r.name }}</button></th>
-                    <td class="pr-yg-client">{{ r.clientName }}</td>
-                    <td class="pr-yg-fee">{{ r.feeText }}</td>
+                    <th scope="row" class="pr-yg-deal"><button type="button" class="pr-yg-open" :title="phone ? r.name + ' · ' + r.clientName + ' · ' + r.feeText : r.name" @click.stop="openDeal(r.costGridId, $event)">{{ r.name }}</button></th>
+                    <td v-if="!phone" class="pr-yg-client">{{ r.clientName }}</td>
+                    <td v-if="!phone" class="pr-yg-fee">{{ r.feeText }}</td>
                     <td v-for="(c, i) in r.cells" :key="i" class="pr-yg-cell" :class="{ 'is-today': gridModel.months[i].isToday }" :title="c.title">
                       <span class="pr-yg-sr">{{ c.title }}</span>
-                      <span v-if="c.kind === 'stage'" class="pr-yg-pill" :class="stageClass(c.stage)" aria-hidden="true"><span class="pr-yg-short">{{ c.short }}</span><span class="pr-yg-compact">{{ c.compact }}</span><span v-if="c.feeChanged" class="pr-yg-dot"></span></span>
+                      <span v-if="c.kind === 'stage'" class="pr-yg-pill" :class="stageClass(c.stage)" aria-hidden="true"><span v-if="phone">{{ c.compact }}</span><span v-else>{{ c.short }}</span><span v-if="c.feeChanged" class="pr-yg-dot"></span></span>
                       <span v-else-if="c.kind === 'absent'" class="pr-yg-none" aria-hidden="true">—</span>
                       <span v-else class="pr-yg-hatch" aria-hidden="true"></span>
                     </td>
@@ -520,7 +564,7 @@
                 </tbody>
               </table>
             </div>
-            <div class="pr-yg-legend">
+            <div v-if="gridModel.rows.length" class="pr-yg-legend">
               <span class="pr-yg-legend-item"><span class="pr-yg-dot" aria-hidden="true"></span>Fee changed in the month</span>
               <span class="pr-yg-legend-item"><span class="pr-yg-none" aria-hidden="true">—</span>Not in the pipeline yet (not created or still Draft)</span>
               <span class="pr-yg-legend-item"><span class="pr-yg-hatch is-legend" aria-hidden="true"></span>No month-end snapshot</span>

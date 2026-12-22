@@ -714,7 +714,12 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-yg-pill.is-anticipated { background: var(--pipeline-anticipated-bg); color: var(--pipeline-anticipated-color); }
 .pr-yg-pill.is-committed { background: var(--pipeline-committed-bg); color: var(--pipeline-committed-color); }
 .pr-yg-pill.is-canceled { background: var(--pipeline-canceled-bg); color: var(--pipeline-canceled-color); }
-.pr-yg-compact { display: none; }
+.pr-yg-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: 12px 18px; border-bottom: 1px solid var(--surface-subtle); }
+.pr-yg-stages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.pr-yg-filter-label { font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--text-muted); }
+.pr-yg-count { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+.pr-yg-note { margin: 0; padding: 12px 18px 0; font-size: 13px; color: var(--text-secondary); }
+.pr-yg .pr-movements-empty { padding: 18px; }
 .pr-yg-dot { display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; }
 .pr-yg-none { color: var(--text-muted); }
 .pr-yg-hatch {
@@ -727,4 +732,15 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-yg-hatch.is-legend { display: inline-block; width: 22px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--border-light); }
 @media (max-width: 767.98px) {
   .pr-mv-seg .md-seg-btn { height: 44px; }
+  .pr-yg-controls { padding: 12px 16px; }
+  .pr-yg-controls .pr-menu { flex: 1 1 100%; }
+  .pr-yg-controls .pr-btn { width: 100%; justify-content: space-between; height: 44px; }
+  .pr-yg-controls .pr-listbox { width: min(260px, calc(100vw - 32px)); }
+  .pr-yg-stages { flex: 1 1 100%; }
+  .pr-yg-table { min-width: 0; }
+  .pr-yg-deal { width: 128px; min-width: 128px; max-width: 128px; padding-left: 16px; }
+  .pr-yg-open { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pr-yg-table .pr-yg-month, .pr-yg-table .pr-yg-cell { min-width: 34px; }
+  .pr-yg-table th, .pr-yg-table td { padding-left: 3px; padding-right: 3px; }
+  .pr-yg-pill { height: 28px; font-size: 11px; }
 }
