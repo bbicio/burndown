@@ -20,14 +20,18 @@ describe('parseReportingUrl', () => {
     expect(parseReportingUrl('?year=2027&asOf=abc&compare=def&reading=weighted&tab=overview'))
       .toEqual({
         year: 2027, asOf: 'abc', compare: 'def', reading: 'weighted', tab: 'overview',
-        evo: null, mix: null, ondemand: null, lost: null,
+        evo: null, mix: null, ondemand: null, lost: null, mov: null,
       });
+  });
+  it('reads the mov parameter', () => {
+    expect(parseReportingUrl('?mov=year').mov).toBe('year');
+    expect(parseReportingUrl('?mov=grid').mov).toBe('grid');
   });
   it('gives null for a non four-digit year and for missing values', () => {
     expect(parseReportingUrl('?year=abc').year).toBeNull();
     expect(parseReportingUrl('?year=20271').year).toBeNull();
     expect(parseReportingUrl('')).toEqual({
-      year: null, asOf: null, compare: null, reading: null, tab: null, evo: null, mix: null, ondemand: null, lost: null,
+      year: null, asOf: null, compare: null, reading: null, tab: null, evo: null, mix: null, ondemand: null, lost: null, mov: null,
     });
   });
   it('reads the Evolution card parameters', () => {
@@ -79,7 +83,15 @@ describe('resolveReportingState', () => {
     expect(st).toEqual({
       year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview',
       evo: { view: 'stacked', mix: false, onRequest: false, lost: false },
+      mov: 'between',
     });
+  });
+  it('resolves mov: year only for year, between otherwise', () => {
+    const mov = (o) => resolveReportingState({ ...base, url: url(o) }).mov;
+    expect(mov({ mov: 'year' })).toBe('year');
+    expect(mov({ mov: 'grid' })).toBe('between');
+    expect(mov({ mov: 'YEAR' })).toBe('between');
+    expect(mov({})).toBe('between');
   });
   it('resolves the Evolution parameters and falls back on unknown values', () => {
     const evo = (o) => resolveReportingState({ ...base, url: url(o) }).evo;
@@ -135,6 +147,21 @@ describe('reportingSearch', () => {
       .toBe('?year=2027&evo=lines&mix=1&ondemand=1&lost=1');
     expect(reportingSearch({ ...st, reading: 'weighted', tab: 'snapshots', evo: evo({ view: 'table' }) }, snaps))
       .toBe('?year=2027&reading=weighted&tab=snapshots&evo=table');
+  });
+  it('writes mov=year last, only for year', () => {
+    expect(reportingSearch({ ...st, mov: 'between' }, snaps)).toBe('?year=2027');
+    expect(reportingSearch({ ...st, mov: 'year' }, snaps)).toBe('?year=2027&mov=year');
+    expect(reportingSearch({ ...st, tab: 'snapshots', evo: { view: 'lines', lost: true }, mov: 'year' }, snaps))
+      .toBe('?year=2027&tab=snapshots&evo=lines&lost=1&mov=year');
+  });
+  it('round-trips mov', () => {
+    const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
+    const s = '?year=2027&mov=year';
+    const state = resolveReportingState({ ...base2, url: parseReportingUrl(s) });
+    expect(reportingSearch(state, snaps)).toBe(s);
+    const bad = resolveReportingState({ ...base2, url: parseReportingUrl('?year=2027&mov=grid') });
+    expect(bad.mov).toBe('between');
+    expect(reportingSearch(bad, snaps)).toBe('?year=2027');
   });
   it('round-trips the Evolution parameters', () => {
     const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
