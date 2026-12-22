@@ -383,7 +383,6 @@ describe('Baseline column of an upcoming year', () => {
     const m = upBuild({ targets: [T('s', 12000000, '2027-01-01', 'scheduled')], width: 900 });
     expect(m.target.steps).toHaveLength(0);
     expect(m.target.scheduled.x1).toBeCloseTo(m.months[1].hitX);
-    expect(m.target.steps.some(st => st.x1 < m.months[1].hitX)).toBe(false);
     expect(m.target.endLabel).toBe('Target ' + money(12000000));
   });
   it('is identical to the output without the field when there is no Baseline', () => {
