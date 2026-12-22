@@ -241,3 +241,24 @@ describe('monthsInStage', () => {
     expect(monthsInStage({ current: { stage: 'SIP' }, cells: Array(12).fill(null) }, months())).toBe(0);
   });
 });
+
+describe('a currency change and name order', () => {
+  it('formats each cell with its own currency, the deal currency only as a fallback', () => {
+    const d = deal('a', 'Alpha', 'SIP', 1000, {
+      currency: 'USD',
+      cells: [{ stage: 'SIP', currency: 'EUR', feeOriginal: 100000, feeEur: 100000, feeChanged: false }, { stage: 'SIP', currency: 'USD', feeOriginal: 100000, feeEur: 90000, feeChanged: true }, ...Array(10).fill({ stage: 'SIP', feeOriginal: 5, feeEur: 5, feeChanged: false })],
+    });
+    const r = yearGridRows(grid([d]), { currencies: C }).rows[0];
+    expect(r.cells[0].title).toBe(`Jan: SIP, ${formatMoney(100000, 'EUR', C)}`);
+    expect(r.cells[1].title).toBe(`Feb: SIP, ${formatMoney(100000, 'USD', C)}, fee changed`);
+    expect(r.cells[2].title).toBe(`Mar: SIP, ${formatMoney(5, 'USD', C)}`);
+    expect(formatMoney(100000, 'EUR', C)).not.toBe(formatMoney(100000, 'USD', C));
+  });
+  it('orders names and clients without regard to case or accents', () => {
+    const a = deal('1', 'abbvie study', 'SIP', 1000, { clientId: 'x', clientName: 'élan' });
+    const b = deal('2', 'Zeta', 'SIP', 1000, { clientId: 'y', clientName: 'Zeta Co' });
+    const r = yearGridRows(grid([b, a]), { currencies: C, sort: 'name' });
+    expect(r.rows.map((x) => x.name)).toEqual(['abbvie study', 'Zeta']);
+    expect(r.clients.map((c) => c.name)).toEqual(['élan', 'Zeta Co']);
+  });
+});

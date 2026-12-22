@@ -128,7 +128,7 @@
       <div class="pr-sk-tiles"><div class="pr-sk pr-sk-tile" v-for="n in 5" :key="n"></div></div>
       <div class="pr-sk pr-sk-bar"></div>
       <div class="pr-sk pr-sk-chart"></div>
-      <div class="pr-sk pr-sk-movements"></div>
+      <div v-if="!keepYearGrid" class="pr-sk pr-sk-movements"></div>
     </div>
 
     <!-- Overview body (Spec 5): Compare with, tiles, weights note, stage bar, Movements -->
@@ -431,8 +431,11 @@
           </div>
         </section>
       </template>
+    </section>
 
-      <!-- movements -->
+    <!-- movements -->
+    <!-- outside the Overview's loading swap, so Over the year keeps its grid, scroll and focus while As of or Compare with reload the figures above -->
+    <div v-if="!error && (now || (loading && keepYearGrid))" class="pr-overview pr-overview-mv">
       <section class="pr-card pr-movements" aria-label="Movements">
         <div class="pr-card-head pr-movements-head">
           <h2 class="pr-h2">Movements</h2>
@@ -550,7 +553,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="r in gridModel.rows" :key="r.costGridId" class="pr-yg-row" :class="{ 'is-left': r.left }" @click="openGridRow(r.costGridId, $event)">
+                  <tr v-for="r in gridModel.rows" :key="r.costGridId" class="pr-yg-row" @click="openGridRow(r.costGridId, $event)">
                     <th scope="row" class="pr-yg-deal"><button type="button" class="pr-yg-open" :title="phone ? r.name + ' · ' + r.clientName + ' · ' + r.feeText : r.name" @click.stop="openDeal(r.costGridId, $event)">{{ r.name }}</button></th>
                     <td v-if="!phone" class="pr-yg-client">{{ r.clientName }}</td>
                     <td v-if="!phone" class="pr-yg-fee">{{ r.feeText }}</td>
@@ -575,7 +578,7 @@
           </div>
         </template>
       </section><!-- /movements -->
-    </section>
+    </div>
     </div><!-- #pr-panel-overview -->
 
     <div id="pr-panel-snapshots" role="tabpanel" aria-labelledby="pr-tab-snapshots" class="pr-panel" v-show="state.tab === 'snapshots'">

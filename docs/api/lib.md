@@ -186,7 +186,7 @@ Tests: `deal-history.test.js`.
 - `months` always has one entry per month of the year; `source` is `'snapshot'`, `'today'` (the month of `todayIso`, only when `year` is its year and the month has no snapshot of its own; `asOf` is today, `snapshotId` `null`) or `null`.
 - `baseline` is `null`, or `{ asOf, source: 'today' }` when `year` is later than the year of `todayIso`: the live rows of that year then form a column before January, and each deal carries `baselineCell` (`null` or a cell with `feeChanged: false`). Months stay twelve and, without a snapshot, `source: null`. The current and past years have `baseline: null` and `baselineCell: null`.
 - A column's cells come only from rows with `pipelineYear === year`; a deal is a row if it appears in any column with data, and the row stays when the proposal no longer exists.
-- A cell is `{ stage, feeOriginal, feeEur, feeChanged }` or `null` (absent in a month with data, or the month has `source: null`). `feeChanged` compares `feeOriginal` and `currency` with the deal's previous cell with data (the baseline cell included); the EUR amount alone never sets it.
+- A cell is `{ stage, currency, feeOriginal, feeEur, feeChanged }` (`currency` is the deal's currency in that month, the baseline cell's too) or `null` (absent in a month with data, or the month has `source: null`). `feeChanged` compares `feeOriginal` and `currency` with the deal's previous cell with data (the baseline cell included); the EUR amount alone never sets it.
 - `current` is the deal's last cell with data plus its `month` (1-12, 0 for the baseline); `name`, `clientName` and `currency` come from it. `deals` are ordered by `name`, then `costGridId`.
 
 Tests: `pipeline-year-grid.test.js`.

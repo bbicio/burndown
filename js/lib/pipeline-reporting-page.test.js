@@ -1116,6 +1116,12 @@ describe('pipeline-reporting.html Movements over the year source', () => {
     expect(css).toMatch(/\.pr-yg-table thead \.pr-yg-month\.is-today\s*\{[^}]*color:\s*var\(--brand-magenta-active\)[^}]*color-mix\(in srgb, var\(--brand-magenta\) 6%, var\(--surface-light\)\)/);
   });
 
+  it('keeps the Deal column padding out of reach of the table-wide cell padding, and has no dead is-left row class', () => {
+    expect(css).toMatch(/(^|\n)\.pr-yg-table \.pr-yg-deal \{[^}]*padding-left: 18px/);
+    expect(css).toMatch(/@media \(max-width: 767\.98px\) \{[^@]*\.pr-yg-table \.pr-yg-deal \{[^}]*padding-left: 16px/);
+    expect(page).not.toContain('is-left');
+  });
+
   it('aligns Fee right and the month cells centre with a selector that beats the table-wide left alignment', () => {
     expect(css).toMatch(/\.pr-yg-table th, \.pr-yg-table td \{[^}]*text-align: left/);
     expect(css).toMatch(/(^|\n)\.pr-yg-table \.pr-yg-fee \{[^}]*text-align: right/);
@@ -1287,6 +1293,43 @@ describe('pipeline-reporting Movements over the year behaviour', () => {
     await first;
     expect(ctx.yearGrid.year).toBe(2026);
     expect(ctx.yearGrid.data.year).toBe(2026);
+  });
+
+  it('an answer asked before a write is neither cached nor drawn', async () => {
+    let release;
+    apiStub.pipelineReporting.yearGrid = vi.fn(() => new Promise(r => { release = () => r(grid(2026)); }));
+    const ctx = instance({ _snapshotCache: new Map(), _readingCache: new Map(), targets: {} });
+    const p = ctx.loadYearGrid(2026);
+    ctx.invalidateAfterWrite();
+    release();
+    await p;
+    expect(ctx._yearGrids.size).toBe(0);
+    expect(ctx.yearGrid.data).toBeNull();
+  });
+
+  it('drops the Client filter when the loaded grid no longer has that client', () => {
+    const ctx = instance({ gridClient: 'c9', gridModel: { clients: [{ id: 'c1', name: 'Acme' }] } });
+    ctx.dropGoneGridClient();
+    expect(ctx.gridClient).toBeNull();
+    const kept = instance({ gridClient: 'c1', gridModel: { clients: [{ id: 'c1', name: 'Acme' }] } });
+    kept.dropGoneGridClient();
+    expect(kept.gridClient).toBe('c1');
+  });
+
+  it('takes the year of today from the live reading, not the browser clock', () => {
+    const near = (year, todayIso) => ({ state: state({ year }), currentYear: 2025, todayIso, gridModel: { months: Array.from({ length: 12 }, () => ({ source: null })) } });
+    expect(opts.computed.gridNoSnapshotText.call(near(2026, '2026-01-01'))).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
+    expect(opts.computed.gridNoSnapshotText.call(near(2026, '2025-12-31'))).toBe('2026 has not started yet.');
+    expect(opts.computed.evoEmptyText.call({ series: { months: [{ source: null }] }, state: { year: 2026 }, currentYear: 2025, todayIso: '2026-01-01' })).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
+  });
+
+  it('keeps the Movements card mounted while the Overview reloads under Over the year', () => {
+    expect(opts.computed.keepYearGrid.call({ state: state({ mov: 'year' }), gridModel: { rows: [] } })).toBe(true);
+    expect(opts.computed.keepYearGrid.call({ state: state({ mov: 'between' }), gridModel: { rows: [] } })).toBe(false);
+    expect(opts.computed.keepYearGrid.call({ state: state({ mov: 'year' }), gridModel: null })).toBe(false);
+    const at = page.indexOf('<!-- movements -->');
+    expect(page.slice(at, at + 400)).toContain('v-if="!error && (now || (loading && keepYearGrid))"');
+    expect(page.slice(page.indexOf('<!-- Overview body'), at)).not.toContain('class="pr-card pr-movements"');
   });
 
   it('a write drops the cached grids', () => {

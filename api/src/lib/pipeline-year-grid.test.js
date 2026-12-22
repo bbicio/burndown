@@ -130,7 +130,7 @@ test('upcoming year: a baseline from the live rows of that year, months stay twe
   assert.equal(g.months.length, 12);
   assert.equal(g.months.every((m) => m.source === null), true);
   assert.deepEqual(g.deals.map((d) => d.costGridId), ['a']);
-  assert.deepEqual(g.deals[0].baselineCell, { stage: 'Expected', feeOriginal: 500, feeEur: 500, feeChanged: false });
+  assert.deepEqual(g.deals[0].baselineCell, { stage: 'Expected', currency: 'EUR', feeOriginal: 500, feeEur: 500, feeChanged: false });
   assert.equal(g.deals[0].cells.every((c) => c === null), true);
   assert.deepEqual(g.deals[0].current, { stage: 'Expected', feeOriginal: 500, feeEur: 500, month: 0 });
 });
@@ -178,4 +178,19 @@ test('deal only in snapshots (deleted proposal): row kept, current from the last
   assert.equal(z.currency, 'EUR');
   assert.deepEqual(z.current, { stage: 'Expected', feeOriginal: 1000, feeEur: 1000, month: 1 });
   assert.equal(z.cells[11], null);
+});
+
+test('every cell carries the currency of its own month, the baseline cell too', () => {
+  const g = buildYearGrid({
+    year: 2027, todayIso: '2026-12-22', live: [row('a', { pipelineYear: 2027, currency: 'GBP' })],
+    monthEnds: [
+      snap('2027-01-31', [row('a', { pipelineYear: 2027, currency: 'EUR' })]),
+      snap('2027-02-28', [row('a', { pipelineYear: 2027, currency: 'USD' })]),
+    ],
+  });
+  const d = g.deals[0];
+  assert.equal(d.baselineCell.currency, 'GBP');
+  assert.equal(d.cells[0].currency, 'EUR');
+  assert.equal(d.cells[1].currency, 'USD');
+  assert.equal(d.cells[1].feeChanged, true);
 });

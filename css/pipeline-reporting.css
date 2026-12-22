@@ -69,6 +69,7 @@
 /* ── Body and general states ── */
 .pr-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: var(--space-4) var(--space-6) 28px; }
 .pr-overview { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pr-overview-mv { margin-top: 14px; }
 
 .pr-banner {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid; border-radius: 10px; font-size: 12.5px;
@@ -691,7 +692,7 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-yg-table tbody tr:last-child th, .pr-yg-table tbody tr:last-child td { border-bottom: 0; }
 .pr-yg-row { cursor: pointer; }
 .pr-yg-row:hover th, .pr-yg-row:hover td { background: var(--surface-light); }
-.pr-yg-deal { position: sticky; left: 0; z-index: 1; width: 190px; min-width: 190px; max-width: 190px; padding-left: 18px; overflow: hidden; text-overflow: ellipsis; }
+.pr-yg-table .pr-yg-deal { position: sticky; left: 0; z-index: 1; width: 190px; min-width: 190px; max-width: 190px; padding-left: 18px; overflow: hidden; text-overflow: ellipsis; }
 .pr-yg-client { width: 104px; min-width: 104px; max-width: 104px; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
 .pr-yg-table .pr-yg-fee { width: 84px; min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .pr-yg-table thead .pr-yg-fee { padding-right: 10px; }
@@ -739,7 +740,7 @@ body.pr-sheet-open { overflow: hidden; }
   .pr-yg-controls .pr-listbox { width: min(260px, calc(100vw - 32px)); }
   .pr-yg-stages { flex: 1 1 100%; }
   .pr-yg-table { min-width: 0; }
-  .pr-yg-deal { width: 128px; min-width: 128px; max-width: 128px; padding-left: 16px; }
+  .pr-yg-table .pr-yg-deal { width: 128px; min-width: 128px; max-width: 128px; padding-left: 16px; }
   .pr-yg-open { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pr-yg-table .pr-yg-month, .pr-yg-table .pr-yg-cell { min-width: 34px; }
   .pr-yg-table th, .pr-yg-table td { padding-left: 3px; padding-right: 3px; }

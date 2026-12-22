@@ -67,7 +67,7 @@ function buildYearGrid({ year, todayIso, monthEnds, live }) {
   for (const id of ids) {
     const cells = new Array(12).fill(null);
     const b = baseCol && baseCol.get(id);
-    const baselineCell = b ? { stage: b.stage, feeOriginal: b.feeOriginal, feeEur: b.feeEur, feeChanged: false } : null;
+    const baselineCell = b ? { stage: b.stage, currency: b.currency, feeOriginal: b.feeOriginal, feeEur: b.feeEur, feeChanged: false } : null;
     let prev = b || null;
     let last = b || null;
     let lastMonth = 0;
@@ -75,7 +75,7 @@ function buildYearGrid({ year, todayIso, monthEnds, live }) {
       const r = columns[i] && columns[i].get(id);
       if (!r) continue;
       const feeChanged = prev !== null && (prev.feeOriginal !== r.feeOriginal || prev.currency !== r.currency);
-      cells[i] = { stage: r.stage, feeOriginal: r.feeOriginal, feeEur: r.feeEur, feeChanged };
+      cells[i] = { stage: r.stage, currency: r.currency, feeOriginal: r.feeOriginal, feeEur: r.feeEur, feeChanged };
       prev = r;
       last = r;
       lastMonth = i + 1;

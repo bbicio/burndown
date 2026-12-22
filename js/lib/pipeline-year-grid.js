@@ -30,7 +30,9 @@ export function monthsInStage(deal, months) {
   return n;
 }
 
-const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+// Names and clients order without regard to case or accents, like the server.
+const text = (a, b) => String(a).localeCompare(String(b), 'en', { sensitivity: 'base' });
+const byName = (a, b) => text(a.name, b.name);
 
 function compare(sort) {
   if (sort === 'fee') return (a, b) => b.feeEur - a.feeEur || byName(a, b);
@@ -51,7 +53,8 @@ function buildCell(c, m, label, currency, currencies, before) {
   if (!c) {
     return { kind: 'absent', stage: null, short: null, compact: null, feeChanged: false, title: `${word}: not in the pipeline` };
   }
-  const fee = formatMoney(c.feeOriginal, currency, currencies);
+  // the fee of a month is in the currency of that month, which a currency change leaves different from the deal's current one
+  const fee = formatMoney(c.feeOriginal, c.currency || currency, currencies);
   return {
     kind: 'stage',
     stage: c.stage,
@@ -102,7 +105,7 @@ export function yearGridRows(grid, { sort, stages, client, currencies } = {}) {
   const clientMap = new Map();
   for (const r of all) if (!clientMap.has(r.clientId)) clientMap.set(r.clientId, r.clientName);
   const clients = [...clientMap].filter(([id]) => id !== 'none').map(([id, name]) => ({ id, name }))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    .sort((a, b) => text(a.name, b.name));
   if (clientMap.has('none')) clients.push({ id: 'none', name: 'No client' });
 
   const picked = Array.isArray(stages) && stages.length ? new Set(stages) : null;
