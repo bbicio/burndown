@@ -336,7 +336,9 @@
 .pr-evo-col:focus-visible .pr-evo-hit { fill: none; stroke: var(--brand-navy); stroke-width: 2; }
 .pr-evo-val { fill: var(--brand-navy); font-size: 10.5px; font-weight: var(--weight-bold); pointer-events: none; }
 .pr-evo-date { fill: var(--text-secondary); font-size: 11.5px; pointer-events: none; }
-.pr-evo-col.is-selected .pr-evo-date, .pr-evo-col.is-today .pr-evo-date { fill: var(--brand-navy); font-weight: var(--weight-bold); }
+.pr-evo-col.is-selected .pr-evo-date, .pr-evo-col.is-today .pr-evo-date, .pr-evo-col.is-baseline .pr-evo-date, .pr-evo-date.is-baseline { fill: var(--brand-navy); font-weight: var(--weight-bold); }
+.pr-evo-sub { font-size: 10.5px; }
+.pr-evo-sep { stroke: var(--border-light); stroke-width: 1; pointer-events: none; }
 .pr-evo-today { stroke: var(--brand-magenta); stroke-dasharray: 4 3; }
 .pr-evo-target { pointer-events: none; }
 .pr-evo-step { stroke: var(--brand-navy); stroke-width: 2; fill: none; }
@@ -608,7 +610,8 @@
   .pr-evo-seg-group .md-seg-btn { flex: 1 1 0; height: 44px; }
   .pr-check { min-height: 44px; }
   .pr-evo-val, .pr-evo-ms { display: none; }
-  .pr-evo-col:not(.is-today):not(.is-selected) .pr-evo-date { display: none; }
+  .pr-evo-col:not(.is-today):not(.is-baseline):not(.is-selected) .pr-evo-date { display: none; }
+  .pr-evo-sub { display: none; }
   .pr-evo-date.is-alt:not(.is-selected) { display: none; }
   .pr-evo-sched-date { display: none; }
   .pr-sk-chart { height: 180px; }

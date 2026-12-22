@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=11">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=12">
 </head>
 <body>
 <div id="app-shell">
@@ -265,7 +265,7 @@
           </g>
           <line class="pr-evo-axis" :x1="box.left" :x2="box.right" :y1="box.bottom" :y2="box.bottom" aria-hidden="true"></line>
           <template v-for="c in stacked.months" :key="c.month">
-            <g v-if="c.id" class="pr-evo-col" :class="{ 'is-selected': c.selected, 'is-today': c.isToday }" :data-evo-id="c.id"
+            <g v-if="c.id" class="pr-evo-col" :class="{ 'is-selected': c.selected, 'is-today': c.isToday, 'is-baseline': c.month === 0 }" :data-evo-id="c.id"
                role="button" tabindex="0" :aria-label="c.ariaLabel" :aria-describedby="describedBy(c.id)"
                @mouseenter="showHover(c.id, $event)" @mouseleave="hideHover" @focus="showHover(c.id, $event)" @blur="hideHover"
                @click="selectEvo(c.id)" @keydown.enter.prevent="selectEvo(c.id)" @keydown.space.prevent="selectEvo(c.id)">
@@ -276,7 +276,9 @@
               </rect>
               <rect v-if="c.selected" class="pr-evo-sel" :x="c.x - 2" :y="stackTop(c) - 2" :width="c.width + 4" :height="box.bottom - stackTop(c) + 4"></rect>
               <text class="pr-evo-val" :x="c.x + c.width / 2" :y="stackTop(c) - 6" text-anchor="middle">{{ c.valueText }}</text>
-              <text class="pr-evo-date" :x="c.hitX + c.hitW / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.dateText }}</text>
+              <text v-if="c.month === 0" class="pr-evo-date" :x="c.hitX + c.hitW / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.label }}</text>
+              <text v-else class="pr-evo-date" :x="c.hitX + c.hitW / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.dateText }}</text>
+              <text v-if="c.month === 0" class="pr-evo-date pr-evo-sub" :x="c.hitX + c.hitW / 2" :y="box.bottom + 33" text-anchor="middle">{{ c.sub }}</text>
             </g>
             <g v-else class="pr-evo-col is-empty" role="img" :aria-label="c.ariaLabel">
               <text class="pr-evo-date is-empty" :x="c.hitX + c.hitW / 2" :y="box.bottom + 20" text-anchor="middle">{{ c.label }}</text>
@@ -290,6 +292,7 @@
               <title>{{ o.title }}</title>
             </g>
           </template>
+          <line v-if="stacked.separatorX !== null" class="pr-evo-sep" :x1="stacked.separatorX" :x2="stacked.separatorX" :y1="box.top - 14" :y2="box.bottom + 8" aria-hidden="true"></line>
           <line v-if="stacked.todayX !== null" class="pr-evo-today" :x1="stacked.todayX" :x2="stacked.todayX" :y1="box.top - 14" :y2="box.bottom" aria-hidden="true"></line>
           <g v-if="stacked.target" class="pr-evo-target">
             <line v-for="(s, i) in stacked.target.steps" :key="'s' + i" class="pr-evo-step" :x1="s.x1" :x2="s.x2" :y1="s.y" :y2="s.y"></line>
@@ -323,12 +326,14 @@
             </g>
           </g>
           <line class="pr-evo-axis" :x1="box.left" :x2="box.right" :y1="box.bottom" :y2="box.bottom" aria-hidden="true"></line>
+          <line v-if="lines.separatorX !== null" class="pr-evo-sep" :x1="lines.separatorX" :x2="lines.separatorX" :y1="box.top - 14" :y2="box.bottom + 8" aria-hidden="true"></line>
           <path v-if="lines.target" class="pr-evo-target-line" :d="lines.target.path" aria-hidden="true"></path>
           <path v-if="lines.target && lines.target.scheduledPath" class="pr-evo-target-line is-scheduled" :d="lines.target.scheduledPath" aria-hidden="true"></path>
           <template v-for="(h, i) in lines.hits" :key="h.month">
             <rect v-if="h.selected" class="pr-evo-band" :x="h.x" :y="box.top - 24" :width="h.width" :height="box.bottom - box.top + 54" aria-hidden="true"></rect>
             <line class="pr-evo-vguide" :x1="h.x + h.width / 2" :x2="h.x + h.width / 2" :y1="box.top" :y2="box.bottom" aria-hidden="true"></line>
-            <text class="pr-evo-date" :class="{ 'is-selected': h.selected, 'is-empty': !h.id, 'is-alt': i % 2 === 0 }" :x="h.x + h.width / 2" :y="box.bottom + 20" text-anchor="middle" aria-hidden="true">{{ series.months[i].label }}</text>
+            <text class="pr-evo-date" :class="{ 'is-selected': h.selected, 'is-empty': !h.id, 'is-alt': h.month % 2 === 1, 'is-baseline': h.month === 0 }" :x="h.x + h.width / 2" :y="box.bottom + 20" text-anchor="middle" aria-hidden="true">{{ lineBandLabel(h) }}</text>
+            <text v-if="h.month === 0" class="pr-evo-date pr-evo-sub is-baseline" :class="{ 'is-selected': h.selected }" :x="h.x + h.width / 2" :y="box.bottom + 33" text-anchor="middle" aria-hidden="true">{{ lineBandSub(h) }}</text>
           </template>
           <template v-for="l in lines.lines" :key="l.stage">
             <path v-if="l.points.length" class="pr-evo-line" :class="['is-' + l.stage.toLowerCase(), { 'is-dashed': l.dashed }]" :d="l.path"></path>
@@ -345,7 +350,7 @@
           <!-- the points sit above the hit areas so their native titles show; a click on one still selects its month -->
           <template v-for="l in lines.lines" :key="'p' + l.stage">
             <circle v-for="p in l.points" :key="p.month" class="pr-evo-pt" :cx="p.x" :cy="p.y" r="7"
-                    @click="selectEvo(series.months[p.month - 1].snapshotId)"><title>{{ p.title }}</title></circle>
+                    @click="selectEvo(p.month === 0 ? 'today' : series.months[p.month - 1].snapshotId)"><title>{{ p.title }}</title></circle>
           </template>
           <g v-for="g in linesOnRequest" :key="g.id" class="pr-evo-or" :class="{ 'is-selected': g.id === state.asOf }" :data-evo-id="g.id"
              role="button" tabindex="0" :aria-label="onRequestLabel(g.id)" :aria-describedby="describedBy(g.id)"
@@ -369,7 +374,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="r in evoRows.rows" :key="r.id" class="pr-evo-row" :class="{ 'is-selected': r.selected, 'is-onrequest': r.kind === 'onRequest', 'is-today': r.kind === 'today' }"
+                <tr v-for="r in evoRows.rows" :key="r.id" class="pr-evo-row" :class="{ 'is-selected': r.selected, 'is-onrequest': r.kind === 'onRequest', 'is-today': r.kind === 'today' || r.kind === 'baseline' }"
                     @click="selectEvo(r.id)">
                   <th scope="row"><span class="pr-evo-cell-date"><button type="button" class="pr-evo-rowbtn" :data-evo-id="r.id" :aria-label="rowLabel(r)" @click.stop="selectEvo(r.id)">{{ r.dateText }}</button><span v-if="r.kind === 'onRequest'" class="pr-pill is-on-request">On request</span><span v-if="r.label" class="pr-evo-cell-label">{{ r.label }}</span></span></th>
                   <td v-for="(cell, i) in r.cells" :key="i" class="is-num">{{ cell }}</td>
@@ -804,6 +809,7 @@
 <script type="module" src="js/lib/pipeline-evolution-lines.js?v=9"></script>
 <script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
 <script type="module" src="js/lib/pipeline-year-grid.js?v=1"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=14"></script>
+<script type="module" src="js/lib/pipeline-upcoming.js?v=1"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=15"></script>
 </body>
 </html>

@@ -167,12 +167,14 @@
       box() { return window.chartBox(this.chartWidth); },
       // The twelve months of the year (js/lib/pipeline-evolution-series.js); the three views read it. The live
       // reading only enters the chart of the current year.
+      // A pipeline year after the year of the live reading (js/lib/pipeline-upcoming.js): the chart draws its Baseline.
+      upcoming() { return window.isUpcomingYear(this.state.year, this.todayIso); },
       series() {
         if (!this.todayReading || !this.now) return null;
         return window.buildEvolutionSeries({
           year: this.state.year, currentYear: this.currentYear, todayIso: this.todayIso, snapshots: this.snapshots,
           today: this.todayReading, targets: this.targetRevisions, reading: this.state.reading,
-          includeOnRequest: this.state.evo.onRequest, showLost: this.state.evo.lost,
+          includeOnRequest: this.state.evo.onRequest, showLost: this.state.evo.lost, upcoming: this.upcoming,
         });
       },
       stacked() {
@@ -610,6 +612,7 @@
       },
       // The series month or on-request snapshot with this id (a month's snapshotId, 'today' included).
       findEvoItem(id) {
+        if (id === 'today' && this.series && this.series.baseline) return this.series.baseline;
         for (const m of this.series ? this.series.months : []) {
           if (m.snapshotId === id) return m;
           const o = m.onRequest.find(x => x.id === id);
@@ -659,6 +662,9 @@
       onSheetKeydown(e) {
         if (this.phone && e.key === 'Tab') e.preventDefault();
       },
+      // The axis text of a Lines band: the Baseline (with its day under it), or the series month it stands on.
+      lineBandLabel(h) { return h.month === 0 ? 'Baseline' : this.series.months[h.month - 1].label; },
+      lineBandSub(h) { return h.month === 0 && this.series.baseline ? this.shortDay(this.series.baseline.asOf) : ''; },
       stackTop(c) { return c.segments.length ? c.segments[c.segments.length - 1].y : this.box.bottom; },
       shortDay(iso) { return window.formatDayText(iso).replace(/, \d{4}$/, ''); },
       // The accessible name of an on-request snapshot: its day and label, from the series.
@@ -672,7 +678,7 @@
       rowLabel(r) {
         const cols = this.evoRows.columns;
         const head = (r.kind === 'onRequest' ? 'On request ' : '') + r.dateText + (r.label ? ' · ' + r.label : '');
-        return head + ': ' + cols.map((c, i) => c + ' ' + r.cells[i]).join(', ') + '. ' + (r.kind === 'today' ? 'View today' : 'View this snapshot');
+        return head + ': ' + cols.map((c, i) => c + ' ' + r.cells[i]).join(', ') + '. ' + (r.kind === 'today' || r.kind === 'baseline' ? 'View today' : 'View this snapshot');
       },
 
       // ── Take snapshot (Spec 6): the modal, its focus and the outcomes of the POST ──

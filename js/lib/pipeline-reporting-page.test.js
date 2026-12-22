@@ -451,6 +451,109 @@ describe('pipeline-reporting Evolution views behaviour', () => {
   });
 });
 
+describe('pipeline-reporting Baseline column of an upcoming year', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+  const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, {});
+    return o;
+  };
+  const reading = (n) => ({
+    asOf: '2026-12-22', weights: { sip: 10, expected: 30, anticipated: 60, committed: 100 },
+    stages: { SIP: { count: 1, total: n }, Expected: { count: 1, total: n }, Anticipated: { count: 1, total: n }, Committed: { count: 1, total: n }, Canceled: { count: 0, total: 0 } },
+  });
+  const up = (year, todayIso) => opts.computed.upcoming.call({ state: { year }, todayIso });
+  const seriesCtx = (year, todayIso = '2026-12-22') => {
+    const ctx = {
+      todayReading: reading(100), now: reading(100), state: { year, asOf: 'today', reading: 'total', evo: { view: 'stacked', mix: false, onRequest: false, lost: false } },
+      currentYear: 2026, todayIso, snapshots: [], targetRevisions: [], currencies: [],
+    };
+    ctx.upcoming = up(year, todayIso);
+    return ctx;
+  };
+  beforeEach(async () => {
+    await import('./pipeline-upcoming.js');
+    await import('./pipeline-evolution-series.js');
+    opts = loadOpts();
+  });
+
+  it('upcoming is the pipeline year after the year of the live reading', () => {
+    expect(up(2027, '2026-12-22')).toBe(true);
+    expect(up(2026, '2026-12-22')).toBe(false);
+    expect(up(2027, '2027-01-01')).toBe(false);
+    expect(up(2027, null)).toBe(false);
+  });
+
+  it('series gets upcoming and carries the Baseline only for an upcoming year', () => {
+    expect(src).toMatch(/buildEvolutionSeries\(\{[^}]*upcoming: this\.upcoming/);
+    const s = opts.computed.series.call(seriesCtx(2027));
+    expect(s.baseline).not.toBeNull();
+    expect(s.baseline.snapshotId).toBe('today');
+    expect(opts.computed.series.call(seriesCtx(2026)).baseline).toBeNull();
+  });
+
+  it('finds the Baseline by the id today in an upcoming year, and the month of today otherwise', () => {
+    const ctx = seriesCtx(2027);
+    ctx.series = opts.computed.series.call(ctx);
+    expect(opts.methods.findEvoItem.call(ctx, 'today').kind).toBe('baseline');
+    const cur = seriesCtx(2026);
+    cur.series = opts.computed.series.call(cur);
+    expect(opts.methods.findEvoItem.call(cur, 'today').month).toBe(12);
+  });
+
+  it('a click on the Baseline selects As of Today and pins its detail', () => {
+    const ctx = { selectAsOf: vi.fn(() => 'p'), pinnedDetail: null, hoverDetail: null, phone: false };
+    opts.methods.selectEvo.call(ctx, 'today');
+    expect(ctx.selectAsOf).toHaveBeenCalledWith('today');
+    expect(ctx.pinnedDetail).toBe('today');
+  });
+
+  it('names the band of a Lines hit: the Baseline, or the month of the series', () => {
+    const ctx = seriesCtx(2027);
+    ctx.series = opts.computed.series.call(ctx);
+    ctx.shortDay = opts.methods.shortDay;
+    expect(opts.methods.lineBandLabel.call(ctx, { month: 0 })).toBe('Baseline');
+    expect(opts.methods.lineBandLabel.call(ctx, { month: 1 })).toBe('Jan');
+    expect(opts.methods.lineBandLabel.call(ctx, { month: 12 })).toBe('Dec');
+    expect(opts.methods.lineBandSub.call(ctx, { month: 0 })).toBe('Dec 22');
+    expect(opts.methods.lineBandSub.call(ctx, { month: 3 })).toBe('');
+  });
+
+  it('loads pipeline-upcoming.js as a module before the page script', () => {
+    const at = raw.indexOf('src="js/lib/pipeline-upcoming.js?v=1"');
+    expect(at).toBeGreaterThan(-1);
+    expect(raw.slice(raw.lastIndexOf('<script', at), at)).toContain('type="module"');
+    expect(at).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
+  });
+
+  it('draws the Baseline label with its date, the separator in both charts and the Baseline table row, as text', () => {
+    expect(page).toContain('c.month === 0');
+    expect(page).toContain('{{ c.label }}');
+    expect(page).toContain('{{ c.sub }}');
+    expect(page).toMatch(/<line v-if="stacked\.separatorX !== null" class="pr-evo-sep"[^>]*aria-hidden="true"/);
+    expect(page).toMatch(/<line v-if="lines\.separatorX !== null" class="pr-evo-sep"[^>]*aria-hidden="true"/);
+    expect(page).toContain('{{ lineBandLabel(h) }}');
+    expect(page).toContain("r.kind === 'baseline'");
+    expect(page).not.toContain('v-html');
+  });
+
+  it('no longer indexes the series months by the month of a Lines point', () => {
+    expect(page).not.toContain('selectEvo(series.months[p.month - 1]');
+    expect(page).not.toContain('series.months[i]');
+    expect(page).toContain("selectEvo(p.month === 0 ? 'today' : series.months[p.month - 1].snapshotId)");
+  });
+
+  it('keeps the months alternating as before (odd months are the alternate ones) and keeps the Baseline label on a phone', () => {
+    expect(page).toContain("'is-alt': h.month % 2 === 1");
+    expect(css).toContain('.pr-evo-col:not(.is-today):not(.is-baseline):not(.is-selected) .pr-evo-date');
+    expect(css).toMatch(/\.pr-evo-sep\s*\{[^}]*var\(--border-light\)/);
+    expect(css).toMatch(/\.pr-evo-date\.is-baseline/);
+  });
+});
+
 describe('pipeline-reporting.html Evolution column detail source', () => {
   const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
 
