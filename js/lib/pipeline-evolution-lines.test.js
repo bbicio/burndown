@@ -178,7 +178,8 @@ describe('Baseline band of an upcoming year', () => {
   it('has thirteen bands, the first is the Baseline with one point per stage and no path to an empty January', () => {
     const m = build({ ...UP, width: 900, showLost: true });
     expect(m.hits).toHaveLength(13);
-    expect(m.hits[0]).toMatchObject({ id: 'today', selected: true });
+    expect(m.hits[0]).toMatchObject({ id: 'today', kind: 'baseline', month: 0, selected: true });
+    expect(m.hits[1].kind).toBeUndefined();
     expect(m.hits[0].ariaLabel).toContain('Baseline');
     expect(m.separatorX).toBeCloseTo(m.hits[1].x);
     for (const l of m.lines.filter(x => x.stage !== 'Lost')) {

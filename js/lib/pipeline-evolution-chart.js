@@ -180,7 +180,7 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
       };
     }) : [];
     return {
-      month: m.month, label: m.label, dateText, ...(isBase ? { sub: dateText } : {}), source: m.source, id: m.snapshotId,
+      month: m.month, label: m.label, dateText, ...(isBase ? { kind: 'baseline', sub: dateText } : {}), source: m.source, id: m.snapshotId,
       x: beside ? left + BAND_PAD : left + slot / 2 - colW / 2, width: monthW, hitX: left, hitW: slot,
       segments: has ? segmentsOf(m.stages, m.total) : [],
       valueText: !has ? '' : mix ? (m.total > 0 ? '100%' : '') : compact(m.total),

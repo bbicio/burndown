@@ -360,7 +360,7 @@ describe('Baseline column of an upcoming year', () => {
   it('is the first of thirteen bands, as wide as a month, with the separator before January', () => {
     const m = upBuild({ width: 900 });
     expect(m.months).toHaveLength(13);
-    expect(m.months[0]).toMatchObject({ id: 'today', source: 'today', label: 'Baseline', sub: 'Dec 22', dateText: 'Dec 22', isToday: false, selected: true });
+    expect(m.months[0]).toMatchObject({ id: 'today', kind: 'baseline', month: 0, source: 'today', label: 'Baseline', sub: 'Dec 22', dateText: 'Dec 22', isToday: false, selected: true });
     expect(m.months[0].hitW).toBeCloseTo(m.months[1].hitW);
     expect(m.months[0].width).toBeCloseTo(m.months[1].width);
     expect(m.months[1].label).toBe('Jan');

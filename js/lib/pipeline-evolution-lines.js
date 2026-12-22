@@ -152,7 +152,7 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
   }
 
   const hits = chart.months.map(c => ({
-    month: c.month, id: c.id, x: c.hitX, width: c.hitW, selected: c.selected, ariaLabel: c.ariaLabel,
+    month: c.month, ...(c.kind ? { kind: c.kind } : {}), id: c.id, x: c.hitX, width: c.hitW, selected: c.selected, ariaLabel: c.ariaLabel,
   }));
 
   return { lines, onRequestDots, target, hits, ticks, separatorX: chart.separatorX, box };
