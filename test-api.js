@@ -1362,7 +1362,7 @@ async function testStageWeights() {
 async function testPipelineTargets() {
   section('Pipeline targets');
   const year = 2085;   // unused elsewhere
-  const day = (offset) => { const d = new Date(Date.now() + offset * 86400000); return d.toISOString().slice(0, 10); };
+  const day = (offset) => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
 
   // Creation needs a target.
   const noTarget = await api('POST', '/api/pipeline-years', { year }, adminCookie);
@@ -1451,7 +1451,7 @@ async function testPipelineSnapshots() {
   section('Pipeline snapshots');
   const year = 2081, emptyYear = 2082;   // unused elsewhere
   const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 0.01;
-  const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  const day = (offset) => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
   const q = (path) => api('GET', path, null, adminCookie);
   const STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled'];
 
