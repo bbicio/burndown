@@ -454,6 +454,18 @@ describe('buildEvolutionRows', () => {
     return buildEvolutionRows(buildEvolutionSeries(p), { reading: p.reading, mix: p.mix, showLost: p.showLost, asOf: p.asOf, currencies: C });
   };
 
+  it('puts the Baseline row of an upcoming year first, in Amount and in Mix', () => {
+    const up = { year: 2027, currentYear: 2026, upcoming: true };
+    const a = rows(up);
+    expect(a.rows).toHaveLength(1);
+    expect(a.rows[0]).toMatchObject({ id: 'today', kind: 'baseline', dateText: 'Baseline · Dec 21', label: '', selected: true });
+    expect(a.rows[0].cells[0]).toBe(money(1000000));
+    expect(a.rows[0].cells[5]).toBe('—');
+    const mx = rows({ ...up, mix: true, asOf: 'x' });
+    expect(mx.rows[0].selected).toBe(false);
+    expect(mx.rows[0].cells.slice(0, 4)).toEqual(['10%', '20%', '30%', '40%']);
+  });
+
   it('lists rows newest first with an on-request between two month ends, and no empty or future month', () => {
     const m = rows({ snapshots: [
       esnap('oct', '2026-10-31'), esnap('nov', '2026-11-30'), esnap('x', '2026-11-12', 'on_request', { label: 'Pre-board' }),

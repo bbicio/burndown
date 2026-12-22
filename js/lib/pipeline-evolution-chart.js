@@ -6,7 +6,7 @@
 // Native ES module with a window bridge; read the bridge only after DOMContentLoaded.
 import { formatMoney, formatMoneyCompact } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
-import { targetInForce } from './pipeline-evolution-series.js?v=2';
+import { targetInForce } from './pipeline-evolution-series.js?v=3';
 
 export const CHART_BOX = { width: 1000, height: 300, left: 64, right: 880, top: 36, bottom: 260 };
 // The box for a measured card width: 1 unit = 1 CSS px, so the labels keep their size at every width.
