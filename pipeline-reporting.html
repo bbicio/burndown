@@ -145,8 +145,8 @@
       <div class="pr-section-head">
         <h2 class="pr-h2">Key figures <span class="pr-h2-sub">· {{ readingName }} reading</span></h2>
         <span class="pr-spacer"></span>
-        <span class="pr-compare-label" id="pr-compare-label">Compare with</span>
-        <div class="pr-menu pr-menu-compare">
+        <span v-if="!upcoming" class="pr-compare-label" id="pr-compare-label">Compare with</span>
+        <div v-if="!upcoming" class="pr-menu pr-menu-compare">
           <button v-if="compareOptions.length === 0" type="button" class="pr-btn pr-btn-compare" disabled aria-labelledby="pr-compare-label pr-compare-btn-text">
             <span class="pr-btn-main" id="pr-compare-btn-text">No earlier snapshot to compare with</span>
           </button>
@@ -452,11 +452,46 @@
           <span v-else-if="then" class="pr-card-sub">{{ thenDateText }} → {{ nowDateText }}</span>
           <span class="pr-spacer"></span>
           <span v-if="state.mov === 'year'" class="pr-card-sub is-small">Real values (fees) · the whole year, whatever As of and Compare with say</span>
+          <span v-else-if="upcomingList" class="pr-card-sub is-small">Real values (fees) · the open deals of {{ state.year }}</span>
           <span v-else class="pr-card-sub is-small">Real values (fees) · each deal counts once, in the first row that applies</span>
         </div>
 
         <template v-if="state.mov !== 'year'">
-        <div v-if="!then" class="pr-movements-empty">{{ movementsEmptyText }}</div>
+        <!-- a year after the live reading's: the open deals of the year take the place of the movements -->
+        <template v-if="upcomingList">
+          <div v-if="!upcomingList.rows.length" class="pr-movements-empty">No deals in {{ state.year }} yet.</div>
+          <div v-else class="pr-ul-scroll">
+            <table class="pr-ul-table" :aria-label="'Open deals of ' + state.year">
+              <thead>
+                <tr>
+                  <th scope="col" class="pr-ul-deal">Deal</th>
+                  <th v-if="!phone" scope="col" class="pr-ul-client">Client</th>
+                  <th scope="col" class="pr-ul-stage">Stage</th>
+                  <th scope="col" class="pr-ul-fee">Fee</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in upcomingList.rows" :key="r.costGridId">
+                  <th scope="row" class="pr-ul-deal"><button type="button" class="pr-ul-open" :title="phone ? r.name + ' · ' + r.clientName : r.name" @click="openDeal(r.costGridId, $event)">{{ r.name }}</button></th>
+                  <td v-if="!phone" class="pr-ul-client">{{ r.clientName }}</td>
+                  <td class="pr-ul-stage"><span class="pr-stagepill" :class="stageClass(r.stage)">{{ r.stage }}</span></td>
+                  <td class="pr-ul-fee" :title="r.title">{{ r.feeText }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" :colspan="phone ? 2 : 3" class="pr-ul-total">Total amount</th>
+                  <td class="pr-ul-fee">{{ upcomingList.totalText }}</td>
+                </tr>
+                <tr v-if="upcomingList.weightedText !== null">
+                  <th scope="row" :colspan="phone ? 2 : 3" class="pr-ul-total">Weighted</th>
+                  <td class="pr-ul-fee">{{ upcomingList.weightedText }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </template>
+        <div v-else-if="!then" class="pr-movements-empty">{{ movementsEmptyText }}</div>
         <template v-else>
           <div class="pr-mv-cols pr-lbl"><span>Movement</span><span class="is-num">Deals</span><span class="is-num">Total amount change</span><span></span></div>
           <div v-for="row in movements.rows" :key="row.key" class="pr-movement" :class="{ 'is-open': isExpanded(row) }">

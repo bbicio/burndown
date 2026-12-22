@@ -169,6 +169,13 @@
       // reading only enters the chart of the current year.
       // A pipeline year after the year of the live reading (js/lib/pipeline-upcoming.js): the chart draws its Baseline.
       upcoming() { return window.isUpcomingYear(this.state.year, this.todayIso); },
+      // The open deals of an upcoming year as of the As of date (Movements · Between dates); null for a started year.
+      upcomingList() {
+        if (!this.upcoming || !this.nowDeals) return null;
+        return window.upcomingDealList(this.nowDeals.deals, {
+          weighted: this.state.reading === 'weighted' ? this.now.weighted : null, currencies: this.currencies,
+        });
+      },
       series() {
         if (!this.todayReading || !this.now) return null;
         return window.buildEvolutionSeries({
@@ -497,6 +504,8 @@
           this.thenDeals = thenR ? thenR.deals : null;
           this.todayReading = todayR ? todayR.reading : nowR.reading;
           if (this.todayReading.asOf) this.todayIso = this.todayReading.asOf;
+          // an upcoming year has nothing to compare: the Compare reading is discarded (the compare state and the URL stay)
+          if (this.upcoming) { this.then = null; this.thenDeals = null; }
           this.loading = false;
           // the grid of Over the year is asked apart from the Overview: its failure never hides the figures above
           if (state.mov === 'year') this.loadYearGrid(state.year);
