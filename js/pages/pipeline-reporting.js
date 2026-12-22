@@ -13,6 +13,23 @@
   const POPOVER_MARGIN = 8;        // px kept free between the popover and the card edges
   const PHONE_QUERY = '(max-width: 767.98px)';   // the same breakpoint as the stylesheet's phone block
 
+  // Movements over the year: the sort and Stage filter choices (their keys are those of js/lib/pipeline-year-grid.js).
+  const GRID_SORTS = [
+    { key: 'stage', label: 'Current stage' }, { key: 'fee', label: 'Fee' },
+    { key: 'months', label: 'Months in stage' }, { key: 'name', label: 'Name' },
+  ];
+  const GRID_STAGES = [
+    { key: 'SIP', label: 'SIP' }, { key: 'Expected', label: 'Expected' }, { key: 'Anticipated', label: 'Anticipated' },
+    { key: 'Committed', label: 'Committed' }, { key: 'Canceled', label: 'Lost' }, { key: 'left', label: 'Left the year' },
+  ];
+  const GRID_NO_STAGE = '_none';   // gridStages when every box is unticked: matches no deal ([] means all)
+
+  // The year of today as the server reads it (Europe/Rome, from the live reading's date), for the Over the year sentences only.
+  function todayYearOf(ctx) {
+    const y = ctx.todayIso ? Number(String(ctx.todayIso).slice(0, 4)) : NaN;
+    return Number.isFinite(y) ? y : ctx.currentYear;
+  }
+
   // The detail text of the series item with this id, or null.
   function detailText(ctx, id) {
     if (!id) return null;
@@ -36,7 +53,12 @@
         state: {
           year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview',
           evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
+          mov: url.mov === 'year' ? 'year' : 'between',   // the Movements card's view: 'between' | 'year'
         },
+        yearGrid: { year: null, loading: false, error: null, data: null },   // Movements over the year: the grid of `year`
+        gridSort: 'stage',       // sort and filters of the year grid; not in the URL
+        gridStages: [],          // [] = every stage and "Left the year"
+        gridClient: null,        // null = all clients
         pinnedDetail: null,      // the month or on-request snapshot whose detail is pinned (id, or null); drawn by the detail region
         hoverDetail: null,       // the popover: { id, left, top } of the hovered or focused chart shape, or null
         phone: false,            // below 768px: the detail is a bottom sheet and there is no popover
@@ -45,7 +67,7 @@
         nowDeals: null,          // deals at state.asOf
         thenDeals: null,         // deals at state.compare, or null
         todayIso: null,          // the date of the live reading, once one has been loaded
-        openMenu: null,          // 'year' | 'asof' | 'compare' | null
+        openMenu: null,          // 'year' | 'asof' | 'compare' | 'gsort' | 'gclient' | null
         expanded: {},            // Movements rows opened, by row key
         targets: {},             // target history by year number, newest first (Api.pipelineYears.targets)
         statusMessage: '',       // the role="status" line above the body; cleared by every selection
@@ -185,9 +207,11 @@
         if (!this.series) return '';
         const year = this.state.year;
         if (this.series.months.some(m => m.source === 'snapshot')) return '';
-        if (year > this.currentYear) return year + ' has not started yet.';
-        if (year < this.currentYear) return 'No month-end snapshot of ' + year + '.';
-        return 'No month-end snapshot of ' + year + ' yet.' + (year === this.currentYear ? ' Months fill in as each month ends.' : '');
+        // The same year as the chart and the year pill: the browser's.
+        const today = this.currentYear;
+        if (year > today) return year + ' has not started yet.';
+        if (year < today) return 'No month-end snapshot of ' + year + '.';
+        return 'No month-end snapshot of ' + year + ' yet.' + (year === today ? ' Months fill in as each month ends.' : '');
       },
       // The text of the popover and of the pinned detail (columnDetail), from the series item with that id.
       hoverModel() { return detailText(this, this.hoverDetail && this.hoverDetail.id); },
@@ -211,6 +235,35 @@
           if (steps[i].x2 === steps[i + 1].x1 && steps[i].y !== steps[i + 1].y) joins.push({ x: steps[i].x2, y1: steps[i].y, y2: steps[i + 1].y });
         }
         return joins;
+      },
+
+      // ── Movements over the year: rows, sort and filters from the loaded grid (js/lib/pipeline-year-grid.js) ──
+      // Null until the grid of the selected year is in: a grid of another year is never drawn.
+      gridModel() {
+        const g = this.yearGrid;
+        if (!g || !g.data || g.year !== this.state.year) return null;
+        return window.yearGridRows(g.data, { sort: this.gridSort, stages: this.gridStages, client: this.gridClient, currencies: this.currencies });
+      },
+
+      gridSortOptions() { return GRID_SORTS; },
+      gridStageOptions() { return GRID_STAGES; },
+      gridSortLabel() { return (GRID_SORTS.find(o => o.key === this.gridSort) || GRID_SORTS[0]).label; },
+      gridClientLabel() {
+        if (this.gridClient == null) return 'All clients';
+        const c = this.gridModel && this.gridModel.clients.find(x => x.id === this.gridClient);
+        return c ? c.name : 'All clients';   // loadYearGrid drops a client the grid no longer has
+      },
+      // The Movements card stays mounted while the Overview reloads when Over the year already shows its grid.
+      keepYearGrid() { return this.state.mov === 'year' && !!this.gridModel; },
+      gridFiltered() { return this.gridStages.length > 0 || this.gridClient != null; },
+      // What a year without a month-end snapshot of its own lacks (the sentences of the Evolution card); '' otherwise.
+      gridNoSnapshotText() {
+        if (!this.gridModel || this.gridModel.months.some(m => m.source === 'snapshot')) return '';
+        const year = this.state.year;
+        const today = todayYearOf(this);
+        if (year > today) return year + ' has not started yet.';
+        if (year < today) return 'No month-end snapshot of ' + year + '.';
+        return 'No month-end snapshot of ' + year + ' yet. Months fill in as each month ends.';
       },
 
       // ── Deal history drawer ──
@@ -241,7 +294,9 @@
       this._snapshotCache = new Map();   // year -> { snapshots, failedMonthEnd }
       this._readingCache = new Map();    // `${year}|${asOf}` -> { reading, deals }
       this._historyCache = new Map();    // costGridId -> deal history (filled by the drawer)
-      this._dealToken = 0;               // counts drawer requests: only the latest answer is shown
+      this._yearGrids = new Map();       // year -> the answer of the year-grid route (Movements over the year)
+      this._yearToken = 0;               // counts year-grid requests: only the latest answer is shown
+      this._dealToken = 0;              // counts drawer requests: only the latest answer is shown
       this._drawerOrigin = null;         // the deal name button that opened the drawer
       this._userReading = null;         // the Total / Weighted choice made on this page
       this._lastUrl = window.parseReportingUrl(window.location.search);
@@ -355,6 +410,8 @@
         this._snapshotCache.clear();
         for (const key of [...this._readingCache.keys()]) if (key.endsWith('|today')) this._readingCache.delete(key);
         this._historyCache.clear();
+        this._yearGrids.clear();
+        this._yearGen = (this._yearGen || 0) + 1;
         this.targets = {};
       },
 
@@ -366,6 +423,7 @@
           year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null,
           evo: e.view === 'lines' || e.view === 'table' ? e.view : null,
           mix: e.mix ? '1' : null, ondemand: e.onRequest ? '1' : null, lost: e.lost ? '1' : null,
+          mov: s.mov === 'year' ? 'year' : null,
         };
       },
 
@@ -438,6 +496,8 @@
           this.todayReading = todayR ? todayR.reading : nowR.reading;
           if (this.todayReading.asOf) this.todayIso = this.todayReading.asOf;
           this.loading = false;
+          // the grid of Over the year is asked apart from the Overview: its failure never hides the figures above
+          if (state.mov === 'year') this.loadYearGrid(state.year);
         } catch (e) {
           if (!latest()) return;
           this.error = e;
@@ -671,6 +731,75 @@
       },
       reloadPage() { window.location.reload(); },
 
+      // ── Movements: Between dates | Over the year ──
+      // Changes what the card shows and the URL; the year grid is asked only when Over the year opens.
+      setMovView(view) {
+        if (!['between', 'year'].includes(view) || view === this.state.mov) return;
+        this.state = { ...this.state, mov: view };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, mov: view === 'year' ? 'year' : null };
+        this.syncUrl();
+        if (view === 'year') return this.loadYearGrid(this.state.year);
+      },
+      // The grid of `year`, from the per-year cache or one request. A failed request is not cached, so Retry asks again;
+      // only the latest call writes, so a slower answer of a year left meanwhile is dropped.
+      async loadYearGrid(year) {
+        const token = this._yearToken = (this._yearToken || 0) + 1;
+        const cache = this._yearGrids || (this._yearGrids = new Map());
+        if (this.yearGrid.year !== year) this.gridClient = null;   // a client of the year left may not be in this one
+        if (cache.has(year)) {
+          this.yearGrid = { year, loading: false, error: null, data: cache.get(year) };
+          this.dropGoneGridClient();
+          return;
+        }
+        this.yearGrid = { year, loading: true, error: null, data: null };
+        const gen = this._yearGen || 0;
+        try {
+          const data = await Api.pipelineReporting.yearGrid(year);
+          // an answer asked before a write (Take snapshot, Retry) is stale: neither cached nor drawn
+          if (gen !== (this._yearGen || 0)) return;
+          cache.set(year, data);
+          if (token !== this._yearToken) return;
+          this.yearGrid = { year, loading: false, error: null, data };
+          this.dropGoneGridClient();
+        } catch (e) {
+          if (token !== this._yearToken) return;
+          this.yearGrid = { year, loading: false, error: e || new Error('The year grid could not be loaded.'), data: null };
+        }
+      },
+      retryYearGrid() { return this.loadYearGrid(this.state.year); },
+      // The Client filter is dropped when the loaded grid no longer has that client, so the menu never reads "All clients" under a filter.
+      dropGoneGridClient() {
+        if (this.gridClient == null || !this.gridModel) return;
+        if (!this.gridModel.clients.some(c => c.id === this.gridClient)) this.gridClient = null;
+      },
+      // Sort and filters of the year grid: local to the page, never in the URL.
+      setGridSort(key) {
+        if (GRID_SORTS.some(o => o.key === key)) this.gridSort = key;
+        this.closeMenu(true);
+      },
+      selectGridClient(id) {
+        this.gridClient = id == null ? null : id;
+        this.closeMenu(true);
+      },
+      // Ticked = included. Every box ticked is stored as [] (the default); none ticked as the no-match marker.
+      gridStageOn(key) { return this.gridStages.length === 0 || this.gridStages.includes(key); },
+      toggleGridStage(key) {
+        const keys = GRID_STAGES.map(s => s.key);
+        const on = new Set(this.gridStages.length === 0 ? keys : this.gridStages.filter(k => keys.includes(k)));
+        if (on.has(key)) on.delete(key); else on.add(key);
+        this.gridStages = on.size === keys.length ? [] : on.size === 0 ? [GRID_NO_STAGE] : keys.filter(k => on.has(k));
+      },
+      clearGridFilters() {
+        this.gridStages = [];
+        this.gridClient = null;
+      },
+      // A click on a grid row outside its button: the drawer opens as from the button, which gets the focus back on close.
+      openGridRow(costGridId, ev) {
+        const row = ev && ev.currentTarget;
+        const origin = (row && row.querySelector && row.querySelector('.pr-yg-open')) || row || null;
+        return this.openDeal(costGridId, { currentTarget: origin });
+      },
+
       // ── Deal history drawer (Spec 5.2): opened from a deal name in Movements ──
       async openDeal(costGridId, ev) {
         this._drawerOrigin = (ev && ev.currentTarget) || null;
@@ -773,7 +902,8 @@
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
-            const btn = name === 'year' ? this.$refs.yearBtn : name === 'compare' ? this.$refs.compareBtn : this.$refs.asOfBtn;
+            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn' };
+            const btn = this.$refs[refs[name] || 'asOfBtn'];
             if (btn) btn.focus();
           });
         }

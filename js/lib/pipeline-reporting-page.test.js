@@ -739,7 +739,7 @@ describe('pipeline-reporting page script behaviour', () => {
 
     it('invalidateAfterWrite drops the cached target histories, and so does an explicit year change', async () => {
       const ctx = {
-        _snapshotCache: new Map(), _readingCache: new Map(), _historyCache: new Map(), targets: { 2026: [{ x: 1 }] },
+        _snapshotCache: new Map(), _readingCache: new Map(), _historyCache: new Map(), _yearGrids: new Map(), targets: { 2026: [{ x: 1 }] },
         state: { year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'overview' },
         closeMenu() {}, load: vi.fn(), statusMessage: '', retryMessage: '', snapshots: [], failedMonthEnd: null,
       };
@@ -1019,6 +1019,488 @@ describe('pipeline-reporting deal history drawer behaviour', () => {
     expect(esc.preventDefault).toHaveBeenCalled();
     expect(ctx.drawer.open).toBe(false);
     expect(document.activeElement).toBe(origin);
+  });
+});
+
+describe('pipeline-reporting.html Movements over the year source', () => {
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+  const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
+  const card = page.slice(page.indexOf('aria-label="Movements"'), page.indexOf('<!-- /movements -->'));
+  const gridAt = card.indexOf('class="pr-yg"');
+  const grid = card.slice(card.indexOf('<!-- over the year -->'));
+  const tag = (re, src = card) => { const m = re.exec(src); expect(m, String(re)).not.toBeNull(); return m[0]; };
+
+  it('loads the grid model as a module before the page script', () => {
+    const at = raw.indexOf('src="js/lib/pipeline-year-grid.js?v=1"');
+    expect(at).toBeGreaterThan(-1);
+    expect(raw.slice(raw.lastIndexOf('<script', at), at)).toContain('type="module"');
+    expect(at).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
+  });
+
+  it('has an aria-pressed Between dates | Over the year group in the card head', () => {
+    const head = card.slice(0, card.indexOf('pr-movements-empty'));
+    const group = tag(/<div[^>]*class="md-seg[^"]*"[^>]*>[\s\S]*?<\/div>/, head);
+    expect(group).toContain('role="group"');
+    expect(group).toContain('aria-label="Movements view"');
+    expect(group.match(/:aria-pressed="/g)).toHaveLength(2);
+    expect(group).toContain(">Between dates<");
+    expect(group).toContain(">Over the year<");
+    expect(group).toContain("setMovView('between')");
+    expect(group).toContain("setMovView('year')");
+  });
+
+  it('keeps the Between dates body as it was, shown unless Over the year is chosen', () => {
+    expect(card).toContain('v-for="row in movements.rows"');
+    expect(card).toContain('movements.total');
+    expect(card).toMatch(/<template v-if="state\.mov !== 'year'">/);
+    expect(card).toContain('{{ movementsEmptyText }}');
+  });
+
+  it('shows an error banner with Retry and a skeleton while the grid loads', () => {
+    expect(grid).toMatch(/class="pr-banner is-danger[^"]*"[^>]*role="alert"|role="alert"[^>]*class="pr-banner is-danger/);
+    expect(grid).toContain('@click="retryYearGrid"');
+    expect(grid).toMatch(/aria-busy="true"/);
+  });
+
+  it('draws a table with column headers, the Today label and a scrolling container', () => {
+    expect(gridAt).toBeGreaterThan(-1);
+    expect(grid).toMatch(/<div[^>]*class="pr-yg-scroll">\s*<table/);
+    for (const t of ['Deal', 'Client', 'Fee']) expect(grid, t).toMatch(new RegExp('<th[^>]*scope="col"[^>]*>' + t + '</th>'));
+    const month = tag(/<th[^>]*v-for="m in gridModel\.months"[^>]*>/, grid);
+    expect(month).toContain('scope="col"');
+    expect(month).toMatch(/is-today.*m\.isToday|m\.isToday.*is-today/);
+    expect(grid).toContain('{{ m.label }}');
+  });
+
+  it('gives each row a row header with a button that opens the drawer, and makes the row clickable', () => {
+    const tr = tag(/<tr[^>]*v-for="r in gridModel\.rows"[^>]*>/, grid);
+    expect(tr).toContain('@click="openGridRow(r.costGridId, $event)"');
+    expect(tr).not.toContain('role=');
+    const th = tag(/<th scope="row"[^>]*>[\s\S]*?<\/th>/, grid);
+    const btn = tag(/<button[^>]*>/, th);
+    expect(btn).toContain('type="button"');
+    expect(btn).toContain('@click.stop="openDeal(r.costGridId, $event)"');
+    expect(th).toContain('{{ r.name }}');
+  });
+
+  it('draws stage pills on the stage classes, a fee changed dot, a dash and a hatched cell, all as text bindings', () => {
+    expect(grid).toMatch(/class="pr-yg-pill"[^>]*:class="stageClass\(c\.stage\)"|:class="stageClass\(c\.stage\)"[^>]*class="pr-yg-pill"/);
+    expect(grid).toContain("c.kind === 'stage'");
+    expect(grid).toContain("c.kind === 'absent'");
+    expect(grid).toContain("c.kind === 'before'");
+    expect(grid).toContain('Blank: before the deal entered the pipeline');
+    expect(grid).toContain('class="pr-yg-hatch"');
+    expect(grid).toContain('pr-yg-dot');
+    expect(grid).toContain('v-if="c.feeChanged"');
+    expect(grid).toContain('{{ c.short }}');
+    expect(grid).toContain(':title="c.title"');
+    expect(grid).toContain('{{ r.feeText }}');
+    expect(grid).toContain('{{ r.clientName }}');
+    expect(page).not.toContain('v-html');
+  });
+
+  it('styles the grid on tokens: sticky Deal column, scrolling container, pills, hatch, Today tint', () => {
+    expect(css).toMatch(/\.pr-yg-scroll\s*\{[^}]*overflow-x:\s*auto/);
+    expect(css).toMatch(/\.pr-yg-deal\s*\{[^}]*position:\s*sticky;[^}]*left:\s*0/);
+    for (const s of ['sip', 'expected', 'anticipated', 'committed', 'canceled']) {
+      expect(css, s).toMatch(new RegExp('\\.pr-yg-pill\\.is-' + s + '\\s*\\{[^}]*var\\(--pipeline-' + s + '-bg\\)[^}]*var\\(--pipeline-' + s + '-color\\)'));
+    }
+    expect(css).toMatch(/\.pr-yg-hatch\s*\{[^}]*repeating-linear-gradient\(135deg[^}]*var\(--border/);
+    expect(css).toMatch(/color-mix\(in srgb, var\(--brand-magenta\)/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it('keeps the screen-reader text inside the scrolling container and the Today header tinted over its strip with an AA colour', () => {
+    expect(css).toMatch(/\.pr-yg-scroll\s*\{[^}]*position:\s*relative/);
+    expect(css).toMatch(/(^|\n)\.pr-yg-controls \.pr-listbox \{[^}]*min-width:\s*240px/);
+    expect(css).toMatch(/\.pr-yg-table thead \.pr-yg-month\.is-today\s*\{[^}]*color:\s*var\(--brand-magenta-active\)[^}]*color-mix\(in srgb, var\(--brand-magenta\) 6%, var\(--surface-light\)\)/);
+  });
+
+  it('keeps the Deal column padding out of reach of the table-wide cell padding, and has no dead is-left row class', () => {
+    expect(css).toMatch(/(^|\n)\.pr-yg-table \.pr-yg-deal \{[^}]*padding-left: 18px/);
+    expect(css).toMatch(/@media \(max-width: 767\.98px\) \{[^@]*\.pr-yg-table \.pr-yg-deal \{[^}]*padding-left: 16px/);
+    expect(page).not.toContain('is-left');
+  });
+
+  it('aligns Fee right and the month cells centre with a selector that beats the table-wide left alignment', () => {
+    expect(css).toMatch(/\.pr-yg-table th, \.pr-yg-table td \{[^}]*text-align: left/);
+    expect(css).toMatch(/(^|\n)\.pr-yg-table \.pr-yg-fee \{[^}]*text-align: right/);
+    expect(css).toMatch(/(^|\n)\.pr-yg-table \.pr-yg-month, \.pr-yg-table \.pr-yg-cell \{[^}]*text-align: center/);
+    expect(css).not.toMatch(/(^|\n)\.pr-yg-(fee|month|cell)\b[^{]*\{[^}]*text-align/);
+  });
+
+  it('asks for the grid when the view opens, on load with mov=year, and keeps the sort and filter state for the next task', () => {
+    expect(script).toContain("if (state.mov === 'year') this.loadYearGrid(state.year)");
+    expect(script).toContain("gridSort: 'stage'");
+    expect(script).toContain('gridStages: []');
+    expect(script).toContain('gridClient: null');
+    expect(script).toContain('window.yearGridRows(');
+    expect(script).toContain('Api.pipelineReporting.yearGrid(');
+  });
+
+  it('has a Sort by menu, Stage checkboxes, a Client menu, the count and Clear filters above the grid', () => {
+    const bar = grid.slice(grid.indexOf('pr-yg-controls'), grid.indexOf('class="pr-yg-scroll"'));
+    expect(bar).toContain('Sort by');
+    expect(bar).toContain("toggleMenu('gsort')");
+    expect(bar).toContain('v-for="o in gridSortOptions"');
+    expect(bar).toContain('@click="setGridSort(o.key)"');
+    expect(bar).toContain('role="group"');
+    expect(bar).toContain('v-for="s in gridStageOptions"');
+    expect(bar).toContain('type="checkbox"');
+    expect(bar).toContain(':checked="gridStageOn(s.key)"');
+    expect(bar).toContain('@change="toggleGridStage(s.key)"');
+    expect(bar).toContain("toggleMenu('gclient')");
+    expect(bar).toContain('All clients');
+    expect(bar).toContain('v-for="c in gridModel.clients"');
+    expect(bar).toContain('@click="selectGridClient(c.id)"');
+    expect(bar).toContain('{{ gridModel.shown }} of {{ gridModel.total }} deals');
+    expect(bar).toContain('@click="clearGridFilters"');
+    expect(bar).toContain('Clear filters');
+    expect(bar).toContain('{{ c.name }}');
+  });
+
+  it('says why the grid is empty, and shows the no-snapshot sentence above the grid', () => {
+    expect(grid).toContain('{{ gridNoSnapshotText }}');
+    expect(grid.indexOf('gridNoSnapshotText')).toBeLessThan(grid.indexOf('class="pr-yg-scroll"'));
+    expect(grid).toContain('No deals in {{ state.year }}.');
+    expect(grid).toContain('No deals match the filters.');
+    expect(grid).toMatch(/v-if="gridModel\.rows\.length"[^>]*class="pr-yg-scroll"|class="pr-yg-scroll"[^>]*v-if="gridModel\.rows\.length"/);
+  });
+
+  it('drops Client and Fee from the table on a phone and puts them in the name title, with compact pills', () => {
+    expect(grid).toMatch(/<th v-if="!phone" scope="col" class="pr-yg-client">Client<\/th>/);
+    expect(grid).toMatch(/<th v-if="!phone" scope="col" class="pr-yg-fee">Fee<\/th>/);
+    expect(grid).toMatch(/<td v-if="!phone" class="pr-yg-client">/);
+    expect(grid).toMatch(/<td v-if="!phone" class="pr-yg-fee">/);
+    expect(grid).toContain("phone ? r.name + ' · ' + r.clientName + ' · ' + r.feeText : r.name");
+    expect(grid).toContain('{{ c.compact }}');
+    expect(grid).toContain('{{ c.short }}');
+    expect(css).toMatch(/@media \(max-width: 767\.98px\) \{[^@]*\.pr-yg-controls[^@]*\.pr-yg-deal/);
+  });
+
+  it('keeps sort and filters out of the URL', () => {
+    expect(script).not.toMatch(/gridSort[^\n]*syncUrl|syncUrl[^\n]*gridSort/);
+    expect(readFileSync('js/lib/pipeline-reporting-view.js', 'utf8')).not.toMatch(/gridSort|gridStages|gridClient/);
+  });
+
+  it('bumps the stylesheet and the page script', () => {
+    expect(raw).toMatch(/css\/pipeline-reporting\.css\?v=(1[1-9]|[2-9]\d)"/);
+    expect(raw).toMatch(/js\/pages\/pipeline-reporting\.js\?v=(1[4-9]|[2-9]\d)"/);
+  });
+});
+
+describe('pipeline-reporting Movements over the year behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  const apiStub = {};
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, apiStub);
+    return o;
+  };
+  const grid = (year, over = {}) => ({
+    year,
+    months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, source: i === 11 ? 'today' : null })),
+    deals: [{ costGridId: 'cg-1', name: 'AURORA', clientId: 'c1', clientName: 'Acme', currency: 'EUR',
+      current: { stage: 'Committed', feeEur: 84000, month: 12 }, cells: Array.from({ length: 12 }, (_, i) => (i === 11 ? { stage: 'Committed', feeOriginal: 84000, feeEur: 84000, feeChanged: false } : null)) }],
+    ...over,
+  });
+  const state = (over = {}) => ({ year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'overview', mov: 'between', evo: { view: 'stacked', mix: false, onRequest: false, lost: false }, ...over });
+  function instance(extra = {}) {
+    const ctx = {
+      state: state(), syncUrl: vi.fn(), _lastUrl: { year: 2026 }, currencies: [],
+      yearGrid: { year: null, loading: false, error: null, data: null },
+      _yearGrids: new Map(), _yearToken: 0, gridSort: 'stage', gridStages: [], gridClient: null,
+      drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },
+      _historyCache: new Map(), _dealToken: 0, $refs: {}, $nextTick: (f) => f(),
+      ...extra,
+    };
+    for (const [k, f] of Object.entries(opts.methods)) if (!(k in ctx)) ctx[k] = f.bind(ctx);
+    return ctx;
+  }
+  beforeEach(async () => {
+    await import('./pipeline-year-grid.js');
+    opts = loadOpts();
+    apiStub.pipelineReporting = { yearGrid: vi.fn(async (y) => grid(y)), dealHistory: vi.fn() };
+  });
+
+  it('setMovView writes the state and the URL, and loads the grid for Over the year only', () => {
+    const ctx = instance({ loadYearGrid: vi.fn() });
+    ctx.setMovView('year');
+    expect(ctx.state.mov).toBe('year');
+    expect(ctx._lastUrl.mov).toBe('year');
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    expect(ctx.loadYearGrid).toHaveBeenCalledWith(2026);
+    ctx.setMovView('between');
+    expect(ctx.state.mov).toBe('between');
+    expect(ctx.loadYearGrid).toHaveBeenCalledTimes(1);
+    ctx.setMovView('between');
+    ctx.setMovView('weekly');
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it('currentUrl carries mov only for Over the year', () => {
+    expect(opts.methods.currentUrl.call({ state: state({ mov: 'year' }) }).mov).toBe('year');
+    expect(opts.methods.currentUrl.call({ state: state() }).mov).toBeNull();
+  });
+
+  it('asks the server once per year and serves a return to the same year from the cache', async () => {
+    const ctx = instance();
+    await ctx.loadYearGrid(2026);
+    expect(ctx.yearGrid).toMatchObject({ year: 2026, loading: false, error: null });
+    expect(ctx.yearGrid.data.year).toBe(2026);
+    await ctx.loadYearGrid(2025);
+    expect(ctx.yearGrid.year).toBe(2025);
+    await ctx.loadYearGrid(2026);
+    expect(ctx.yearGrid.year).toBe(2026);
+    expect(apiStub.pipelineReporting.yearGrid).toHaveBeenCalledTimes(2);
+    expect(apiStub.pipelineReporting.yearGrid.mock.calls.map(c => c[0])).toEqual([2026, 2025]);
+  });
+
+  it('shows the loading state while the request runs', async () => {
+    let release;
+    apiStub.pipelineReporting.yearGrid = vi.fn(() => new Promise(r => { release = () => r(grid(2026)); }));
+    const ctx = instance();
+    const p = ctx.loadYearGrid(2026);
+    expect(ctx.yearGrid).toMatchObject({ year: 2026, loading: true, error: null, data: null });
+    release();
+    await p;
+    expect(ctx.yearGrid.loading).toBe(false);
+  });
+
+  it('a failed request is a banner state, is not cached, and Retry asks again', async () => {
+    apiStub.pipelineReporting.yearGrid = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(grid(2026));
+    const ctx = instance();
+    await ctx.loadYearGrid(2026);
+    expect(ctx.yearGrid).toMatchObject({ year: 2026, loading: false, data: null });
+    expect(ctx.yearGrid.error).toBeTruthy();
+    await ctx.retryYearGrid();
+    expect(ctx.yearGrid.error).toBeNull();
+    expect(ctx.yearGrid.data.year).toBe(2026);
+    expect(apiStub.pipelineReporting.yearGrid).toHaveBeenCalledTimes(2);
+  });
+
+  it('discards the answer of a year that was replaced meanwhile', async () => {
+    const release = {};
+    apiStub.pipelineReporting.yearGrid = vi.fn((y) => new Promise(r => { release[y] = () => r(grid(y)); }));
+    const ctx = instance();
+    const first = ctx.loadYearGrid(2025);
+    const second = ctx.loadYearGrid(2026);
+    release[2026]();
+    await second;
+    release[2025]();
+    await first;
+    expect(ctx.yearGrid.year).toBe(2026);
+    expect(ctx.yearGrid.data.year).toBe(2026);
+  });
+
+  it('an answer asked before a write is neither cached nor drawn', async () => {
+    let release;
+    apiStub.pipelineReporting.yearGrid = vi.fn(() => new Promise(r => { release = () => r(grid(2026)); }));
+    const ctx = instance({ _snapshotCache: new Map(), _readingCache: new Map(), targets: {} });
+    const p = ctx.loadYearGrid(2026);
+    ctx.invalidateAfterWrite();
+    release();
+    await p;
+    expect(ctx._yearGrids.size).toBe(0);
+    expect(ctx.yearGrid.data).toBeNull();
+  });
+
+  it('drops the Client filter when the loaded grid no longer has that client', () => {
+    const ctx = instance({ gridClient: 'c9', gridModel: { clients: [{ id: 'c1', name: 'Acme' }] } });
+    ctx.dropGoneGridClient();
+    expect(ctx.gridClient).toBeNull();
+    const kept = instance({ gridClient: 'c1', gridModel: { clients: [{ id: 'c1', name: 'Acme' }] } });
+    kept.dropGoneGridClient();
+    expect(kept.gridClient).toBe('c1');
+  });
+
+  it('takes the year of the grid sentences from the date of the live reading, and the Evolution sentence from currentYear like its chart', () => {
+    const near = (year, todayIso) => ({ state: state({ year }), currentYear: 2025, todayIso, gridModel: { months: Array.from({ length: 12 }, () => ({ source: null })) } });
+    expect(opts.computed.gridNoSnapshotText.call(near(2026, '2026-01-01'))).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
+    expect(opts.computed.gridNoSnapshotText.call(near(2026, '2025-12-31'))).toBe('2026 has not started yet.');
+    expect(opts.computed.evoEmptyText.call({ series: { months: [{ source: null }] }, state: { year: 2026 }, currentYear: 2025, todayIso: '2026-01-01' })).toBe('2026 has not started yet.');
+  });
+
+  it('leaves the gap between Evolution and Movements to the panel gap', () => {
+    expect(css).not.toContain('.pr-overview-mv');
+    expect(css).toMatch(/\.pr-panel\s*\{[^}]*gap:\s*14px/);
+    expect(css).toMatch(/\.pr-overview\s*\{[^}]*gap:\s*14px/);
+    const at = page.indexOf('<!-- movements -->');
+    expect(page.slice(at, at + 500)).not.toContain('pr-overview-mv');
+  });
+
+  it('keeps the Movements card mounted while the Overview reloads under Over the year', () => {
+    expect(opts.computed.keepYearGrid.call({ state: state({ mov: 'year' }), gridModel: { rows: [] } })).toBe(true);
+    expect(opts.computed.keepYearGrid.call({ state: state({ mov: 'between' }), gridModel: { rows: [] } })).toBe(false);
+    expect(opts.computed.keepYearGrid.call({ state: state({ mov: 'year' }), gridModel: null })).toBe(false);
+    const at = page.indexOf('<!-- movements -->');
+    expect(page.slice(at, at + 400)).toContain('v-if="!error && (now || (loading && keepYearGrid))"');
+    expect(page.slice(page.indexOf('<!-- Overview body'), at)).not.toContain('class="pr-card pr-movements"');
+  });
+
+  it('a write drops the cached grids', () => {
+    const ctx = instance({ _snapshotCache: new Map(), _readingCache: new Map(), targets: {} });
+    ctx._yearGrids.set(2026, grid(2026));
+    ctx.invalidateAfterWrite();
+    expect(ctx._yearGrids.size).toBe(0);
+  });
+
+  it('a change of year with Over the year asks for the new year', async () => {
+    await import('./pipeline-year.js');
+    await import('./pipeline-reporting-view.js');
+    window.storePipelineYear = vi.fn();
+    window.readStoredPipelineYear = () => null;
+    const reading = { asOf: '2026-12-22', weights: {}, stages: {} };
+    apiStub.currencies = { active: async () => [{ code: 'EUR' }] };
+    apiStub.pipelineYears = { list: async () => [{ id: 'y26', year: 2026, active: true }, { id: 'y25', year: 2025, active: true }], targets: async () => [] };
+    apiStub.pipelineReporting.snapshots = vi.fn(async () => ({ snapshots: [], failedMonthEnd: null }));
+    apiStub.pipelineReporting.reading = vi.fn(async () => reading);
+    apiStub.pipelineReporting.deals = vi.fn(async () => ({ deals: [] }));
+    const ctx = instance({
+      _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
+      years: [], snapshots: [], targets: {}, expanded: {}, closeMenu: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+      state: state({ mov: 'year' }),
+    });
+    await ctx.load({ year: 2026, mov: 'year' });
+    expect(apiStub.pipelineReporting.yearGrid).toHaveBeenCalledTimes(1);
+    expect(apiStub.pipelineReporting.yearGrid).toHaveBeenLastCalledWith(2026);
+    await ctx.selectYear(2025);
+    expect(apiStub.pipelineReporting.yearGrid).toHaveBeenCalledTimes(2);
+    expect(apiStub.pipelineReporting.yearGrid).toHaveBeenLastCalledWith(2025);
+    // Between dates never asks
+    apiStub.pipelineReporting.yearGrid.mockClear();
+    ctx.state = { ...ctx.state, mov: 'between' };
+    await ctx.load({ year: 2025 });
+    expect(apiStub.pipelineReporting.yearGrid).not.toHaveBeenCalled();
+  });
+
+  it('gridModel reads the loaded year with the default sort and filters, and is empty for another year', () => {
+    const base = { state: state(), currencies: [], gridSort: 'stage', gridStages: [], gridClient: null };
+    const loaded = { ...base, yearGrid: { year: 2026, loading: false, error: null, data: grid(2026) } };
+    const m = opts.computed.gridModel.call(loaded);
+    expect(m.months).toHaveLength(12);
+    expect(m.rows.map(r => r.name)).toEqual(['AURORA']);
+    expect(opts.computed.gridModel.call({ ...base, yearGrid: { year: 2025, loading: false, error: null, data: grid(2025) } })).toBeNull();
+    expect(opts.computed.gridModel.call({ ...base, yearGrid: { year: null, loading: false, error: null, data: null } })).toBeNull();
+  });
+
+  it('a row click opens the drawer through the row button, and a deal that answers 404 leaves the grid as it is', async () => {
+    apiStub.pipelineReporting.dealHistory = vi.fn().mockRejectedValue(Object.assign(new Error('Deal not found'), { status: 404 }));
+    const ctx = instance({ yearGrid: { year: 2026, loading: false, error: null, data: grid(2026) } });
+    document.body.innerHTML = '<table><tr id="row"><th><button class="pr-yg-open">AURORA</button></th></tr></table>';
+    const before = ctx.yearGrid;
+    const dataBefore = before.data;
+    await ctx.openGridRow('cg-1', { currentTarget: document.getElementById('row') });
+    expect(apiStub.pipelineReporting.dealHistory).toHaveBeenCalledWith('cg-1');
+    expect(ctx._drawerOrigin).toBe(document.querySelector('.pr-yg-open'));
+    expect(ctx.drawer.error).toBe('Deal not found');
+    expect(ctx.yearGrid).toBe(before);
+    expect(ctx.yearGrid.data).toBe(dataBefore);
+    expect(ctx.yearGrid.error).toBeNull();
+    expect(opts.computed.gridModel.call({ ...ctx, state: state(), currencies: [] }).rows).toHaveLength(1);
+  });
+
+  // three deals: a Committed (Acme), an Expected (Beta, 2 months), a SIP with no client that left the year
+  const multi = () => {
+    const mk = (n, stage, fee) => ({ stage, feeOriginal: fee, feeEur: fee, feeChanged: false });
+    const cells = (list) => Array.from({ length: 12 }, (_, i) => list[i] || null);
+    return {
+      year: 2026,
+      months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, source: i < 3 ? 'snapshot' : null })),
+      deals: [
+        { costGridId: 'a', name: 'Alpha', clientId: 'c1', clientName: 'Acme', currency: 'EUR', current: { stage: 'Committed', feeEur: 50000, month: 3 }, cells: cells([mk(0, 'Committed', 50000), mk(0, 'Committed', 50000), mk(0, 'Committed', 50000)]) },
+        { costGridId: 'b', name: 'Beta', clientId: 'c2', clientName: 'Zed', currency: 'EUR', current: { stage: 'Expected', feeEur: 90000, month: 3 }, cells: cells([null, mk(0, 'SIP', 90000), mk(0, 'Expected', 90000)]) },
+        { costGridId: 'c', name: 'Gamma', clientId: null, clientName: null, currency: 'EUR', current: { stage: 'SIP', feeEur: 10000, month: 1 }, cells: cells([mk(0, 'SIP', 10000)]) },
+      ],
+    };
+  };
+  const model = (ctx) => opts.computed.gridModel.call({ state: state(), currencies: [], yearGrid: { year: 2026, loading: false, error: null, data: multi() }, gridSort: ctx.gridSort, gridStages: ctx.gridStages, gridClient: ctx.gridClient });
+
+  it('offers the four sorts, the five stages with Lost and Left the year, and sorts by each', () => {
+    const ctx = instance();
+    const sortOpts = opts.computed.gridSortOptions.call(ctx);
+    expect(sortOpts.map(o => o.label)).toEqual(['Current stage', 'Fee', 'Months in stage', 'Name']);
+    expect(opts.computed.gridStageOptions.call(ctx).map(o => o.label)).toEqual(['SIP', 'Expected', 'Anticipated', 'Committed', 'Lost', 'Left the year']);
+    expect(model(ctx).rows.map(r => r.name)).toEqual(['Alpha', 'Beta', 'Gamma']);
+    ctx.setGridSort('fee');
+    expect(ctx.gridSort).toBe('fee');
+    expect(model(ctx).rows.map(r => r.name)).toEqual(['Beta', 'Alpha', 'Gamma']);
+    ctx.setGridSort('months');
+    expect(model(ctx).rows.map(r => r.name)).toEqual(['Alpha', 'Beta', 'Gamma']);
+    ctx.setGridSort('name');
+    expect(model(ctx).rows.map(r => r.name)).toEqual(['Alpha', 'Beta', 'Gamma']);
+    ctx.setGridSort('bogus');
+    expect(ctx.gridSort).toBe('name');
+    expect(opts.computed.gridSortLabel.call(ctx)).toBe('Name');
+  });
+
+  it('Stage checkboxes start all ticked, untick narrow the rows, and re-ticking everything is the default again', () => {
+    const ctx = instance();
+    const on = (k) => ctx.gridStageOn(k);
+    expect(['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled', 'left'].every(on)).toBe(true);
+    ctx.toggleGridStage('left');
+    expect(on('left')).toBe(false);
+    expect(on('Committed')).toBe(true);
+    expect(model(ctx).rows.map(r => r.name)).toEqual(['Alpha', 'Beta']);
+    ctx.toggleGridStage('Committed');
+    expect(model(ctx).rows.map(r => r.name)).toEqual(['Beta']);
+    ctx.toggleGridStage('Committed');
+    ctx.toggleGridStage('left');
+    expect(ctx.gridStages).toEqual([]);
+    expect(model(ctx).shown).toBe(3);
+  });
+
+  it('unticking the last stage shows no deal, not all of them', () => {
+    const ctx = instance();
+    for (const k of ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled', 'left']) ctx.toggleGridStage(k);
+    expect(model(ctx)).toMatchObject({ shown: 0, total: 3 });
+    expect(['SIP', 'left'].some(k => ctx.gridStageOn(k))).toBe(false);
+  });
+
+  it('the Client menu filters by client, No client included, and Clear filters restores the default', () => {
+    const ctx = instance({ gridClient: null });
+    expect(model(ctx).clients.map(c => c.name)).toEqual(['Acme', 'Zed', 'No client']);
+    ctx.selectGridClient('c2');
+    expect(model(ctx).rows.map(r => r.name)).toEqual(['Beta']);
+    ctx.selectGridClient('none');
+    expect(model(ctx).rows.map(r => r.name)).toEqual(['Gamma']);
+    ctx.toggleGridStage('left');
+    expect(model(ctx)).toMatchObject({ shown: 0, total: 3 });
+    expect(opts.computed.gridFiltered.call(ctx)).toBe(true);
+    ctx.setGridSort('fee');
+    ctx.clearGridFilters();
+    expect(ctx.gridClient).toBeNull();
+    expect(ctx.gridStages).toEqual([]);
+    expect(ctx.gridSort).toBe('fee');
+    expect(opts.computed.gridFiltered.call(ctx)).toBe(false);
+    expect(model(ctx).shown).toBe(3);
+  });
+
+  it('the menu buttons say the current choice', () => {
+    const ctx = instance({ gridClient: 'c2' });
+    const m = model(ctx);
+    const view = { gridClient: 'c2', gridModel: m };
+    expect(opts.computed.gridClientLabel.call(view)).toBe('Zed');
+    expect(opts.computed.gridClientLabel.call({ gridClient: null, gridModel: m })).toBe('All clients');
+    expect(opts.computed.gridClientLabel.call({ gridClient: 'none', gridModel: m })).toBe('No client');
+  });
+
+  it('a year change drops the client filter of the year left', async () => {
+    const ctx = instance({ gridClient: 'c2' });
+    await ctx.loadYearGrid(2026);
+    expect(ctx.gridClient).toBeNull();
+  });
+
+  it('says what a year without month-end snapshots lacks, with the E1 sentences', () => {
+    const none = (year) => ({ state: state({ year }), currentYear: 2026, gridModel: { months: Array.from({ length: 12 }, () => ({ source: null })) } });
+    expect(opts.computed.gridNoSnapshotText.call(none(2026))).toBe('No month-end snapshot of 2026 yet. Months fill in as each month ends.');
+    expect(opts.computed.gridNoSnapshotText.call(none(2027))).toBe('2027 has not started yet.');
+    expect(opts.computed.gridNoSnapshotText.call(none(2025))).toBe('No month-end snapshot of 2025.');
+    const withSnap = { ...none(2026), gridModel: { months: [{ source: 'snapshot' }, { source: null }] } };
+    expect(opts.computed.gridNoSnapshotText.call(withSnap)).toBe('');
+    expect(opts.computed.gridNoSnapshotText.call({ ...none(2026), gridModel: null })).toBe('');
   });
 });
 

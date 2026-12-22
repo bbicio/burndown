@@ -6,6 +6,7 @@ const { pool, query } = require('../db/client');
 const { withTransaction } = require('../db/transaction');
 const { potVersionsCte } = require('../lib/pot-fee-sql');
 const { todayInRome } = require('../lib/dates');
+const { buildYearGrid } = require('../lib/pipeline-year-grid');
 const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const {
   targetInForce, coverage, toBeIdentified, lastMonthEnd, isLate, aggregateDeals,
@@ -213,6 +214,29 @@ async function readDeals({ year, snapshotId }, db = pool) {
   return rows.map(dealOf);
 }
 
+// The data behind "Movements over the year" (spec 2026-12-22-pipeline-reporting-e2-year-grid §3): the month-end
+// snapshots of the year with their deal rows of that pipeline year, and the live rows, through buildYearGrid.
+// asOf reaches the pivot as 'YYYY-MM-DD' and takenAt as an ISO string, never as a Date.
+async function readYearGrid(year) {
+  const yearRow = (r) => ({ ...dealOf(r), pipelineYear: r.pipeline_year });
+  const { rows: heads } = await query(
+    `SELECT s.id, to_char(s.as_of, 'YYYY-MM-DD') AS as_of, s.taken_at FROM pipeline_snapshots s
+     WHERE s.kind = 'month_end' AND s.as_of >= make_date($1, 1, 1) AND s.as_of <= make_date($1, 12, 31)
+     ORDER BY s.as_of`, [year]);
+  const byId = new Map(heads.map((h) => [h.id, []]));
+  if (heads.length) {
+    const { rows } = await query(
+      `SELECT * FROM pipeline_snapshot_deals WHERE snapshot_id = ANY($1::uuid[]) AND pipeline_year = $2`,
+      [heads.map((h) => h.id), year]);
+    for (const r of rows) byId.get(r.snapshot_id).push(yearRow(r));
+  }
+  const { rows: liveRows } = await query(`SELECT d.* FROM (${dealRowsSql()}) d WHERE d.pipeline_year = $1`, [year]);
+  const monthEnds = heads.map((h) => ({
+    snapshotId: h.id, asOf: h.as_of, takenAt: new Date(h.taken_at).toISOString(), rows: byId.get(h.id),
+  }));
+  return buildYearGrid({ year, todayIso: todayInRome(), monthEnds, live: liveRows.map(yearRow) });
+}
+
 async function targetAt(year, date) {
   const { rows } = await query(
     `SELECT t.amount, to_char(t.effective_date, 'YYYY-MM-DD') AS "effectiveDate", t.entered_at AS "enteredAt"
@@ -374,5 +398,5 @@ async function readDealHistory(costGridId) {
 
 module.exports = {
   readDealHistory, dealRowsSql, takeSnapshot, takeOnRequest, takeMonthEnd, monthEndState, listSnapshots, snapshotItem, snapshotHeader,
-  readDeals, readReading, phasingRowsFor, readPhasing,
+  readDeals, readReading, phasingRowsFor, readPhasing, readYearGrid,
 };

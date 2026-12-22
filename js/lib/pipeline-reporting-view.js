@@ -21,6 +21,7 @@ export function parseReportingUrl(search) {
     mix: p.get('mix'),
     ondemand: p.get('ondemand'),
     lost: p.get('lost'),
+    mov: p.get('mov'),
   };
 }
 
@@ -62,7 +63,8 @@ export function resolveReportingState({ url, years, snapshots, storedYear, curre
     onRequest: u.ondemand === '1',
     lost: u.lost === '1',
   };
-  return { year, asOf, compare, reading, tab, evo };
+  const mov = u.mov === 'year' ? 'year' : 'between';
+  return { year, asOf, compare, reading, tab, evo, mov };
 }
 
 export function reportingSearch(state, snapshots) {
@@ -80,6 +82,7 @@ export function reportingSearch(state, snapshots) {
     if (evo.onRequest) parts.push('ondemand=1');
     if (evo.lost) parts.push('lost=1');
   }
+  if (state.mov === 'year') parts.push('mov=year');
   return '?' + parts.join('&');
 }
 

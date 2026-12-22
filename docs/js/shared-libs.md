@@ -12,7 +12,7 @@ The `Api.*` namespace and the `apiFetch` wrapper. On a 401 it redirects to the l
 
 The write methods of `Api.clients`, `Api.clientGroups`, `Api.pipelineYears`, `Api.pots` and `Api.currencies` were removed on 2026-11-19 (save-contract cycle 6): the master-data pages, `js/clients.js` and project-config's client modal write with `apiSave`; their read methods stay.
 
-`Api.pipelineReporting` has four read methods: `snapshots(year)` (`GET /pipeline-snapshots?year=`), `reading(year, asOf)` and `deals(year, asOf)` (`GET /pipeline-reporting/reading|deals?year=&asOf=`), `dealHistory(costGridId)` (`GET /pipeline-reporting/deal-history?costGridId=`), every parameter encoded with `encodeURIComponent`. Response shapes: [docs/api/pipeline-snapshots.md](../api/pipeline-snapshots.md).
+`Api.pipelineReporting` has read methods only: `snapshots(year)` (`GET /pipeline-snapshots?year=`), `reading(year, asOf)` and `deals(year, asOf)` (`GET /pipeline-reporting/reading|deals?year=&asOf=`), `dealHistory(costGridId)` (`GET /pipeline-reporting/deal-history?costGridId=`), `yearGrid(year)` (`GET /pipeline-reporting/year-grid?year=`), every parameter encoded with `encodeURIComponent`. Response shapes: [docs/api/pipeline-snapshots.md](../api/pipeline-snapshots.md).
 
 `Api.auth.rectificationRequest(message)` and `Api.appSettings.privacyContact()` (2026-11, My profile page) back `profile.html`; `Api.auth.updateProfile` was removed with `PATCH /api/auth/profile`.
 

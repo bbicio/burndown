@@ -6,13 +6,14 @@ const src = readFileSync(join(process.cwd(), 'js/api.js'), 'utf8');
 const block = src.match(/pipelineReporting:\s*\{([\s\S]*?)\n  \},/);
 
 describe('Api.pipelineReporting', () => {
-  it('declares the four GET methods with apiFetch only and no method option', () => {
+  it('declares the GET methods with apiFetch only and no method option', () => {
     expect(block).not.toBeNull();
     const body = block[1];
-    for (const name of ['snapshots', 'reading', 'deals', 'dealHistory']) {
+    const names = ['snapshots', 'reading', 'deals', 'dealHistory', 'yearGrid'];
+    for (const name of names) {
       expect(body, name).toMatch(new RegExp('\\b' + name + ':\\s*\\('));
     }
-    expect((body.match(/apiFetch\(/g) || []).length).toBe(4);
+    expect((body.match(/apiFetch\(/g) || []).length).toBe(names.length);
     expect(body).not.toMatch(/method\s*:/);
     expect(body).not.toMatch(/\bfetch\(/);
   });
@@ -22,6 +23,7 @@ describe('Api.pipelineReporting', () => {
     expect(body).toContain('/pipeline-reporting/reading?year=');
     expect(body).toContain('/pipeline-reporting/deals?year=');
     expect(body).toContain('/pipeline-reporting/deal-history?costGridId=');
+    expect(body).toContain('/pipeline-reporting/year-grid?year=');
   });
   it('dealHistory encodes the cost grid id', () => {
     const calls = [];
@@ -32,7 +34,7 @@ describe('Api.pipelineReporting', () => {
   });
   it('encodes every parameter with encodeURIComponent', () => {
     const body = block[1];
-    expect((body.match(/encodeURIComponent\(year\)/g) || []).length).toBe(3);
+    expect((body.match(/encodeURIComponent\(year\)/g) || []).length).toBe(4);
     expect((body.match(/encodeURIComponent\(asOf\)/g) || []).length).toBe(2);
     expect(body).not.toMatch(/\$\{(?!encodeURIComponent)/);
   });
