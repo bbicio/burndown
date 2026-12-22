@@ -210,6 +210,7 @@ const Api = {
     reading:   (year, asOf)   => apiFetch(`/pipeline-reporting/reading?year=${encodeURIComponent(year)}&asOf=${encodeURIComponent(asOf)}`),
     deals:     (year, asOf)   => apiFetch(`/pipeline-reporting/deals?year=${encodeURIComponent(year)}&asOf=${encodeURIComponent(asOf)}`),
     dealHistory: (costGridId) => apiFetch('/pipeline-reporting/deal-history?costGridId=' + encodeURIComponent(costGridId)),
+    yearGrid:  (year)         => apiFetch(`/pipeline-reporting/year-grid?year=${encodeURIComponent(year)}`),
   },
 
   stageWeights: {

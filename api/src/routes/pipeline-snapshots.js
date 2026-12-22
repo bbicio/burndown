@@ -113,6 +113,15 @@ router.get('/pipeline-reporting/phasing', requireAuth, requireAdmin, async (req,
   } catch (e) { next(e); }
 });
 
+// GET /api/pipeline-reporting/year-grid?year=Y (spec 2026-12-22-pipeline-reporting-e2-year-grid §3)
+router.get('/pipeline-reporting/year-grid', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const err = yearError(req.query.year);
+    if (err) return res.status(400).json({ error: err });
+    res.json(await snapshots.readYearGrid(Number(req.query.year)));
+  } catch (e) { next(e); }
+});
+
 // GET /api/pipeline-reporting/deal-history?costGridId=<uuid> (spec 2026-12-21-pipeline-reporting-c5 §5.1)
 router.get('/pipeline-reporting/deal-history', requireAuth, requireAdmin, async (req, res, next) => {
   try {

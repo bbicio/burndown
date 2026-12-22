@@ -1171,6 +1171,7 @@ Append-only, no `PUT`/`PATCH`/`DELETE`; detail in `docs/api/pipeline-snapshots.m
 | GET | /api/pipeline-reporting/reading?year=&asOf= | admin | Per-stage counts and totals, `total`, `weighted`, target in force at `asOf`, `coverage`, `toBeIdentified`; `asOf` = `today` or a snapshot id (`404` otherwise) |
 | GET | /api/pipeline-reporting/deals?year=&asOf= | admin | The deal rows of a snapshot or live, Canceled included |
 | GET | /api/pipeline-reporting/deal-history?costGridId= | admin | One proposal's history: stage changes from the change log, its snapshot rows, the live deal (`current`, `null` out of the pipeline), POT, in-stage-since; `400` for a non-UUID id, `404` when nothing is known |
+| GET | /api/pipeline-reporting/year-grid?year= | admin | The Movements-over-the-year grid: twelve months (month-end snapshot, or live for today's month while it has none) and one row per deal of the pipeline year with its stage and fee per month; `400` for a bad `year` |
 | GET | /api/pipeline-reporting/phasing?year=&asOf=&kind= | admin | Monthly phasing of the year's proposals (`kind=proposal`) or projects (`kind=project`) as of a snapshot or today, Canceled listed but out of the totals; `400` for a bad `year`/`kind`, `404` for an unknown `asOf` |
 
 ### Client Groups

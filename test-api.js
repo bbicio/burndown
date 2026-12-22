@@ -1203,6 +1203,23 @@ async function testDealHistory() {
   ok(snap.status === 201 && se?.stage === 'Expected' && se?.kind === 'on_request' && typeof se?.weight === 'number',
     `SNP-22 the history has a snapshot event of the snapshot just taken (got ${snap.status} ${JSON.stringify(se)})`);
 
+  // SNP-24 the year grid route (spec 2026-12-22-pipeline-reporting-e2-year-grid §3).
+  const noCookie = await fetch(`${BASE}/api/pipeline-reporting/year-grid?year=${year}`);
+  ok(noCookie.status === 401, `SNP-24 no session → 401 (got ${noCookie.status})`);
+  if (plain) ok((await api('GET', `/api/pipeline-reporting/year-grid?year=${year}`, null, plain)).status === 403, 'SNP-24 a plain user → 403');
+  ok((await q('/api/pipeline-reporting/year-grid?year=abc')).status === 400, 'SNP-24 year=abc → 400');
+  const todayRome = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
+  const thisYear = Number(todayRome.slice(0, 4));
+  const grid = await q(`/api/pipeline-reporting/year-grid?year=${thisYear}`);
+  const cellsOk = (grid.data?.deals || []).every(d => Array.isArray(d.cells) && d.cells.length === 12 && d.cells.every(c => c === null
+    || (typeof c.stage === 'string' && 'feeOriginal' in c && 'feeEur' in c && typeof c.feeChanged === 'boolean')));
+  ok(grid.status === 200 && grid.data?.year === thisYear && grid.data?.months?.length === 12 && Array.isArray(grid.data?.deals) && cellsOk,
+    `SNP-24 200 with twelve months, deals and well-formed cells (got ${grid.status})`);
+  // The on-request snapshot of SNP-22 does not count: the current month stays 'today' until it has a month-end snapshot.
+  const cur = grid.data?.months?.[Number(todayRome.slice(5, 7)) - 1];
+  ok(cur?.source === 'today' && cur?.asOf === todayRome && cur?.snapshotId === null,
+    `SNP-24 after an on-request snapshot the current month is still today (got ${JSON.stringify(cur)})`);
+
   // SNP-23 the rate limit: a 429 within six accepted-or-refused attempts, and no snapshot is written by it.
   // It runs as the sysadmin account, so the slots it uses up are not the main admin's. The limiter is per user and
   // in memory: the admin's own snapshot POSTs of this suite still count, so a second run inside the window can 429 them.
