@@ -62,3 +62,11 @@ test('a first row with a null old value and no earlier row falls back to the cur
   const h = [{ old_value: null, new_value: 200, changed_at: '2026-11-10T10:00:00Z' }];
   assert.equal(potTargetAt({ amount: 200, created_at: '2026-01-05T09:00:00Z' }, h, '2026-11-01'), 200);
 });
+
+test('on 2026-11-30 a change at 22:30Z (23:30 Rome) applies and one at 23:30Z (00:30 on Dec 1 Rome) does not', () => {
+  const p = { amount: 200, created_at: '2026-01-05T09:00:00Z' };
+  const inside = [{ old_value: 100, new_value: 200, changed_at: '2026-11-30T22:30:00Z' }];
+  const outside = [{ old_value: 100, new_value: 200, changed_at: '2026-11-30T23:30:00Z' }];
+  assert.equal(potTargetAt(p, inside, '2026-11-30'), 200);
+  assert.equal(potTargetAt(p, outside, '2026-11-30'), 100);
+});
