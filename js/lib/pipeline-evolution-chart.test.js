@@ -379,6 +379,13 @@ describe('Baseline column of an upcoming year', () => {
     expect(m.target.steps).toHaveLength(12);
     expect(m.target.steps[0].x1).toBeCloseTo(m.months[1].hitX);
   });
+  it('a target whose only revision is scheduled for January 1 starts dashed at the January band, with no solid step', () => {
+    const m = upBuild({ targets: [T('s', 12000000, '2027-01-01', 'scheduled')], width: 900 });
+    expect(m.target.steps).toHaveLength(0);
+    expect(m.target.scheduled.x1).toBeCloseTo(m.months[1].hitX);
+    expect(m.target.steps.some(st => st.x1 < m.months[1].hitX)).toBe(false);
+    expect(m.target.endLabel).toBe('Target ' + money(12000000));
+  });
   it('is identical to the output without the field when there is no Baseline', () => {
     const p = { year: 2026, currentYear: 2026, todayIso: '2026-12-21', snapshots: [snap('a', '2026-10-31')], today: TODAY, targets: [T('t1', 12000000, '2026-01-01')], reading: 'total', mix: false, asOf: 'today', currencies: C, includeOnRequest: false, showLost: false, width: 900 };
     const s = buildEvolutionSeries(p);

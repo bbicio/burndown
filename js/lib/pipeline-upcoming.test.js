@@ -73,6 +73,21 @@ describe('upcomingDealList', () => {
     expect(r.weightedText).toBe(formatMoney(1500, 'EUR', C, { rounded: true }));
   });
 
+  it('pins that the list total is the sum of the fees of the non-Canceled deals, equal to a reading total built from the same deals', () => {
+    const deals = [
+      deal('a', 'A', 'SIP', 1250),
+      deal('b', 'B', 'Expected', 3000),
+      deal('c', 'C', 'Anticipated', 4500.25),
+      deal('d', 'D', 'Committed', 6000),
+      deal('x', 'X', 'Canceled', 99999),
+    ];
+    const reading = { total: 14750.25 };
+    const r = upcomingDealList(deals, { weighted: 8000, currencies: C });
+    expect(r.total).toBe(14750.25);
+    expect(r.total).toBe(reading.total);
+    expect(r.totalText).toBe(formatMoney(reading.total, 'EUR', C, { rounded: true }));
+  });
+
   it('has a null weightedText without a weighted value', () => {
     const r = upcomingDealList([deal('a', 'A', 'SIP', 10)], { weighted: null, currencies: C });
     expect(r.weightedText).toBeNull();

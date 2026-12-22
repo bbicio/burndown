@@ -202,6 +202,12 @@ describe('Baseline band of an upcoming year', () => {
     const m = build({ ...UP, width: 900, targets: [T(12000000, '2026-01-01')] });
     expect(m.target.path.startsWith('M' + m.hits[1].x)).toBe(true);
   });
+  it('a target whose only revision is scheduled for January 1 draws its dashed path from the January band and no solid path', () => {
+    const s = { id: 's', amount: 12000000, change: 0, effectiveDate: '2027-01-01', reason: 'r', enteredAt: '2026-05-01T08:00:00Z', enteredBy: null, status: 'scheduled' };
+    const m = build({ ...UP, width: 900, targets: [s] });
+    expect(m.target.scheduledPath.startsWith('M' + m.hits[1].x + ' ')).toBe(true);
+    expect(m.target.path).toBe('');
+  });
   it('is identical to the output without the field when there is no Baseline', () => {
     const p = { year: 2026, currentYear: 2026, todayIso: '2026-12-21', snapshots: snaps, today: TODAY, targets: [T(12000000, '2026-01-01')], reading: 'total', mix: false, asOf: 'today', currencies: C, includeOnRequest: false, showLost: false, width: 900 };
     const s = buildEvolutionSeries(p);
