@@ -684,7 +684,7 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-yg-skeleton { padding: 14px 18px; }
 .pr-sk-yg { height: 280px; }
 .pr-yg { display: flex; flex-direction: column; min-width: 0; }
-.pr-yg-scroll { min-width: 0; overflow-x: auto; }
+.pr-yg-scroll { position: relative; min-width: 0; overflow-x: auto; }
 .pr-yg-table { width: 100%; min-width: 1040px; border-collapse: separate; border-spacing: 0; font-size: 13px; white-space: nowrap; }
 .pr-yg-table th, .pr-yg-table td { padding: 7px 6px; border-bottom: 1px solid var(--surface-subtle); background: var(--surface-white); text-align: left; font-weight: var(--weight-regular, 400); }
 .pr-yg-table thead th { font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--text-muted); background: var(--surface-light); }
@@ -698,7 +698,7 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-yg-table tbody .pr-yg-fee { padding-right: 10px; }
 .pr-yg-table .pr-yg-month, .pr-yg-table .pr-yg-cell { min-width: 46px; text-align: center; }
 .pr-yg-table .is-today { background: color-mix(in srgb, var(--brand-magenta) 6%, transparent); }
-.pr-yg-table thead .pr-yg-month.is-today { color: var(--brand-magenta); }
+.pr-yg-table thead .pr-yg-month.is-today { color: var(--brand-magenta-active); background: color-mix(in srgb, var(--brand-magenta) 6%, var(--surface-light)); }
 .pr-yg-open {
   display: block; max-width: 100%; padding: 0; border: 0; background: none; font-family: inherit; font-size: 13px;
   font-weight: var(--weight-bold); color: var(--brand-navy); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis;
@@ -718,6 +718,7 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-yg-stages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .pr-yg-filter-label { font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--text-muted); }
 .pr-yg-count { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+.pr-yg-controls .pr-listbox { min-width: 240px; max-width: min(360px, calc(100vw - 32px)); }
 .pr-yg-note { margin: 0; padding: 12px 18px 0; font-size: 13px; color: var(--text-secondary); }
 .pr-yg .pr-movements-empty { padding: 18px; }
 .pr-yg-dot { display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; }

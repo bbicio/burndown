@@ -1108,6 +1108,12 @@ describe('pipeline-reporting.html Movements over the year source', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
+  it('keeps the screen-reader text inside the scrolling container and the Today header tinted over its strip with an AA colour', () => {
+    expect(css).toMatch(/\.pr-yg-scroll\s*\{[^}]*position:\s*relative/);
+    expect(css).toMatch(/(^|\n)\.pr-yg-controls \.pr-listbox \{[^}]*min-width:\s*240px/);
+    expect(css).toMatch(/\.pr-yg-table thead \.pr-yg-month\.is-today\s*\{[^}]*color:\s*var\(--brand-magenta-active\)[^}]*color-mix\(in srgb, var\(--brand-magenta\) 6%, var\(--surface-light\)\)/);
+  });
+
   it('aligns Fee right and the month cells centre with a selector that beats the table-wide left alignment', () => {
     expect(css).toMatch(/\.pr-yg-table th, \.pr-yg-table td \{[^}]*text-align: left/);
     expect(css).toMatch(/(^|\n)\.pr-yg-table \.pr-yg-fee \{[^}]*text-align: right/);
