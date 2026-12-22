@@ -1236,7 +1236,7 @@ async function testDealHistory() {
   const gB = await api('POST', '/api/client-groups', { name: `__test_pot_gb_${Date.now()}__` }, adminCookie);
   const potG = await api('POST', '/api/pots', { clientGroupId: gA.data?.id, year, amount: 500000 }, adminCookie);
   const potC = await api('POST', '/api/pots', { clientId, year, amount: 200000 }, adminCookie);
-  const potS = await api('POST', '/api/pots', { specialLabel: `__test_pot_special_${Date.now()}__`, year, amount: 50000 }, adminCookie);
+  const potS = await api('POST', '/api/pots', { specialLabel: 'New Biz', year, amount: 50000 }, adminCookie);
   // Queued after the groups: the cleanup runs in reverse, so the POTs go before the groups.
   if (gA.data?.id) later('DELETE', `/api/client-groups/${gA.data.id}`);
   if (gB.data?.id) later('DELETE', `/api/client-groups/${gB.data.id}`);
