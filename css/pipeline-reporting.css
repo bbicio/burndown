@@ -336,7 +336,9 @@
 .pr-evo-col:focus-visible .pr-evo-hit { fill: none; stroke: var(--brand-navy); stroke-width: 2; }
 .pr-evo-val { fill: var(--brand-navy); font-size: 10.5px; font-weight: var(--weight-bold); pointer-events: none; }
 .pr-evo-date { fill: var(--text-secondary); font-size: 11.5px; pointer-events: none; }
-.pr-evo-col.is-selected .pr-evo-date, .pr-evo-col.is-today .pr-evo-date { fill: var(--brand-navy); font-weight: var(--weight-bold); }
+.pr-evo-col.is-selected .pr-evo-date, .pr-evo-col.is-today .pr-evo-date, .pr-evo-col.is-baseline .pr-evo-date, .pr-evo-date.is-baseline { fill: var(--brand-navy); font-weight: var(--weight-bold); }
+.pr-evo-sub { font-size: 10.5px; }
+.pr-evo-sep { stroke: var(--border-light); stroke-width: 1; pointer-events: none; }
 .pr-evo-today { stroke: var(--brand-magenta); stroke-dasharray: 4 3; }
 .pr-evo-target { pointer-events: none; }
 .pr-evo-step { stroke: var(--brand-navy); stroke-width: 2; fill: none; }
@@ -608,7 +610,8 @@
   .pr-evo-seg-group .md-seg-btn { flex: 1 1 0; height: 44px; }
   .pr-check { min-height: 44px; }
   .pr-evo-val, .pr-evo-ms { display: none; }
-  .pr-evo-col:not(.is-today):not(.is-selected) .pr-evo-date { display: none; }
+  .pr-evo-col:not(.is-today):not(.is-baseline):not(.is-selected) .pr-evo-date { display: none; }
+  .pr-evo-sub { display: none; }
   .pr-evo-date.is-alt:not(.is-selected) { display: none; }
   .pr-evo-sched-date { display: none; }
   .pr-sk-chart { height: 180px; }
@@ -744,4 +747,31 @@ body.pr-sheet-open { overflow: hidden; }
   .pr-yg-table .pr-yg-month, .pr-yg-table .pr-yg-cell { min-width: 34px; }
   .pr-yg-table th, .pr-yg-table td { padding-left: 3px; padding-right: 3px; }
   .pr-yg-pill { height: 28px; font-size: 11px; }
+}
+
+/* Movements · Between dates for an upcoming year: the open deals, one row each (read like the Over the year grid) */
+.pr-ul-scroll { position: relative; min-width: 0; overflow-x: auto; }
+.pr-ul-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.pr-ul-table th, .pr-ul-table td { padding: 7px 10px; border-bottom: 1px solid var(--surface-subtle); background: var(--surface-white); text-align: left; font-weight: var(--weight-regular, 400); }
+.pr-ul-table thead th { font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--text-muted); background: var(--surface-light); }
+.pr-ul-table tbody tr:hover th, .pr-ul-table tbody tr:hover td { background: var(--surface-light); }
+.pr-ul-table .pr-ul-deal { padding-left: 18px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-ul-table .pr-ul-client { color: var(--text-muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-ul-table .pr-ul-stage { width: 1%; white-space: nowrap; }
+.pr-ul-table .pr-ul-fee { width: 1%; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); padding-right: 18px; }
+.pr-ul-table tfoot th, .pr-ul-table tfoot td { background: var(--surface-light); border-bottom: 0; font-weight: var(--weight-bold); color: var(--brand-navy); }
+.pr-ul-table .pr-ul-total { padding-left: 18px; }
+.pr-ul-table tfoot .pr-ul-fee { color: var(--brand-navy); }
+.pr-ul-table tfoot tr + tr th, .pr-ul-table tfoot tr + tr td { border-top: 1px solid var(--surface-subtle); }
+.pr-ul-open {
+  display: block; max-width: 100%; padding: 0; border: 0; background: none; font-family: inherit; font-size: 13px;
+  font-weight: var(--weight-bold); color: var(--brand-navy); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis;
+}
+.pr-ul-open:hover { color: var(--brand-magenta); text-decoration: underline; }
+.pr-ul-open:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
+@media (max-width: 767.98px) {
+  .pr-ul-table .pr-ul-deal { max-width: 150px; padding-left: 16px; }
+  .pr-ul-table .pr-ul-fee { padding-right: 16px; }
+  .pr-ul-table .pr-ul-total { padding-left: 16px; }
+  .pr-ul-table th, .pr-ul-table td { padding-left: 8px; padding-right: 8px; }
 }

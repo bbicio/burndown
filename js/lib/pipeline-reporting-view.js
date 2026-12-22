@@ -362,7 +362,16 @@ export function buildEvolutionRows(series, { reading, mix, showLost, asOf, curre
   // newest first: by day, Today before anything of its day, then by the time the snapshot was taken
   const desc = (x, y) => (x < y ? 1 : x > y ? -1 : 0);
   items.sort((a, b) => desc(a.asOf, b.asOf) || desc(a.rank, b.rank) || desc(a.takenAt, b.takenAt));
-  return { columns, rows: items.map(i => i.row) };
+  const rows = items.map(i => i.row);
+  // the Baseline of an upcoming year comes before every other row
+  const base = series && series.baseline;
+  if (base) {
+    rows.unshift({
+      id: 'today', kind: 'baseline', dateText: 'Baseline · ' + shortDay(base.asOf),
+      label: '', cells: cellsOf(base), selected: asOf === 'today',
+    });
+  }
+  return { columns, rows };
 }
 
 if (typeof window !== 'undefined') {

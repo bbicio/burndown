@@ -172,3 +172,47 @@ describe('on-request and hits', () => {
     expect(m.box).toEqual(chartBox(900));
   });
 });
+
+describe('Baseline band of an upcoming year', () => {
+  const UP = { year: 2027, currentYear: 2026, todayIso: '2026-12-22', upcoming: true, today: { ...TODAY, asOf: '2026-12-22' } };
+  it('has thirteen bands, the first is the Baseline with one point per stage and no path to an empty January', () => {
+    const m = build({ ...UP, width: 900, showLost: true });
+    expect(m.hits).toHaveLength(13);
+    expect(m.hits[0]).toMatchObject({ id: 'today', kind: 'baseline', month: 0, selected: true });
+    expect(m.hits[1].kind).toBeUndefined();
+    expect(m.hits[0].ariaLabel).toContain('Baseline');
+    expect(m.separatorX).toBeCloseTo(m.hits[1].x);
+    for (const l of m.lines.filter(x => x.stage !== 'Lost')) {
+      expect(l.points).toHaveLength(1);
+      expect(l.points[0].title.startsWith('Baseline · ' + l.stage)).toBe(true);
+      expect(l.path.startsWith('M')).toBe(true);
+      expect(l.path).not.toContain('L');
+    }
+    expect(m.lines.find(l => l.stage === 'Lost').points).toHaveLength(1);
+    expect(m.box.top).toBeLessThan(m.lines[0].points[0].y);
+  });
+  it('joins the Baseline to January once January has data, not to a later month', () => {
+    const jan = build({ ...UP, snapshots: [snap('j', '2027-01-31')] });
+    expect(jan.lines[0].path).toContain('L');
+    const mar = build({ ...UP, snapshots: [snap('j', '2027-03-31')] });
+    expect(mar.lines[0].points).toHaveLength(2);
+    expect(mar.lines[0].path).not.toContain('L');
+  });
+  it('starts the target steps at the January band', () => {
+    const m = build({ ...UP, width: 900, targets: [T(12000000, '2026-01-01')] });
+    expect(m.target.path.startsWith('M' + m.hits[1].x)).toBe(true);
+  });
+  it('a target whose only revision is scheduled for January 1 draws its dashed path from the January band and no solid path', () => {
+    const s = { id: 's', amount: 12000000, change: 0, effectiveDate: '2027-01-01', reason: 'r', enteredAt: '2026-05-01T08:00:00Z', enteredBy: null, status: 'scheduled' };
+    const m = build({ ...UP, width: 900, targets: [s] });
+    expect(m.target.scheduledPath.startsWith('M' + m.hits[1].x + ' ')).toBe(true);
+    expect(m.target.path).toBe('');
+  });
+  it('is identical to the output without the field when there is no Baseline', () => {
+    const p = { year: 2026, currentYear: 2026, todayIso: '2026-12-21', snapshots: snaps, today: TODAY, targets: [T(12000000, '2026-01-01')], reading: 'total', mix: false, asOf: 'today', currencies: C, includeOnRequest: false, showLost: false, width: 900 };
+    const s = buildEvolutionSeries(p);
+    const { baseline, ...without } = s;
+    expect(buildEvolutionLines({ ...p, series: s })).toEqual(buildEvolutionLines({ ...p, series: without }));
+    expect(buildEvolutionLines({ ...p, series: s }).separatorX).toBeNull();
+  });
+});

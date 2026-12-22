@@ -201,7 +201,7 @@ describe('pipeline-reporting.html evolution chart and Take snapshot source', () 
 
   it('loads the chart module before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
-    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=11"');
+    const chart = raw.indexOf('src="js/lib/pipeline-evolution-chart.js?v=12"');
     expect(chart).toBeGreaterThan(-1);
     expect(raw.slice(raw.lastIndexOf('<script', chart), chart)).toContain('type="module"');
     expect(chart).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
@@ -282,7 +282,7 @@ describe('pipeline-reporting.html Evolution views source', () => {
   it('loads the series and lines modules as modules before the page script', () => {
     const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
     const pageAt = raw.indexOf('src="js/pages/pipeline-reporting.js');
-    for (const f of ['js/lib/pipeline-evolution-series.js?v=2', 'js/lib/pipeline-evolution-lines.js?v=8']) {
+    for (const f of ['js/lib/pipeline-evolution-series.js?v=3', 'js/lib/pipeline-evolution-lines.js?v=9']) {
       const at = raw.indexOf('src="' + f + '"');
       expect(at, f).toBeGreaterThan(-1);
       expect(raw.slice(raw.lastIndexOf('<script', at), at), f).toContain('type="module"');
@@ -448,6 +448,225 @@ describe('pipeline-reporting Evolution views behaviour', () => {
       expect(text(2025, [{ source: null }])).toBe('No month-end snapshot of 2025.');
       expect(text(2026, snap)).toBe('');
     });
+  });
+});
+
+describe('pipeline-reporting Baseline column of an upcoming year', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+  const raw = rawReadFileSync('pipeline-reporting.html', 'utf8');
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, {});
+    return o;
+  };
+  const reading = (n) => ({
+    asOf: '2026-12-22', weights: { sip: 10, expected: 30, anticipated: 60, committed: 100 },
+    stages: { SIP: { count: 1, total: n }, Expected: { count: 1, total: n }, Anticipated: { count: 1, total: n }, Committed: { count: 1, total: n }, Canceled: { count: 0, total: 0 } },
+  });
+  const up = (year, todayIso) => opts.computed.upcoming.call({ state: { year }, todayIso });
+  const seriesCtx = (year, todayIso = '2026-12-22') => {
+    const ctx = {
+      todayReading: reading(100), now: reading(100), state: { year, asOf: 'today', reading: 'total', evo: { view: 'stacked', mix: false, onRequest: false, lost: false } },
+      currentYear: 2026, todayIso, snapshots: [], targetRevisions: [], currencies: [],
+    };
+    ctx.upcoming = up(year, todayIso);
+    return ctx;
+  };
+  beforeEach(async () => {
+    await import('./pipeline-upcoming.js');
+    await import('./pipeline-evolution-series.js');
+    opts = loadOpts();
+  });
+
+  it('upcoming is the pipeline year after the year of the live reading', () => {
+    expect(up(2027, '2026-12-22')).toBe(true);
+    expect(up(2026, '2026-12-22')).toBe(false);
+    expect(up(2027, '2027-01-01')).toBe(false);
+    expect(up(2027, null)).toBe(false);
+  });
+
+  it('series gets upcoming and carries the Baseline only for an upcoming year', () => {
+    expect(src).toMatch(/buildEvolutionSeries\(\{[^}]*upcoming: this\.upcoming/);
+    const s = opts.computed.series.call(seriesCtx(2027));
+    expect(s.baseline).not.toBeNull();
+    expect(s.baseline.snapshotId).toBe('today');
+    expect(opts.computed.series.call(seriesCtx(2026)).baseline).toBeNull();
+  });
+
+  it('finds the Baseline by the id today in an upcoming year, and the month of today otherwise', () => {
+    const ctx = seriesCtx(2027);
+    ctx.series = opts.computed.series.call(ctx);
+    expect(opts.methods.findEvoItem.call(ctx, 'today').kind).toBe('baseline');
+    const cur = seriesCtx(2026);
+    cur.series = opts.computed.series.call(cur);
+    expect(opts.methods.findEvoItem.call(cur, 'today').month).toBe(12);
+  });
+
+  it('a click on the Baseline selects As of Today and pins its detail', () => {
+    const ctx = { selectAsOf: vi.fn(() => 'p'), pinnedDetail: null, hoverDetail: null, phone: false };
+    opts.methods.selectEvo.call(ctx, 'today');
+    expect(ctx.selectAsOf).toHaveBeenCalledWith('today');
+    expect(ctx.pinnedDetail).toBe('today');
+  });
+
+  it('names the band of a Lines hit: the Baseline, or the month of the series', () => {
+    const ctx = seriesCtx(2027);
+    ctx.series = opts.computed.series.call(ctx);
+    ctx.shortDay = opts.methods.shortDay;
+    expect(opts.methods.lineBandLabel.call(ctx, { month: 0 })).toBe('Baseline');
+    expect(opts.methods.lineBandLabel.call(ctx, { month: 1 })).toBe('Jan');
+    expect(opts.methods.lineBandLabel.call(ctx, { month: 12 })).toBe('Dec');
+    expect(opts.methods.lineBandSub.call(ctx, { month: 0 })).toBe('Dec 22');
+    expect(opts.methods.lineBandSub.call(ctx, { month: 3 })).toBe('');
+  });
+
+  it('loads pipeline-upcoming.js as a module before the page script', () => {
+    const at = raw.indexOf('src="js/lib/pipeline-upcoming.js?v=1"');
+    expect(at).toBeGreaterThan(-1);
+    expect(raw.slice(raw.lastIndexOf('<script', at), at)).toContain('type="module"');
+    expect(at).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));
+  });
+
+  it('draws the Baseline label with its date, the separator in both charts and the Baseline table row, as text', () => {
+    expect(page).toContain('c.month === 0');
+    expect(page).toContain('{{ c.label }}');
+    expect(page).toContain('{{ c.sub }}');
+    expect(page).toMatch(/<line v-if="stacked\.separatorX !== null" class="pr-evo-sep"[^>]*aria-hidden="true"/);
+    expect(page).toMatch(/<line v-if="lines\.separatorX !== null" class="pr-evo-sep"[^>]*aria-hidden="true"/);
+    expect(page).toContain('{{ lineBandLabel(h) }}');
+    expect(page).toContain("r.kind === 'baseline'");
+    expect(page).not.toContain('v-html');
+  });
+
+  it('no longer indexes the series months by the month of a Lines point', () => {
+    expect(page).not.toContain('selectEvo(series.months[p.month - 1]');
+    expect(page).not.toContain('series.months[i]');
+    expect(page).toContain("selectEvo(p.month === 0 ? 'today' : series.months[p.month - 1].snapshotId)");
+  });
+
+  it('keeps the months alternating as before (odd months are the alternate ones) and keeps the Baseline label on a phone', () => {
+    expect(page).toContain("'is-alt': h.month % 2 === 1");
+    expect(css).toContain('.pr-evo-col:not(.is-today):not(.is-baseline):not(.is-selected) .pr-evo-date');
+    expect(css).toMatch(/\.pr-evo-sep\s*\{[^}]*var\(--border-light\)/);
+    expect(css).toMatch(/\.pr-evo-date\.is-baseline/);
+  });
+});
+
+describe('pipeline-reporting deal list of an upcoming year', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+  const between = /<template v-if="state\.mov !== 'year'">[\s\S]*?<!-- over the year -->/.exec(page)[0];
+  const list = /<template v-if="upcomingList">[\s\S]*?<\/template>\s*<div v-else-if="!then"/.exec(between);
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, {});
+    return o;
+  };
+  const deal = (id, name, stage, fee, extra = {}) => ({ costGridId: id, proposalName: name, clientName: 'Acme', stage, feeEur: fee, currency: 'EUR', feeOriginal: fee, ...extra });
+  beforeEach(async () => {
+    await import('./pipeline-upcoming.js');
+    opts = loadOpts();
+  });
+
+  it('draws a table with Deal, Client, Stage and Fee headers and a row header button that opens the drawer', () => {
+    expect(list).not.toBeNull();
+    const t = list[0];
+    expect(t).toMatch(/<table class="pr-ul-table"/);
+    for (const h of ['Deal', 'Stage', 'Fee']) expect(t).toContain('scope="col" class="pr-ul-' + h.toLowerCase() + '">' + h + '</th>');
+    expect(t).toMatch(/<th v-if="!phone" scope="col" class="pr-ul-client">Client<\/th>/);
+    expect(t).toMatch(/<th scope="row" class="pr-ul-deal"><button type="button" class="pr-ul-open"[^>]*@click="openDeal\(r\.costGridId, \$event\)">\{\{ r\.name \}\}<\/button><\/th>/);
+    expect(t).toContain(':title="phone ? r.name + \' · \' + r.clientName : r.name"');
+    expect(t).toContain(':title="r.title"');
+    expect(t).toContain('{{ r.feeText }}');
+    expect(t).toMatch(/<span class="pr-stagepill" :class="stageClass\(r\.stage\)">\{\{ r\.stage \}\}<\/span>/);
+  });
+
+  it('aligns the Total amount label with the deal names on a phone', () => {
+    const m = /@media \(max-width: 767\.98px\) \{([^}]*\{[^}]*\}\s*)+\}/.exec(css.slice(css.indexOf('.pr-ul-table .pr-ul-total')));
+    expect(m).not.toBeNull();
+    expect(m[0]).toMatch(/\.pr-ul-deal \{[^}]*padding-left: 16px/);
+    expect(m[0]).toMatch(/\.pr-ul-total \{[^}]*padding-left: 16px/);
+  });
+
+  it('shows the Total amount row, the Weighted row only in Weighted, and the empty sentence, all as text', () => {
+    const t = list[0];
+    expect(t).toContain('Total amount');
+    expect(t).toContain('{{ upcomingList.totalText }}');
+    expect(t).toMatch(/v-if="upcomingList\.weightedText[^"]*"[^>]*>[\s\S]*?Weighted[\s\S]*?\{\{ upcomingList\.weightedText \}\}/);
+    expect(t).toContain('No deals in {{ state.year }} yet.');
+    expect(t).not.toContain('v-html');
+  });
+
+  it('replaces the movement rows and the reconciliation, and hides Compare with', () => {
+    expect(between).toContain('<div v-else-if="!then" class="pr-movements-empty">');
+    expect(page).toMatch(/<span v-if="!upcoming" class="pr-compare-label"/);
+    expect(page).toMatch(/<div v-if="!upcoming" class="pr-menu pr-menu-compare">/);
+  });
+
+  it('styles its columns under the table class, on tokens', () => {
+    for (const c of ['deal', 'client', 'stage', 'fee']) expect(css).toMatch(new RegExp('\\.pr-ul-table \\.pr-ul-' + c + '\\b'));
+    expect(css).toMatch(/\.pr-ul-table \.pr-ul-fee\s*\{[^}]*text-align: right/);
+    expect(css).toMatch(/\.pr-ul-table \.pr-ul-fee\s*\{[^}]*tabular-nums/);
+    expect(css).not.toMatch(/\.pr-ul-table (th|td)\s*,\s*(th|td)/);
+  });
+
+  it('upcomingList is null for a started year and built from the deals of As of, with the weighted amount only in Weighted', () => {
+    const ctx = (over) => ({
+      upcoming: true, nowDeals: { deals: [deal('a', 'Alpha', 'SIP', 100), deal('b', 'Beta', 'Committed', 50)] },
+      now: { weighted: 80 }, state: { reading: 'total' }, currencies: [], ...over,
+    });
+    expect(opts.computed.upcomingList.call(ctx({ upcoming: false }))).toBeNull();
+    const total = opts.computed.upcomingList.call(ctx());
+    expect(total.rows.map(r => r.name)).toEqual(['Beta', 'Alpha']);
+    expect(total.weightedText).toBeNull();
+    expect(opts.computed.upcomingList.call(ctx({ state: { reading: 'weighted' } })).weightedText).not.toBeNull();
+  });
+
+  it('an As of snapshot with no deal of the year gives an empty list', () => {
+    const l = opts.computed.upcomingList.call({ upcoming: true, nowDeals: { deals: [] }, now: { weighted: 0 }, state: { reading: 'total' }, currencies: [] });
+    expect(l.rows).toEqual([]);
+  });
+
+  describe('load of an upcoming year', () => {
+    const reading = (asOf) => ({ asOf, weighted: 10, weights: { sip: 10, expected: 30, anticipated: 60, committed: 100 }, stages: {} });
+    const run = async (year) => {
+      const st = { year, asOf: 'today', compare: 's1', reading: 'total', tab: 'overview', mov: 'between' };
+      const saved = window.resolveReportingState;
+      const savedYear = window.resolvePipelineYear;
+      window.resolveReportingState = () => st;
+      window.resolvePipelineYear = () => year;
+      window.readStoredPipelineYear = () => null;
+      const ctx = {
+        _counter: { next: () => 1, isLatest: () => true }, years: [{ year, id: 'y' }], currencies: [{ code: 'EUR' }], snapshots: [], targets: {}, currentYear: 2026,
+        getSnapshots: async () => ({ snapshots: [], failedMonthEnd: null }), getTargets: async () => [],
+        getReading: async (y, a) => ({ reading: reading(a === 'today' ? '2026-12-22' : '2026-11-30'), deals: { deals: [deal('a', 'Alpha', 'SIP', 1)] } }),
+        syncUrl() {}, loadYearGrid() {}, todayIso: null, expanded: {},
+        get upcoming() { return window.isUpcomingYear(this.state.year, this.todayIso); },
+      };
+      try { await opts.methods.load.call(ctx, { year, asOf: null, compare: 's1' }); } finally {
+        window.resolveReportingState = saved; window.resolvePipelineYear = savedYear;
+      }
+      ctx.state = st;
+      return ctx;
+    };
+    it('drops the Compare reading, so there is no vs on the tiles, and keeps the compare state', async () => {
+      const up = await run(2027);
+      expect(up.then).toBeNull();
+      expect(up.thenDeals).toBeNull();
+      expect(up.state.compare).toBe('s1');
+      const cur = await run(2026);
+      expect(cur.then).not.toBeNull();
+      expect(cur.thenDeals).not.toBeNull();
+    });
+  });
+
+  it('keeps the movement rows and the reconciliation of a started year as they were', () => {
+    expect(between).toContain('class="pr-mv-cols pr-lbl"');
+    expect(between).toContain('class="pr-recon"');
+    expect(between).toContain('v-for="row in movements.rows"');
   });
 });
 

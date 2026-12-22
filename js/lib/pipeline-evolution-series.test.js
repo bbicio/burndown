@@ -123,6 +123,45 @@ describe('buildEvolutionSeries', () => {
   });
 });
 
+describe('buildEvolutionSeries — Baseline of an upcoming year', () => {
+  const up = (o = {}) => build({ year: 2027, currentYear: 2026, todayIso: '2026-12-22', upcoming: true, today: { ...TODAY, asOf: '2026-12-22' }, ...o });
+
+  it('has a Baseline from the live reading and twelve empty months', () => {
+    const s = up();
+    expect(s.baseline).toMatchObject({
+      kind: 'baseline', label: 'Baseline', source: 'today', snapshotId: 'today', asOf: '2026-12-22',
+      total: 1000, lost: null, target: null, onRequest: [], weights: W(),
+    });
+    expect(s.baseline.stages.map(x => x.amount)).toEqual([100, 200, 300, 400]);
+    expect(s.months).toHaveLength(12);
+    expect(s.months.every(m => m.source === null)).toBe(true);
+  });
+
+  it('reads Weighted and Lost like a month with data', () => {
+    const s = up({ reading: 'weighted', showLost: true, today: { ...TODAY, stages: st(100, 200, 300, 400, 50) } });
+    expect(s.baseline.stages.map(x => x.amount)).toEqual([100, 180, 210, 20]);
+    expect(s.baseline.total).toBe(510);
+    expect(s.baseline.stages[0].share).toBeCloseTo(100 / 510);
+    expect(s.baseline.lost.amount).toBe(50);
+  });
+
+  it('has no Baseline when not upcoming and leaves the rest identical', () => {
+    const without = build({ year: 2028 });
+    const off = build({ year: 2028, upcoming: false });
+    expect(off.baseline).toBe(null);
+    expect(off).toEqual(without);
+    expect(without.baseline).toBe(null);
+    expect(without.months).toEqual(off.months);
+  });
+
+  it('titles the Baseline in columnDetail and keeps Today', () => {
+    const d = columnDetail(up().baseline, { reading: 'total', mix: false, currencies: C });
+    expect(d.title).toBe('Baseline · Dec 22');
+    expect(d.targetText).toBe('No target');
+    expect(columnDetail(build().months[4], { reading: 'total', currencies: C }).title).toBe('Today · May 14');
+  });
+});
+
 describe('columnDetail', () => {
   const opts = (o = {}) => ({ reading: 'total', mix: false, currencies: C, ...o });
   const month = (o = {}, r = 'total', targets = [T(20000, '2026-01-01')]) =>

@@ -47,7 +47,7 @@ function emptyStages() {
   return STACK.map(stage => ({ stage, amount: 0, share: null }));
 }
 
-export function buildEvolutionSeries({ year, currentYear, todayIso, snapshots, today, targets, reading, includeOnRequest, showLost }) {
+export function buildEvolutionSeries({ year, currentYear, todayIso, snapshots, today, targets, reading, includeOnRequest, showLost, upcoming }) {
   const weighted = reading === 'weighted';
   const isCurrentYear = year === currentYear;
   const list = (snapshots || []).slice().sort((a, b) => cmp(a.asOf, b.asOf) || cmp(String(a.takenAt), String(b.takenAt)));
@@ -91,7 +91,18 @@ export function buildEvolutionSeries({ year, currentYear, todayIso, snapshots, t
     return { month, label, source, asOf, snapshotId, takenAt: source === 'snapshot' ? src.takenAt : null, stages, total, lost, weights, target, onRequest };
   });
 
-  return { months, isCurrentYear, hasData: months.some(m => m.source !== null) };
+  // An upcoming year has no month yet: its Baseline is the live reading, read like a month with data.
+  let baseline = null;
+  if (upcoming && today) {
+    const r = readStages(today, weighted);
+    baseline = {
+      kind: 'baseline', label: 'Baseline', source: 'today', snapshotId: 'today', asOf: todayIso,
+      stages: r.stages, total: r.total, lost: showLost ? lostOf(r.total, r.lostAmount) : null,
+      weights: today.weights, target: null, onRequest: [],
+    };
+  }
+
+  return { months, isCurrentYear, hasData: months.some(m => m.source !== null), baseline };
 }
 
 // Text of a month or an on-request item: { title, rows, totalText, targetText, gapText }.
@@ -99,7 +110,8 @@ export function columnDetail(item, { reading, mix, currencies } = {}) {
   const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
   const weighted = reading === 'weighted';
   let title;
-  if (item.source === 'today') title = 'Today · ' + shortDay(item.asOf);
+  if (item.kind === 'baseline') title = 'Baseline · ' + shortDay(item.asOf);
+  else if (item.source === 'today') title = 'Today · ' + shortDay(item.asOf);
   else if (item.source === 'snapshot') title = formatDayText(item.asOf);
   else if (item.month) title = item.label; // an empty month: its name
   else title = formatDayText(item.asOf) + (item.label ? ' · ' + item.label : ''); // an on-request item

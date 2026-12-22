@@ -5,7 +5,7 @@
 // the band positions, hit areas and aria-labels come from `buildEvolutionChart`, so the wording is one.
 // Stage colours are not in the geometry. Native ES module with a window bridge.
 import { formatMoneyCompact } from './money.js?v=8';
-import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=11';
+import { buildEvolutionChart, niceMax, scaleTicks, shortDay, pct } from './pipeline-evolution-chart.js?v=12';
 
 const STAGES = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const LABEL_GAP = 16;
@@ -44,7 +44,9 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
   const chart = buildEvolutionChart({ series, targets, reading, mix, asOf, currencies, width, year });
   const box = chart.box;
   const compact = (n) => formatMoneyCompact(n, 'EUR', currencies);
-  const list = series.months;
+  // an upcoming year's Baseline is the first band, as in the Stacked model (`month: 0`)
+  const base = series.baseline ? { ...series.baseline, month: 0, onRequest: series.baseline.onRequest || [] } : null;
+  const list = base ? [base, ...series.months] : series.months;
 
   // the value of a stage (or of Lost) in a month or on-request item; null = nothing to draw
   const valueOf = (item, stage) => {
@@ -96,17 +98,18 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
       const y = yOf(v);
       points.push({
         month: m.month, x, y,
-        title: (m.source === 'today' ? 'Today' : shortDay(m.asOf)) + ' · ' + stage + ' ' + textOf(m, stage, v),
+        title: (m === base ? 'Baseline' : m.source === 'today' ? 'Today' : shortDay(m.asOf)) + ' · ' + stage + ' ' + textOf(m, stage, v),
       });
     });
-    const path = points.map((p, i) => (i === 0 ? 'M' : 'L') + p.x + ' ' + p.y).join(' ');
+    // the Baseline joins no month but an adjacent January with data
+    const path = points.map((p, i) => (i === 0 || (points[i - 1].month === 0 && p.month !== 1) ? 'M' : 'L') + p.x + ' ' + p.y).join(' ');
     return { stage, points, path, dashed: stage === 'SIP', endLabel: null };
   });
 
   // end labels at the last point of each line, spread vertically
   const ends = lines.filter(l => l.points.length).map((l) => {
     const last = l.points[l.points.length - 1];
-    const band = chart.months[last.month - 1];   // the label starts after the band, clear of the on-request dots inside it
+    const band = chart.months.find(c => c.month === last.month);   // the label starts after the band, clear of the on-request dots inside it
     return { line: l, y: last.y, x: band ? band.hitX + band.hitW : last.x };
   });
   spreadLabels(ends, box.top, box.bottom);
@@ -149,10 +152,10 @@ export function buildEvolutionLines({ series, targets, reading, mix, showLost, a
   }
 
   const hits = chart.months.map(c => ({
-    month: c.month, id: c.id, x: c.hitX, width: c.hitW, selected: c.selected, ariaLabel: c.ariaLabel,
+    month: c.month, ...(c.kind ? { kind: c.kind } : {}), id: c.id, x: c.hitX, width: c.hitW, selected: c.selected, ariaLabel: c.ariaLabel,
   }));
 
-  return { lines, onRequestDots, target, hits, ticks, box };
+  return { lines, onRequestDots, target, hits, ticks, separatorX: chart.separatorX, box };
 }
 
 if (typeof window !== 'undefined') {
