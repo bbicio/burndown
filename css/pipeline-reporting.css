@@ -677,3 +677,55 @@
   .pr-evo-detail-close { width: 44px; height: 44px; }
 }
 body.pr-sheet-open { overflow: hidden; }
+
+/* ── Movements over the year: the selector and the grid (deal x month) ── */
+.pr-mv-seg .md-seg-btn { height: 28px; font-size: 12.5px; }
+.pr-yg-banner { margin: 14px 18px; }
+.pr-yg-skeleton { padding: 14px 18px; }
+.pr-sk-yg { height: 280px; }
+.pr-yg { display: flex; flex-direction: column; min-width: 0; }
+.pr-yg-scroll { min-width: 0; overflow-x: auto; }
+.pr-yg-table { width: 100%; min-width: 1040px; border-collapse: separate; border-spacing: 0; font-size: 13px; white-space: nowrap; }
+.pr-yg-table th, .pr-yg-table td { padding: 7px 6px; border-bottom: 1px solid var(--surface-subtle); background: var(--surface-white); text-align: left; font-weight: var(--weight-regular, 400); }
+.pr-yg-table thead th { font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--text-muted); background: var(--surface-light); }
+.pr-yg-table tbody tr:last-child th, .pr-yg-table tbody tr:last-child td { border-bottom: 0; }
+.pr-yg-row { cursor: pointer; }
+.pr-yg-row:hover th, .pr-yg-row:hover td { background: var(--surface-light); }
+.pr-yg-deal { position: sticky; left: 0; z-index: 1; width: 190px; min-width: 190px; max-width: 190px; padding-left: 18px; overflow: hidden; text-overflow: ellipsis; }
+.pr-yg-client { width: 104px; min-width: 104px; max-width: 104px; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+.pr-yg-fee { width: 84px; min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.pr-yg-table thead .pr-yg-fee { padding-right: 10px; }
+.pr-yg-table tbody .pr-yg-fee { padding-right: 10px; }
+.pr-yg-month, .pr-yg-cell { min-width: 46px; text-align: center; }
+.pr-yg-table thead .pr-yg-month { text-align: center; }
+.pr-yg-table .is-today { background: color-mix(in srgb, var(--brand-magenta) 6%, transparent); }
+.pr-yg-table thead .pr-yg-month.is-today { color: var(--brand-magenta); }
+.pr-yg-open {
+  display: block; max-width: 100%; padding: 0; border: 0; background: none; font-family: inherit; font-size: 13px;
+  font-weight: var(--weight-bold); color: var(--brand-navy); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis;
+}
+.pr-yg-open:hover { color: var(--brand-magenta); text-decoration: underline; }
+.pr-yg-open:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
+.pr-yg-pill {
+  display: flex; align-items: center; justify-content: center; gap: 4px; height: 24px; border-radius: 5px;
+  font-size: 12px; font-weight: var(--weight-semibold); background: var(--surface-subtle); color: var(--text-secondary);
+}
+.pr-yg-pill.is-sip { background: var(--pipeline-sip-bg); color: var(--pipeline-sip-color); }
+.pr-yg-pill.is-expected { background: var(--pipeline-expected-bg); color: var(--pipeline-expected-color); }
+.pr-yg-pill.is-anticipated { background: var(--pipeline-anticipated-bg); color: var(--pipeline-anticipated-color); }
+.pr-yg-pill.is-committed { background: var(--pipeline-committed-bg); color: var(--pipeline-committed-color); }
+.pr-yg-pill.is-canceled { background: var(--pipeline-canceled-bg); color: var(--pipeline-canceled-color); }
+.pr-yg-compact { display: none; }
+.pr-yg-dot { display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; }
+.pr-yg-none { color: var(--text-muted); }
+.pr-yg-hatch {
+  display: block; height: 24px; border-radius: 5px;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--border-light) 6px 7px);
+}
+.pr-yg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pr-yg-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 18px 12px; border-top: 1px solid var(--surface-subtle); font-size: 12px; color: var(--text-muted); }
+.pr-yg-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.pr-yg-hatch.is-legend { display: inline-block; width: 22px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--border-light); }
+@media (max-width: 767.98px) {
+  .pr-mv-seg .md-seg-btn { height: 44px; }
+}

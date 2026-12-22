@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=10">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=11">
 </head>
 <body>
 <div id="app-shell">
@@ -436,11 +436,18 @@
       <section class="pr-card pr-movements" aria-label="Movements">
         <div class="pr-card-head pr-movements-head">
           <h2 class="pr-h2">Movements</h2>
-          <span v-if="then" class="pr-card-sub">{{ thenDateText }} → {{ nowDateText }}</span>
+          <div class="md-seg pr-mv-seg" role="group" aria-label="Movements view">
+            <button type="button" class="md-seg-btn" :class="{ active: state.mov !== 'year' }" :aria-pressed="state.mov !== 'year'" @click="setMovView('between')">Between dates</button>
+            <button type="button" class="md-seg-btn" :class="{ active: state.mov === 'year' }" :aria-pressed="state.mov === 'year'" @click="setMovView('year')">Over the year</button>
+          </div>
+          <span v-if="state.mov === 'year'" class="pr-card-sub">Pipeline {{ state.year }} · stage at each month-end snapshot</span>
+          <span v-else-if="then" class="pr-card-sub">{{ thenDateText }} → {{ nowDateText }}</span>
           <span class="pr-spacer"></span>
-          <span class="pr-card-sub is-small">Real values (fees) · each deal counts once, in the first row that applies</span>
+          <span v-if="state.mov === 'year'" class="pr-card-sub is-small">Real values (fees) · the whole year, whatever As of and Compare with say</span>
+          <span v-else class="pr-card-sub is-small">Real values (fees) · each deal counts once, in the first row that applies</span>
         </div>
 
+        <template v-if="state.mov !== 'year'">
         <div v-if="!then" class="pr-movements-empty">{{ movementsEmptyText }}</div>
         <template v-else>
           <div class="pr-mv-cols pr-lbl"><span>Movement</span><span class="is-num">Deals</span><span class="is-num">Total amount change</span><span></span></div>
@@ -474,7 +481,54 @@
             <strong class="pr-recon-val">{{ signed(weightedDelta) }}</strong>
           </div>
         </template>
-      </section>
+        </template>
+
+        <!-- over the year -->
+        <template v-else>
+          <div v-if="yearGrid.error" class="pr-banner is-danger pr-yg-banner" role="alert">
+            <ph-icon name="warning" :size="15"></ph-icon>
+            <span>Couldn’t load the months of Pipeline {{ state.year }}.</span>
+            <span class="pr-spacer"></span>
+            <button type="button" class="pr-retry" @click="retryYearGrid">Retry</button>
+          </div>
+          <div v-else-if="!gridModel" class="pr-skeleton pr-yg-skeleton" aria-busy="true" aria-label="Loading">
+            <div class="pr-sk pr-sk-yg"></div>
+          </div>
+          <div v-else class="pr-yg">
+            <div class="pr-yg-scroll">
+              <table class="pr-yg-table" :aria-label="'Pipeline ' + state.year + ' by month'">
+                <thead>
+                  <tr>
+                    <th scope="col" class="pr-yg-deal">Deal</th>
+                    <th scope="col" class="pr-yg-client">Client</th>
+                    <th scope="col" class="pr-yg-fee">Fee</th>
+                    <th v-for="m in gridModel.months" :key="m.month" scope="col" class="pr-yg-month" :class="{ 'is-today': m.isToday }">{{ m.label }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in gridModel.rows" :key="r.costGridId" class="pr-yg-row" :class="{ 'is-left': r.left }" @click="openGridRow(r.costGridId, $event)">
+                    <th scope="row" class="pr-yg-deal"><button type="button" class="pr-yg-open" :title="r.name + ' · ' + r.clientName + ' · ' + r.feeText" @click.stop="openDeal(r.costGridId, $event)">{{ r.name }}</button></th>
+                    <td class="pr-yg-client">{{ r.clientName }}</td>
+                    <td class="pr-yg-fee">{{ r.feeText }}</td>
+                    <td v-for="(c, i) in r.cells" :key="i" class="pr-yg-cell" :class="{ 'is-today': gridModel.months[i].isToday }" :title="c.title">
+                      <span class="pr-yg-sr">{{ c.title }}</span>
+                      <span v-if="c.kind === 'stage'" class="pr-yg-pill" :class="stageClass(c.stage)" aria-hidden="true"><span class="pr-yg-short">{{ c.short }}</span><span class="pr-yg-compact">{{ c.compact }}</span><span v-if="c.feeChanged" class="pr-yg-dot"></span></span>
+                      <span v-else-if="c.kind === 'absent'" class="pr-yg-none" aria-hidden="true">—</span>
+                      <span v-else class="pr-yg-hatch" aria-hidden="true"></span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pr-yg-legend">
+              <span class="pr-yg-legend-item"><span class="pr-yg-dot" aria-hidden="true"></span>Fee changed in the month</span>
+              <span class="pr-yg-legend-item"><span class="pr-yg-none" aria-hidden="true">—</span>Not in the pipeline yet (not created or still Draft)</span>
+              <span class="pr-yg-legend-item"><span class="pr-yg-hatch is-legend" aria-hidden="true"></span>No month-end snapshot</span>
+              <span class="pr-yg-legend-item">Click a deal to open its history</span>
+            </div>
+          </div>
+        </template>
+      </section><!-- /movements -->
     </section>
     </div><!-- #pr-panel-overview -->
 
@@ -700,6 +754,7 @@
 <script type="module" src="js/lib/pipeline-evolution-chart.js?v=11"></script>
 <script type="module" src="js/lib/pipeline-evolution-lines.js?v=8"></script>
 <script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=13"></script>
+<script type="module" src="js/lib/pipeline-year-grid.js?v=1"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=14"></script>
 </body>
 </html>

@@ -36,7 +36,12 @@
         state: {
           year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview',
           evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
+          mov: url.mov === 'year' ? 'year' : 'between',   // the Movements card's view: 'between' | 'year'
         },
+        yearGrid: { year: null, loading: false, error: null, data: null },   // Movements over the year: the grid of `year`
+        gridSort: 'stage',       // sort and filters of the year grid (their controls: next task)
+        gridStages: [],          // [] = every stage and "Left the year"
+        gridClient: null,        // null = all clients
         pinnedDetail: null,      // the month or on-request snapshot whose detail is pinned (id, or null); drawn by the detail region
         hoverDetail: null,       // the popover: { id, left, top } of the hovered or focused chart shape, or null
         phone: false,            // below 768px: the detail is a bottom sheet and there is no popover
@@ -213,6 +218,14 @@
         return joins;
       },
 
+      // ── Movements over the year: rows, sort and filters from the loaded grid (js/lib/pipeline-year-grid.js) ──
+      // Null until the grid of the selected year is in: a grid of another year is never drawn.
+      gridModel() {
+        const g = this.yearGrid;
+        if (!g || !g.data || g.year !== this.state.year) return null;
+        return window.yearGridRows(g.data, { sort: this.gridSort, stages: this.gridStages, client: this.gridClient, currencies: this.currencies });
+      },
+
       // ── Deal history drawer ──
       dealModel() {
         if (!this.drawer.answer) return null;
@@ -241,7 +254,9 @@
       this._snapshotCache = new Map();   // year -> { snapshots, failedMonthEnd }
       this._readingCache = new Map();    // `${year}|${asOf}` -> { reading, deals }
       this._historyCache = new Map();    // costGridId -> deal history (filled by the drawer)
-      this._dealToken = 0;               // counts drawer requests: only the latest answer is shown
+      this._yearGrids = new Map();       // year -> the answer of the year-grid route (Movements over the year)
+      this._yearToken = 0;               // counts year-grid requests: only the latest answer is shown
+      this._dealToken = 0;              // counts drawer requests: only the latest answer is shown
       this._drawerOrigin = null;         // the deal name button that opened the drawer
       this._userReading = null;         // the Total / Weighted choice made on this page
       this._lastUrl = window.parseReportingUrl(window.location.search);
@@ -355,6 +370,7 @@
         this._snapshotCache.clear();
         for (const key of [...this._readingCache.keys()]) if (key.endsWith('|today')) this._readingCache.delete(key);
         this._historyCache.clear();
+        this._yearGrids.clear();
         this.targets = {};
       },
 
@@ -366,6 +382,7 @@
           year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null,
           evo: e.view === 'lines' || e.view === 'table' ? e.view : null,
           mix: e.mix ? '1' : null, ondemand: e.onRequest ? '1' : null, lost: e.lost ? '1' : null,
+          mov: s.mov === 'year' ? 'year' : null,
         };
       },
 
@@ -438,6 +455,8 @@
           this.todayReading = todayR ? todayR.reading : nowR.reading;
           if (this.todayReading.asOf) this.todayIso = this.todayReading.asOf;
           this.loading = false;
+          // the grid of Over the year is asked apart from the Overview: its failure never hides the figures above
+          if (state.mov === 'year') this.loadYearGrid(state.year);
         } catch (e) {
           if (!latest()) return;
           this.error = e;
@@ -670,6 +689,43 @@
         }
       },
       reloadPage() { window.location.reload(); },
+
+      // ── Movements: Between dates | Over the year ──
+      // Changes what the card shows and the URL; the year grid is asked only when Over the year opens.
+      setMovView(view) {
+        if (!['between', 'year'].includes(view) || view === this.state.mov) return;
+        this.state = { ...this.state, mov: view };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, mov: view === 'year' ? 'year' : null };
+        this.syncUrl();
+        if (view === 'year') return this.loadYearGrid(this.state.year);
+      },
+      // The grid of `year`, from the per-year cache or one request. A failed request is not cached, so Retry asks again;
+      // only the latest call writes, so a slower answer of a year left meanwhile is dropped.
+      async loadYearGrid(year) {
+        const token = this._yearToken = (this._yearToken || 0) + 1;
+        const cache = this._yearGrids || (this._yearGrids = new Map());
+        if (cache.has(year)) {
+          this.yearGrid = { year, loading: false, error: null, data: cache.get(year) };
+          return;
+        }
+        this.yearGrid = { year, loading: true, error: null, data: null };
+        try {
+          const data = await Api.pipelineReporting.yearGrid(year);
+          cache.set(year, data);
+          if (token !== this._yearToken) return;
+          this.yearGrid = { year, loading: false, error: null, data };
+        } catch (e) {
+          if (token !== this._yearToken) return;
+          this.yearGrid = { year, loading: false, error: e || new Error('The year grid could not be loaded.'), data: null };
+        }
+      },
+      retryYearGrid() { return this.loadYearGrid(this.state.year); },
+      // A click on a grid row outside its button: the drawer opens as from the button, which gets the focus back on close.
+      openGridRow(costGridId, ev) {
+        const row = ev && ev.currentTarget;
+        const origin = (row && row.querySelector && row.querySelector('.pr-yg-open')) || row || null;
+        return this.openDeal(costGridId, { currentTarget: origin });
+      },
 
       // ── Deal history drawer (Spec 5.2): opened from a deal name in Movements ──
       async openDeal(costGridId, ev) {
