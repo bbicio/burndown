@@ -189,18 +189,22 @@ describe('baseline column of an upcoming year', () => {
     current: { stage, feeOriginal: fee, feeEur: fee, month: 0 },
     baselineCell: cell(stage, fee), cells: Array(12).fill(null), ...extra,
   });
-  it('prepends a Today column and cell, months stay unrecorded', () => {
+  it('prepends a Baseline column and cell, months stay unrecorded', () => {
     const r = yearGridRows(up([bd('1', 'D', 'Expected', 500)]), { currencies: C });
     expect(r.months).toHaveLength(13);
-    expect(r.months[0]).toEqual({ month: 0, label: 'Today', source: 'today', isToday: true, baseline: true });
+    expect(r.months[0]).toEqual({ month: 0, label: 'Baseline', source: 'today', isToday: true, baseline: true });
     expect(r.months[1]).toMatchObject({ label: 'Jan', source: null });
     const cells = r.rows[0].cells;
     expect(cells).toHaveLength(13);
     expect(cells[0]).toMatchObject({ kind: 'stage', stage: 'Expected', short: 'Exp' });
-    expect(cells[0].title).toBe(`Today: Expected, ${formatMoney(500, 'EUR', C)}`);
+    expect(cells[0].title).toBe(`Baseline: Expected, ${formatMoney(500, 'EUR', C)}`);
     expect(cells[1].kind).toBe('unrecorded');
     expect(r.rows[0].left).toBe(false);
     expect(r.rows[0].monthsInStage).toBe(1);
+  });
+  it('titles the blank baseline cell with Baseline', () => {
+    const r = yearGridRows(up([bd('1', 'D', 'Expected', 500, { baselineCell: null, cells: [cell('SIP'), ...Array(11).fill(null)] })]), { currencies: C });
+    expect(r.rows[0].cells[0].title).toBe('Baseline: not in the pipeline yet');
   });
   it('a deal absent from the baseline is blank there; a deal that left a later snapshot is left', () => {
     const m = upMonths.map((x) => (x.month === 1 ? { ...x, source: 'snapshot' } : x));
