@@ -1108,6 +1108,13 @@ describe('pipeline-reporting.html Movements over the year source', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
+  it('aligns Fee right and the month cells centre with a selector that beats the table-wide left alignment', () => {
+    expect(css).toMatch(/\.pr-yg-table th, \.pr-yg-table td \{[^}]*text-align: left/);
+    expect(css).toMatch(/(^|\n)\.pr-yg-table \.pr-yg-fee \{[^}]*text-align: right/);
+    expect(css).toMatch(/(^|\n)\.pr-yg-table \.pr-yg-month, \.pr-yg-table \.pr-yg-cell \{[^}]*text-align: center/);
+    expect(css).not.toMatch(/(^|\n)\.pr-yg-(fee|month|cell)\b[^{]*\{[^}]*text-align/);
+  });
+
   it('asks for the grid when the view opens, on load with mov=year, and keeps the sort and filter state for the next task', () => {
     expect(script).toContain("if (state.mov === 'year') this.loadYearGrid(state.year)");
     expect(script).toContain("gridSort: 'stage'");

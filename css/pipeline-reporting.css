@@ -693,11 +693,10 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-yg-row:hover th, .pr-yg-row:hover td { background: var(--surface-light); }
 .pr-yg-deal { position: sticky; left: 0; z-index: 1; width: 190px; min-width: 190px; max-width: 190px; padding-left: 18px; overflow: hidden; text-overflow: ellipsis; }
 .pr-yg-client { width: 104px; min-width: 104px; max-width: 104px; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
-.pr-yg-fee { width: 84px; min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.pr-yg-table .pr-yg-fee { width: 84px; min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .pr-yg-table thead .pr-yg-fee { padding-right: 10px; }
 .pr-yg-table tbody .pr-yg-fee { padding-right: 10px; }
-.pr-yg-month, .pr-yg-cell { min-width: 46px; text-align: center; }
-.pr-yg-table thead .pr-yg-month { text-align: center; }
+.pr-yg-table .pr-yg-month, .pr-yg-table .pr-yg-cell { min-width: 46px; text-align: center; }
 .pr-yg-table .is-today { background: color-mix(in srgb, var(--brand-magenta) 6%, transparent); }
 .pr-yg-table thead .pr-yg-month.is-today { color: var(--brand-magenta); }
 .pr-yg-open {
