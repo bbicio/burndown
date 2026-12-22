@@ -18,14 +18,23 @@ describe('pipeline-reporting.html source', () => {
     expect(page).not.toContain('v-html');
   });
 
-  it('shows Clients and Phasing disabled with a tooltip and no activation handler', () => {
-    for (const tab of ['Clients', 'Phasing']) {
-      const m = new RegExp('<button[^>]*role="tab"[^>]*>\\s*' + tab + '\\s*<').exec(page);
-      expect(m, tab).not.toBeNull();
-      expect(m[0], tab).toContain('aria-disabled="true"');
-      expect(m[0], tab).toContain('title="Coming soon"');
-      expect(m[0], tab).not.toMatch(/@click|@keydown/);
-    }
+  it('shows Phasing disabled with a tooltip and no activation handler', () => {
+    const m = /<button[^>]*role="tab"[^>]*>\s*Phasing\s*</.exec(page);
+    expect(m).not.toBeNull();
+    expect(m[0]).toContain('aria-disabled="true"');
+    expect(m[0]).toContain('title="Coming soon"');
+    expect(m[0]).not.toMatch(/@click|@keydown/);
+  });
+
+  it('makes Clients a selectable tab, without aria-disabled or Coming soon', () => {
+    const m = /<button[^>]*role="tab"[^>]*id="pr-tab-clients"[^>]*>\s*Clients\s*</.exec(page);
+    expect(m).not.toBeNull();
+    expect(m[0]).not.toContain('aria-disabled');
+    expect(m[0]).not.toContain('Coming soon');
+    expect(m[0]).toContain("@click=\"selectTab('clients')\"");
+    expect(m[0]).toContain(":aria-selected=\"state.tab === 'clients'\"");
+    expect(m[0]).toContain(":tabindex=\"state.tab === 'clients' ? 0 : -1\"");
+    expect(page.match(/Coming soon/g)).toHaveLength(1);
   });
 
   it('sends a non-admin back to the pipeline right after initNav', () => {
@@ -134,8 +143,9 @@ describe('pipeline-reporting.html tabs, Snapshots tab and failed month-end banne
     expect(script).toContain('selectTab(');
   });
 
-  it('has two tabpanels labelled by their tab', () => {
-    expect(page.match(/role="tabpanel"/g)).toHaveLength(2);
+  it('has three tabpanels labelled by their tab', () => {
+    expect(page.match(/role="tabpanel"/g)).toHaveLength(3);
+    expect(page).toMatch(/role="tabpanel"[^>]*aria-labelledby="pr-tab-clients"|aria-labelledby="pr-tab-clients"[^>]*role="tabpanel"/);
     expect(page).toMatch(/role="tabpanel"[^>]*aria-labelledby="pr-tab-overview"|aria-labelledby="pr-tab-overview"[^>]*role="tabpanel"/);
     expect(page).toMatch(/role="tabpanel"[^>]*aria-labelledby="pr-tab-snapshots"|aria-labelledby="pr-tab-snapshots"[^>]*role="tabpanel"/);
   });
@@ -640,7 +650,7 @@ describe('pipeline-reporting deal list of an upcoming year', () => {
       window.resolvePipelineYear = () => year;
       window.readStoredPipelineYear = () => null;
       const ctx = {
-        _counter: { next: () => 1, isLatest: () => true }, years: [{ year, id: 'y' }], currencies: [{ code: 'EUR' }], snapshots: [], targets: {}, currentYear: 2026,
+        _counter: { next: () => 1, isLatest: () => true }, _clientsCounter: { next: () => 1, isLatest: () => true }, years: [{ year, id: 'y' }], currencies: [{ code: 'EUR' }], snapshots: [], targets: {}, currentYear: 2026,
         getSnapshots: async () => ({ snapshots: [], failedMonthEnd: null }), getTargets: async () => [],
         getReading: async (y, a) => ({ reading: reading(a === 'today' ? '2026-12-22' : '2026-11-30'), deals: { deals: [deal('a', 'Alpha', 'SIP', 1)] } }),
         syncUrl() {}, loadYearGrid() {}, todayIso: null, expanded: {},
@@ -1036,8 +1046,8 @@ describe('pipeline-reporting page script behaviour', () => {
         expect(document.activeElement).toBe(tabs[1]);
       }
       const ctx = { state: { tab: 'overview' }, syncUrl: vi.fn() };
-      opts.methods.selectTab.call(ctx, 'clients');
       opts.methods.selectTab.call(ctx, 'phasing');
+      opts.methods.selectTab.call(ctx, 'reports');
       expect(ctx.state.tab).toBe('overview');
       expect(ctx.syncUrl).not.toHaveBeenCalled();
       opts.methods.selectTab.call(ctx, 'snapshots');
@@ -1578,7 +1588,7 @@ describe('pipeline-reporting Movements over the year behaviour', () => {
     apiStub.pipelineReporting.reading = vi.fn(async () => reading);
     apiStub.pipelineReporting.deals = vi.fn(async () => ({ deals: [] }));
     const ctx = instance({
-      _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
+      _counter: window.createRequestCounter(), _clientsCounter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
       years: [], snapshots: [], targets: {}, expanded: {}, closeMenu: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
       state: state({ mov: 'year' }),
     });
@@ -1720,6 +1730,361 @@ describe('pipeline-reporting Movements over the year behaviour', () => {
     const withSnap = { ...none(2026), gridModel: { months: [{ source: 'snapshot' }, { source: null }] } };
     expect(opts.computed.gridNoSnapshotText.call(withSnap)).toBe('');
     expect(opts.computed.gridNoSnapshotText.call({ ...none(2026), gridModel: null })).toBe('');
+  });
+});
+
+describe('pipeline-reporting.html Clients tab, By client source', () => {
+  const raw = rawReadFileSync('pipeline-reporting.html', 'utf8').replace(/\r\n/g, '\n');
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+  const at = page.indexOf('id="pr-panel-clients"');
+  const panel = page.slice(at, page.indexOf('id="pr-panel-snapshots"'));
+
+  it('has a Clients tabpanel between the Overview and Snapshots panels, shown with v-show', () => {
+    expect(at).toBeGreaterThan(page.indexOf('id="pr-panel-overview"'));
+    expect(at).toBeLessThan(page.indexOf('id="pr-panel-snapshots"'));
+    const tag = page.slice(page.lastIndexOf('<div', at), page.indexOf('>', at) + 1);
+    expect(tag).toContain('role="tabpanel"');
+    expect(tag).toContain('aria-labelledby="pr-tab-clients"');
+    expect(tag).toContain("v-show=\"state.tab === 'clients'\"");
+  });
+
+  it('makes Clients selectable in the script and loads it through loadClients', () => {
+    expect(script).toMatch(/TAB_SELECTABLE = \['overview', 'clients', 'snapshots'\]/);
+    expect(script).toContain('async loadClients()');
+    expect(script).toContain('Api.pipelineReporting.pots(');
+    expect(script).toContain('window.clientsByPot(');
+    expect(script).toContain("clientFilters: { stages: [], ownerId: null, currency: null }");
+  });
+
+  it('loads pipeline-clients.js as a versioned module before the page script, and bumps the versions', () => {
+    const clients = raw.indexOf('<script type="module" src="js/lib/pipeline-clients.js?v=1"></script>');
+    const pageScript = raw.indexOf('<script type="module" src="js/pages/pipeline-reporting.js?v=16"></script>');
+    expect(clients).toBeGreaterThan(-1);
+    expect(pageScript).toBeGreaterThan(clients);
+    expect(raw).toContain('<script type="module" src="js/lib/pipeline-reporting-view.js?v=8"></script>');
+    expect(raw).toContain('<link rel="stylesheet" href="css/pipeline-reporting.css?v=13">');
+    expect(raw).not.toMatch(/pipeline-reporting-view\.js\?v=7|pipeline-reporting\.js\?v=15|pipeline-reporting\.css\?v=12/);
+  });
+
+  it('draws the By client table with the columns of PR-15', () => {
+    expect(panel).toContain('<table class="pr-cl-table"');
+    const head = panel.slice(panel.indexOf('<thead>'), panel.indexOf('</thead>'));
+    for (const [cls, text] of [['pr-cl-name', 'Client / group'], ['pr-cl-target', 'POT target'], ['pr-cl-committed', 'Committed'],
+      ['pr-cl-anticipated', 'Anticipated'], ['pr-cl-total', 'Total amount'], ['pr-cl-ach', 'POT achievement · C + A']]) {
+      expect(head, cls).toMatch(new RegExp('<th[^>]*class="' + cls + '"[^>]*>\\s*' + text.replace(/[+·]/g, '\\$&') + '\\s*</th>'));
+    }
+  });
+
+  it('gives each POT row a toggle button with aria-expanded and aria-controls, text bindings only', () => {
+    const row = panel.slice(panel.indexOf('v-for="r in clientsModel.rows"'));
+    const btn = /<button[^>]*class="pr-cl-toggle"[^>]*>/.exec(row);
+    expect(btn).not.toBeNull();
+    expect(btn[0]).toContain(':aria-expanded="isClOpen(');
+    expect(btn[0]).toContain(':aria-controls="clId(');
+    for (const b of ['{{ r.name }}', '{{ r.sub }}', '{{ r.targetText }}', '{{ r.committedText }}', '{{ r.anticipatedText }}',
+      '{{ r.totalText }}', '{{ r.achievementPct }}%', '{{ cur }}']) expect(panel, b).toContain(b);
+    expect(panel).toContain('No target');
+    expect(panel).not.toMatch(/v-html|innerHTML/);
+  });
+
+  it('draws a proposal table with Proposal, Owner, Stage pill and Fee with the original currency as title', () => {
+    for (const t of ['Proposal', 'Owner', 'Stage', 'Fee']) expect(panel, t).toMatch(new RegExp('<th[^>]*>\\s*' + t + '\\s*</th>'));
+    expect(panel).toContain('{{ p.name }}');
+    expect(panel).toContain('{{ p.ownerName }}');
+    expect(panel).toMatch(/<span class="pr-stagepill" :class="stageClass\(p\.stage\)">\{\{ p\.stage \}\}<\/span>/);
+    expect(panel).toMatch(/<td[^>]*class="pr-cl-fee"[^>]*:title="p\.title"[^>]*>\{\{ p\.feeText \}\}<\/td>/);
+  });
+
+  it('draws the special rows after the POT rows, without a button', () => {
+    const i = panel.indexOf('v-for="s in clientsModel.specials"');
+    expect(i).toBeGreaterThan(panel.indexOf('v-for="r in clientsModel.rows"'));
+    const row = panel.slice(i, panel.indexOf('</tr>', i));
+    expect(row).not.toContain('<button');
+    expect(row).not.toContain('aria-expanded');
+    expect(row).toContain('{{ s.name }}');
+    expect(row).toContain('{{ s.targetText }}');
+  });
+
+  it('draws No POT on two levels: the clients, then the proposals of each client', () => {
+    const i = panel.indexOf('No POT');
+    expect(i).toBeGreaterThan(-1);
+    const block = panel.slice(i);
+    expect(block).toContain('{{ noPotSub }}');
+    expect(block).toContain('v-for="c in clientsModel.noPot.clients"');
+    expect(block).toMatch(/<th[^>]*>\s*Client without a POT\s*<\/th>/);
+    expect(block).toMatch(/<th[^>]*>\s*Deals\s*<\/th>/);
+    expect(block).toContain('{{ c.name }}');
+    expect(block).toContain('{{ c.deals }}');
+    expect(block).toMatch(/<button[^>]*:aria-expanded="isClOpen\(clientKey\(c\)\)"/);
+    expect(block).toContain('v-for="p in c.proposals"');
+  });
+
+  it('closes with the total row and the control row, the equality note only without filters', () => {
+    expect(panel).toContain('Total · Pipeline {{ state.year }}');
+    expect(panel).toMatch(/<span v-if="clientsModel\.total\.equalsPipeline"[^>]*>Equals the pipeline's Total amount<\/span>/);
+    expect(panel).toContain('{{ clientsModel.total.targetText }}');
+    expect(panel).toContain('{{ clientsModel.total.totalText }}');
+    expect(panel).toContain('{{ clientsModel.control.text }}');
+    expect(panel).toContain('No pipeline target set.');
+    expect(panel).toMatch(/v-if="clientsModel\.control"/);
+  });
+
+  it('has the loading, error and empty states', () => {
+    expect(panel).toMatch(/class="pr-skeleton"[^>]*aria-busy="true"/);
+    expect(panel).toMatch(/class="pr-banner is-danger"[^>]*role="alert"/);
+    expect(panel).toContain('@click="loadClients"');
+    expect(panel).toContain('Retry');
+    expect(panel).toContain('No deals in {{ state.year }}.');
+    expect(panel).toContain('Real values · weighting not applied here yet');
+  });
+
+  it('pins the column classes at two-class specificity and keeps the stylesheet on tokens', () => {
+    for (const col of ['name', 'target', 'committed', 'anticipated', 'total', 'ach', 'deals', 'client', 'prop', 'owner', 'stage', 'fee']) {
+      expect(css, col).toContain('.pr-cl-table .pr-cl-' + col);
+    }
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).toMatch(/\.pr-sk-clients/);
+  });
+
+  it('reads the pot, group and stage pills from tokens', () => {
+    expect(css).toMatch(/\.pr-cl-kind\.is-group\s*\{[^}]*var\(--/);
+    expect(css).toMatch(/\.pr-cl-bar-c\s*\{[^}]*var\(--pipeline-committed-color\)/);
+    expect(css).toMatch(/\.pr-cl-bar-a\s*\{[^}]*var\(--pipeline-anticipated-color\)/);
+  });
+});
+
+describe('pipeline-reporting Clients tab behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  const apiStub = {};
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, apiStub);
+    return o;
+  };
+  const state = (over = {}) => ({ year: 2027, asOf: 'today', compare: null, reading: 'total', tab: 'overview', cview: 'pot', mov: 'between', evo: { view: 'stacked', mix: false, onRequest: false, lost: false }, ...over });
+  const pots = (tag) => ({ asOf: '2026-12-23', snapshotId: null, tag, pots: [], clientGroups: {} });
+  const D = (name, stage, feeEur, over = {}) => ({
+    costGridId: 'cg-' + name, versionId: 'v-' + name, proposalName: name, versionLabel: 'v1', stage, clientId: 'c1', clientName: 'Acme',
+    clientGroupId: null, ownerId: 'o1', ownerName: 'Ada', currency: 'EUR', currencyRate: 1, feeOriginal: feeEur, feeEur, ...over,
+  });
+  function instance(extra = {}) {
+    const ctx = {
+      state: state(), syncUrl: vi.fn(), _lastUrl: { year: 2027 }, currencies: [], loading: false, now: null, nowDeals: null,
+      clientsPots: null, clientsKey: null, clientsLoading: false, clientsError: null,
+      clientFilters: { stages: [], ownerId: null, currency: null }, clExpanded: {},
+      _clientsCounter: window.createRequestCounter(), $refs: {}, $nextTick: (f) => f(),
+      ...extra,
+    };
+    for (const [k, f] of Object.entries(opts.methods)) if (!(k in ctx)) ctx[k] = f.bind(ctx);
+    for (const [k, f] of Object.entries(opts.computed)) if (!(k in ctx)) Object.defineProperty(ctx, k, { get: () => f.call(ctx), configurable: true });
+    return ctx;
+  }
+  beforeEach(async () => {
+    await import('./pipeline-reporting-view.js');
+    await import('./pipeline-year.js');
+    await import('./pipeline-clients.js');
+    opts = loadOpts();
+    apiStub.pipelineReporting = { pots: vi.fn(async () => pots('a')) };
+  });
+
+  it('selectTab opens Clients, writes the URL and reads the POTs once on the first opening', () => {
+    const ctx = instance({ loadClients: vi.fn() });
+    ctx.selectTab('clients');
+    expect(ctx.state.tab).toBe('clients');
+    expect(ctx._lastUrl.tab).toBe('clients');
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    expect(ctx.loadClients).toHaveBeenCalledTimes(1);
+    ctx.selectTab('overview');
+    ctx.clientsPots = pots('a');
+    ctx.clientsKey = '2027|today';
+    ctx.selectTab('clients');
+    expect(ctx.loadClients).toHaveBeenCalledTimes(1);
+  });
+
+  it('selectTab reads again when the POTs belong to another selection or the last read failed, never while loading', () => {
+    const stale = instance({ loadClients: vi.fn(), clientsPots: pots('a'), clientsKey: '2026|today' });
+    stale.selectTab('clients');
+    expect(stale.loadClients).toHaveBeenCalledTimes(1);
+    const failed = instance({ loadClients: vi.fn(), clientsPots: null, clientsError: new Error('x') });
+    failed.selectTab('clients');
+    expect(failed.loadClients).toHaveBeenCalledTimes(1);
+    const busy = instance({ loadClients: vi.fn(), loading: true });
+    busy.selectTab('clients');
+    expect(busy.state.tab).toBe('clients');
+    expect(busy.loadClients).not.toHaveBeenCalled();
+  });
+
+  it('selectTab still refuses Phasing', () => {
+    const ctx = instance({ loadClients: vi.fn() });
+    ctx.selectTab('phasing');
+    expect(ctx.state.tab).toBe('overview');
+    expect(ctx.loadClients).not.toHaveBeenCalled();
+  });
+
+  it('loadClients asks for the year and As of of the page and keeps the answer with its selection', async () => {
+    const ctx = instance({ state: state({ tab: 'clients', year: 2027, asOf: 'snap-1' }) });
+    await ctx.loadClients();
+    expect(apiStub.pipelineReporting.pots).toHaveBeenCalledWith(2027, 'snap-1');
+    expect(ctx.clientsPots.tag).toBe('a');
+    expect(ctx.clientsKey).toBe('2027|snap-1');
+    expect(ctx.clientsLoading).toBe(false);
+    expect(ctx.clientsError).toBeNull();
+  });
+
+  it('shows the loading state while the request runs', async () => {
+    let release;
+    apiStub.pipelineReporting.pots = vi.fn(() => new Promise(r => { release = () => r(pots('a')); }));
+    const ctx = instance({ state: state({ tab: 'clients' }) });
+    const p = ctx.loadClients();
+    expect(ctx.clientsLoading).toBe(true);
+    release();
+    await p;
+    expect(ctx.clientsLoading).toBe(false);
+  });
+
+  it('keeps the model of the second call when the first answers after it (Review Focus 4)', async () => {
+    const release = {};
+    apiStub.pipelineReporting.pots = vi.fn((y, a) => new Promise(r => { release[a] = () => r(pots(a)); }));
+    const ctx = instance({ state: state({ tab: 'clients', asOf: 'first' }) });
+    const first = ctx.loadClients();
+    ctx.state = state({ tab: 'clients', asOf: 'second' });
+    const second = ctx.loadClients();
+    release.second();
+    await second;
+    release.first();
+    await first;
+    expect(ctx.clientsPots.tag).toBe('second');
+    expect(ctx.clientsKey).toBe('2027|second');
+    expect(ctx.clientsLoading).toBe(false);
+  });
+
+  it('a failed request is a banner state with no model, and Retry asks again', async () => {
+    apiStub.pipelineReporting.pots = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(pots('ok'));
+    const ctx = instance({ state: state({ tab: 'clients' }) });
+    await ctx.loadClients();
+    expect(ctx.clientsError).toBeTruthy();
+    expect(ctx.clientsPots).toBeNull();
+    expect(ctx.clientsLoading).toBe(false);
+    await ctx.loadClients();
+    expect(ctx.clientsError).toBeNull();
+    expect(ctx.clientsPots.tag).toBe('ok');
+    expect(apiStub.pipelineReporting.pots).toHaveBeenCalledTimes(2);
+  });
+
+  it('clientsModel is null until the POTs of this selection and the deals are in', () => {
+    const deals = { deals: [D('a', 'Committed', 100)] };
+    expect(instance({ nowDeals: deals, clientsPots: null }).clientsModel).toBeNull();
+    expect(instance({ nowDeals: deals, clientsPots: pots('a'), clientsKey: '2026|today' }).clientsModel).toBeNull();
+    expect(instance({ nowDeals: null, clientsPots: pots('a'), clientsKey: '2027|today' }).clientsModel).toBeNull();
+    expect(instance({ nowDeals: deals, clientsPots: pots('a'), clientsKey: '2027|today', loading: true }).clientsModel).toBeNull();
+    expect(instance({ nowDeals: deals, clientsPots: pots('a'), clientsKey: '2027|today' }).clientsModel).not.toBeNull();
+  });
+
+  it('clientsModel reads the deals of the page, the filters and the pipeline target of the date (Review Focus 5)', () => {
+    const nowDeals = { deals: [D('a', 'Committed', 100), D('b', 'SIP', 50, { ownerId: 'o2', ownerName: 'Bob' })] };
+    const ctx = instance({ nowDeals, clientsPots: pots('a'), clientsKey: '2027|today', now: { target: { amount: 1000 } } });
+    const m = ctx.clientsModel;
+    expect(m.total.total).toBe(150);
+    expect(m.total.equalsPipeline).toBe(true);
+    expect(m.noPot.dealCount).toBe(2);
+    expect(m.control.pipelineTarget).toBe(1000);
+    expect(m.control.unallocated).toBe(1000);
+    ctx.clientFilters = { stages: [], ownerId: 'o2', currency: null };
+    expect(ctx.clientsModel.total.total).toBe(50);
+    expect(ctx.clientsModel.total.equalsPipeline).toBe(false);
+    expect(ctx.clientsModel.control.unallocated).toBe(1000);
+    const noTarget = instance({ nowDeals, clientsPots: pots('a'), clientsKey: '2027|today', now: { target: null } });
+    expect(noTarget.clientsModel.control).toBeNull();
+  });
+
+  it('currentUrl carries the Clients tab and cview=owner only for By owner', () => {
+    expect(opts.methods.currentUrl.call({ state: state({ tab: 'clients' }) })).toMatchObject({ tab: 'clients', cview: null });
+    expect(opts.methods.currentUrl.call({ state: state({ tab: 'clients', cview: 'owner' }) })).toMatchObject({ tab: 'clients', cview: 'owner' });
+    expect(opts.methods.currentUrl.call({ state: state({ tab: 'snapshots' }) })).toMatchObject({ tab: 'snapshots', cview: null });
+    expect(opts.methods.currentUrl.call({ state: state() }).tab).toBeNull();
+  });
+
+  it('opens and closes a row, one key each, without touching the Movements rows', () => {
+    const ctx = instance({ expanded: { x: true } });
+    expect(ctx.isClOpen('pot:p1')).toBe(false);
+    ctx.toggleClRow('pot:p1');
+    expect(ctx.isClOpen('pot:p1')).toBe(true);
+    ctx.toggleClRow('nopot');
+    ctx.toggleClRow('pot:p1');
+    expect(ctx.isClOpen('pot:p1')).toBe(false);
+    expect(ctx.isClOpen('nopot')).toBe(true);
+    expect(ctx.expanded).toEqual({ x: true });
+  });
+
+  it('gives each row an element id that is a valid id, and the No POT clients their own key', () => {
+    const ctx = instance();
+    expect(ctx.clId('pot:abc-1')).toBe('pr-cl-d-pot-abc-1');
+    expect(ctx.clientKey({ clientId: 'c1' })).toBe('nopot:c1');
+    expect(ctx.clientKey({ clientId: null })).toBe('nopot:none');
+  });
+
+  it('writes the No POT sentence with singular and plural', () => {
+    const sub = (clientCount, dealCount) => instance({ clientsModel: { noPot: { clientCount, dealCount } } }).noPotSub;
+    expect(sub(5, 32)).toBe('5 clients without a POT target · 32 deals');
+    expect(sub(1, 1)).toBe('1 client without a POT target · 1 deal');
+  });
+
+  it('draws the achievement bar from committed and anticipated, never past the full width', () => {
+    const ctx = instance();
+    expect(ctx.achBar({ target: 1000, committed: 200, anticipated: 300 })).toEqual({ c: 20, a: 30 });
+    expect(ctx.achBar({ target: 1000, committed: 900, anticipated: 900 })).toEqual({ c: 90, a: 10 });
+    expect(ctx.achBar({ target: 1000, committed: 1500, anticipated: 0 })).toEqual({ c: 100, a: 0 });
+    expect(ctx.achBar({ target: null, committed: 5, anticipated: 5 })).toEqual({ c: 0, a: 0 });
+  });
+
+  it('load() reads the POTs once its selection is in, only with the Clients tab open, and drops an answer still on its way', async () => {
+    await import('./pipeline-upcoming.js');
+    window.storePipelineYear = vi.fn();
+    window.readStoredPipelineYear = () => null;
+    const reading = { asOf: '2026-12-22', weights: {}, stages: {}, target: { amount: 5000 } };
+    apiStub.currencies = { active: async () => [{ code: 'EUR' }] };
+    apiStub.pipelineYears = { list: async () => [{ id: 'y26', year: 2026, active: true }], targets: async () => [] };
+    apiStub.pipelineReporting.snapshots = vi.fn(async () => ({ snapshots: [], failedMonthEnd: null }));
+    apiStub.pipelineReporting.reading = vi.fn(async () => reading);
+    apiStub.pipelineReporting.deals = vi.fn(async () => ({ deals: [D('a', 'Committed', 100)] }));
+    const ctx = instance({
+      _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
+      years: [], snapshots: [], targets: {}, expanded: {}, loadYearGrid: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+    });
+    await ctx.load({ year: 2026, tab: 'clients' });
+    expect(ctx.state.tab).toBe('clients');
+    expect(apiStub.pipelineReporting.pots).toHaveBeenCalledTimes(1);
+    expect(apiStub.pipelineReporting.pots).toHaveBeenLastCalledWith(2026, 'today');
+    await new Promise(r => setTimeout(r, 0));
+    expect(ctx.clientsModel.total.total).toBe(100);
+    expect(ctx.clientsModel.control.pipelineTarget).toBe(5000);
+    apiStub.pipelineReporting.pots.mockClear();
+    await ctx.load({ year: 2026 });
+    expect(ctx.state.tab).toBe('overview');
+    expect(apiStub.pipelineReporting.pots).not.toHaveBeenCalled();
+    expect(ctx.clientsPots).toBeNull();
+    // a read still on its way when load() starts is dropped
+    let release;
+    apiStub.pipelineReporting.pots = vi.fn(() => new Promise(r => { release = () => r(pots('late')); }));
+    const pending = ctx.loadClients();
+    await ctx.load({ year: 2026 });
+    release();
+    await pending;
+    expect(ctx.clientsPots).toBeNull();
+    expect(ctx.clientsLoading).toBe(false);
+  });
+
+  it('a year change resets the filters and the opened rows', () => {
+    const ctx = instance({
+      clientFilters: { stages: ['SIP'], ownerId: 'o1', currency: 'GBP' }, clExpanded: { nopot: true },
+      closeMenu: vi.fn(), load: vi.fn(), years: [], snapshots: [], targets: {}, failedMonthEnd: null,
+      statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+    });
+    ctx.selectYear(2028);
+    expect(ctx.clientFilters).toEqual({ stages: [], ownerId: null, currency: null });
+    expect(ctx.clExpanded).toEqual({});
   });
 });
 

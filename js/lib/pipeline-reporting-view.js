@@ -17,6 +17,7 @@ export function parseReportingUrl(search) {
     compare: p.get('compare'),
     reading: p.get('reading'),
     tab: p.get('tab'),
+    cview: p.get('cview'),
     evo: p.get('evo'),
     mix: p.get('mix'),
     ondemand: p.get('ondemand'),
@@ -56,7 +57,8 @@ export function resolveReportingState({ url, years, snapshots, storedYear, curre
   const compare = typeof u.compare === 'string' && cands.some(s => s.id === u.compare)
     ? u.compare : defaultCompare(snaps, asOf);
   const reading = READINGS.includes(u.reading) ? u.reading : 'total';
-  const tab = u.tab === 'snapshots' ? 'snapshots' : 'overview';
+  const tab = u.tab === 'snapshots' || u.tab === 'clients' ? u.tab : 'overview';
+  const cview = u.cview === 'owner' ? 'owner' : 'pot';
   const evo = {
     view: EVO_VIEWS.includes(u.evo) ? u.evo : 'stacked',
     mix: u.mix === '1',
@@ -64,7 +66,7 @@ export function resolveReportingState({ url, years, snapshots, storedYear, curre
     lost: u.lost === '1',
   };
   const mov = u.mov === 'year' ? 'year' : 'between';
-  return { year, asOf, compare, reading, tab, evo, mov };
+  return { year, asOf, compare, reading, tab, cview, evo, mov };
 }
 
 export function reportingSearch(state, snapshots) {
@@ -75,6 +77,8 @@ export function reportingSearch(state, snapshots) {
   }
   if (state.reading !== 'total') parts.push('reading=' + encodeURIComponent(state.reading));
   if (state.tab === 'snapshots') parts.push('tab=snapshots');
+  if (state.tab === 'clients') parts.push('tab=clients');
+  if (state.cview === 'owner') parts.push('cview=owner');
   const evo = state.evo;
   if (evo) {
     if (evo.view === 'lines' || evo.view === 'table') parts.push('evo=' + evo.view);

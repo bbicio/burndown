@@ -20,8 +20,12 @@ describe('parseReportingUrl', () => {
     expect(parseReportingUrl('?year=2027&asOf=abc&compare=def&reading=weighted&tab=overview'))
       .toEqual({
         year: 2027, asOf: 'abc', compare: 'def', reading: 'weighted', tab: 'overview',
-        evo: null, mix: null, ondemand: null, lost: null, mov: null,
+        cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null,
       });
+  });
+  it('reads the cview parameter', () => {
+    expect(parseReportingUrl('?tab=clients&cview=owner')).toMatchObject({ tab: 'clients', cview: 'owner' });
+    expect(parseReportingUrl('?cview=whatever').cview).toBe('whatever');
   });
   it('reads the mov parameter', () => {
     expect(parseReportingUrl('?mov=year').mov).toBe('year');
@@ -31,7 +35,7 @@ describe('parseReportingUrl', () => {
     expect(parseReportingUrl('?year=abc').year).toBeNull();
     expect(parseReportingUrl('?year=20271').year).toBeNull();
     expect(parseReportingUrl('')).toEqual({
-      year: null, asOf: null, compare: null, reading: null, tab: null, evo: null, mix: null, ondemand: null, lost: null, mov: null,
+      year: null, asOf: null, compare: null, reading: null, tab: null, cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null,
     });
   });
   it('reads the Evolution card parameters', () => {
@@ -79,9 +83,9 @@ describe('resolveReportingState', () => {
     expect(resolveReportingState({ ...base, years: [2028], url: url({}) }).year).toBe(2028);
   });
   it('falls back on hostile or wrong values', () => {
-    const st = resolveReportingState({ ...base, url: url({ asOf: '<script>', compare: 'nope', reading: 'WEIGHTED', tab: 'clients' }) });
+    const st = resolveReportingState({ ...base, url: url({ asOf: '<script>', compare: 'nope', reading: 'WEIGHTED', tab: 'phasing', cview: 'pie' }) });
     expect(st).toEqual({
-      year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview',
+      year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview', cview: 'pot',
       evo: { view: 'stacked', mix: false, onRequest: false, lost: false },
       mov: 'between',
     });
@@ -101,10 +105,18 @@ describe('resolveReportingState', () => {
     expect(evo({ evo: 'pie', mix: 'yes', ondemand: 'true', lost: '0' }))
       .toEqual({ view: 'stacked', mix: false, onRequest: false, lost: false });
   });
-  it('resolves tab: snapshots only for snapshots, overview otherwise', () => {
+  it('resolves cview: owner only for owner, pot otherwise', () => {
+    const cview = (o) => resolveReportingState({ ...base, url: url(o) }).cview;
+    expect(cview({ cview: 'owner' })).toBe('owner');
+    expect(cview({ cview: 'pot' })).toBe('pot');
+    expect(cview({ cview: 'OWNER' })).toBe('pot');
+    expect(cview({ cview: '<script>' })).toBe('pot');
+    expect(cview({})).toBe('pot');
+  });
+  it('resolves tab: snapshots and clients as such, overview otherwise', () => {
     const tab = (t) => resolveReportingState({ ...base, url: url(t === undefined ? {} : { tab: t }) }).tab;
     expect(tab('snapshots')).toBe('snapshots');
-    expect(tab('clients')).toBe('overview');
+    expect(tab('clients')).toBe('clients');
     expect(tab('phasing')).toBe('overview');
     expect(tab('<script>')).toBe('overview');
     expect(tab(undefined)).toBe('overview');
@@ -138,6 +150,23 @@ describe('reportingSearch', () => {
     expect(reportingSearch({ ...st, tab: 'snapshots' }, snaps)).toBe('?year=2027&tab=snapshots');
     expect(reportingSearch({ ...st, tab: 'overview' }, snaps)).toBe('?year=2027');
     expect(reportingSearch({ ...st, tab: undefined }, snaps)).toBe('?year=2027');
+  });
+  it('adds tab=clients, and cview=owner after it, only when not default', () => {
+    expect(reportingSearch({ ...st, tab: 'clients' }, snaps)).toBe('?year=2027&tab=clients');
+    expect(reportingSearch({ ...st, tab: 'clients', cview: 'pot' }, snaps)).toBe('?year=2027&tab=clients');
+    expect(reportingSearch({ ...st, tab: 'clients', cview: 'owner' }, snaps)).toBe('?year=2027&tab=clients&cview=owner');
+    expect(reportingSearch({ ...st, tab: 'clients', cview: 'owner', reading: 'weighted', mov: 'year' }, snaps))
+      .toBe('?year=2027&reading=weighted&tab=clients&cview=owner&mov=year');
+  });
+  it('round-trips tab=clients and cview', () => {
+    const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
+    for (const s of ['?year=2027&tab=clients', '?year=2027&tab=clients&cview=owner']) {
+      const state = resolveReportingState({ ...base2, url: parseReportingUrl(s) });
+      expect(reportingSearch(state, snaps)).toBe(s);
+    }
+    const bad = resolveReportingState({ ...base2, url: parseReportingUrl('?year=2027&tab=clients&cview=pie') });
+    expect(bad.cview).toBe('pot');
+    expect(reportingSearch(bad, snaps)).toBe('?year=2027&tab=clients');
   });
   it('writes the Evolution parameters after the current ones, only when not default', () => {
     const evo = (o) => ({ view: 'stacked', mix: false, onRequest: false, lost: false, ...o });
