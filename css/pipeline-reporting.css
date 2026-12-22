@@ -772,5 +772,6 @@ body.pr-sheet-open { overflow: hidden; }
 @media (max-width: 767.98px) {
   .pr-ul-table .pr-ul-deal { max-width: 150px; padding-left: 16px; }
   .pr-ul-table .pr-ul-fee { padding-right: 16px; }
+  .pr-ul-table .pr-ul-total { padding-left: 16px; }
   .pr-ul-table th, .pr-ul-table td { padding-left: 8px; padding-right: 8px; }
 }

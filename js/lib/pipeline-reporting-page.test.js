@@ -584,6 +584,13 @@ describe('pipeline-reporting deal list of an upcoming year', () => {
     expect(t).toMatch(/<span class="pr-stagepill" :class="stageClass\(r\.stage\)">\{\{ r\.stage \}\}<\/span>/);
   });
 
+  it('aligns the Total amount label with the deal names on a phone', () => {
+    const m = /@media \(max-width: 767\.98px\) \{([^}]*\{[^}]*\}\s*)+\}/.exec(css.slice(css.indexOf('.pr-ul-table .pr-ul-total')));
+    expect(m).not.toBeNull();
+    expect(m[0]).toMatch(/\.pr-ul-deal \{[^}]*padding-left: 16px/);
+    expect(m[0]).toMatch(/\.pr-ul-total \{[^}]*padding-left: 16px/);
+  });
+
   it('shows the Total amount row, the Weighted row only in Weighted, and the empty sentence, all as text', () => {
     const t = list[0];
     expect(t).toContain('Total amount');
