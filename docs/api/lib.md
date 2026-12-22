@@ -178,6 +178,12 @@ Pure rules of a deal's history, read from `change_log` snapshots:
 
 Tests: `deal-history.test.js`.
 
+## pot-target-at.js (2026-12-23, pipeline reporting cycle 6a)
+
+- `potTargetAt(pot, history, dateIso)` → the target of a POT at the end of `dateIso` in `Europe/Rome`, or `null` when the POT was created after that day. `pot` is `{ amount, created_at }`, `history` is `[{ old_value, new_value, changed_at }]` in any order; a timestamp belongs to the day `todayInRome` gives it. `dateIso` null (Today) → `pot.amount`. Otherwise the last change within the day gives its `new_value`; with none, the first later change gives its `old_value`; with no history, `pot.amount`.
+
+Tests: `pot-target-at.test.js`.
+
 ## pipeline-year-grid.js (2026-12-22, pipeline reporting cycle E2)
 
 `buildYearGrid({ year, todayIso, monthEnds, live })` → `{ year, months, baseline, deals }`, the pure pivot of the "Movements over the year" grid; no DB, no clock (`todayIso` is passed in).
