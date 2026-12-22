@@ -353,3 +353,38 @@ describe('nextChartWidth (hysteresis around COMPACT_BELOW)', () => {
     expect(chartBox(w).height).toBe(300);
   });
 });
+
+describe('Baseline column of an upcoming year', () => {
+  const UP = { year: 2027, currentYear: 2026, todayIso: '2026-12-22', upcoming: true, today: { ...TODAY, asOf: '2026-12-22' } };
+  const upBuild = (o = {}) => build({ ...UP, ...o });
+  it('is the first of thirteen bands, as wide as a month, with the separator before January', () => {
+    const m = upBuild({ width: 900 });
+    expect(m.months).toHaveLength(13);
+    expect(m.months[0]).toMatchObject({ id: 'today', source: 'today', label: 'Baseline', sub: 'Dec 22', dateText: 'Dec 22', isToday: false, selected: true });
+    expect(m.months[0].hitW).toBeCloseTo(m.months[1].hitW);
+    expect(m.months[0].width).toBeCloseTo(m.months[1].width);
+    expect(m.months[1].label).toBe('Jan');
+    expect(m.separatorX).toBeCloseTo(m.months[1].hitX);
+    expect(m.todayX).toBeNull();
+    expect(m.months[0].segments.length).toBe(4);
+    expect(m.months[0].ariaLabel).toContain('View today');
+  });
+  it('is not selected when As of is a snapshot, and the scale holds its total', () => {
+    const m = upBuild({ asOf: 'x' });
+    expect(m.months[0].selected).toBe(false);
+    expect(m.max).toBeGreaterThanOrEqual(10000000);
+  });
+  it('draws target steps from the January band on', () => {
+    const m = upBuild({ targets: [T('t1', 12000000, '2026-01-01')], width: 900 });
+    expect(m.target.steps).toHaveLength(12);
+    expect(m.target.steps[0].x1).toBeCloseTo(m.months[1].hitX);
+  });
+  it('is identical to the output without the field when there is no Baseline', () => {
+    const p = { year: 2026, currentYear: 2026, todayIso: '2026-12-21', snapshots: [snap('a', '2026-10-31')], today: TODAY, targets: [T('t1', 12000000, '2026-01-01')], reading: 'total', mix: false, asOf: 'today', currencies: C, includeOnRequest: false, showLost: false, width: 900 };
+    const s = buildEvolutionSeries(p);
+    expect(s.baseline).toBeNull();
+    const { baseline, ...without } = s;
+    expect(buildEvolutionChart({ ...p, series: s })).toEqual({ ...buildEvolutionChart({ ...p, series: without }) });
+    expect(buildEvolutionChart({ ...p, series: s }).separatorX).toBeNull();
+  });
+});

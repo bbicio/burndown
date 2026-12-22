@@ -97,22 +97,28 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
   const { revisions, scheduled } = splitTargets(targets);
   const nextScheduled = !mix && scheduled.length ? scheduled[0] : null;
   const hasTarget = !mix && revisions.length + scheduled.length > 0;
-  const list = series.months;
+  // An upcoming year's Baseline is the first band, before the twelve months; band indexes below count it.
+  const base = series.baseline ? { ...series.baseline, month: 0, onRequest: series.baseline.onRequest || [] } : null;
+  const off = base ? 1 : 0;
+  const list = base ? [base, ...series.months] : series.months;
   const n = list.length;
 
   // A scheduled revision dated inside the year sits on its month band; one dated after December gets a slot of its own.
-  const y0 = year || firstYear(list);
+  const y0 = year || firstYear(series.months);
   const schedIdx = nextScheduled && y0 && Number(nextScheduled.effectiveDate.slice(0, 4)) === y0
     ? Number(nextScheduled.effectiveDate.slice(5, 7)) - 1 : null;
   const slots = n + (nextScheduled && schedIdx === null ? 1 : 0);
   const slot = (box.right - box.left) / slots;
   const colW = Math.min(slot * 0.6, MAX_COLUMN_WIDTH);
   const bandLeft = (i) => box.left + slot * i;
-  const todayIndex = list.findIndex(m => m.source === 'today');
+  const monthToday = series.months.findIndex(m => m.source === 'today');
+  const todayIndex = monthToday >= 0 ? monthToday + off : -1;
   const todayX = todayIndex >= 0 ? bandLeft(todayIndex + 1) : null;
-  // The solid steps run up to this month (exclusive): the scheduled month, or one more when it is Today's, whose
+  const separatorX = base ? bandLeft(1) : null;
+  // The solid steps run up to this band (exclusive): the scheduled month's, or one more when it is Today's, whose
   // band keeps the step in force that its aria-label states.
-  const stopIdx = schedIdx === null ? n : schedIdx + (schedIdx === todayIndex ? 1 : 0);
+  const schedBand = schedIdx === null ? null : schedIdx + off;
+  const stopIdx = schedBand === null ? n : schedBand + (schedBand === todayIndex ? 1 : 0);
 
   // scale: amounts, or 0-100 in Mix
   let max;
@@ -147,11 +153,13 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
 
   const columns = list.map((m, i) => {
     const has = m.source !== null;
-    const isToday = m.source === 'today';
+    const isBase = m === base;
+    const isToday = m.source === 'today' && !isBase;
+    const live = m.source === 'today';
     let dateText = '';
     if (isToday) dateText = phone ? 'Today' : 'Today · ' + shortDay(m.asOf);
     else if (has) dateText = shortDay(m.asOf);
-    const name = MONTH_NAMES[m.month - 1];
+    const name = isBase ? 'Baseline' : MONTH_NAMES[m.month - 1];
     let ariaLabel;
     if (!has) {
       ariaLabel = name + ': no data';
@@ -159,7 +167,7 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
       const parts = m.stages.map(s => s.stage + ' ' + (mix ? (s.share === null ? '—' : pct(s.share)) : money(s.amount)));
       parts.push((weighted ? 'Weighted ' : 'Total ') + money(m.total));
       if (!mix) parts.push('target ' + (m.target !== null ? money(m.target) : 'none'));
-      ariaLabel = name + ': ' + parts.join(', ') + '. ' + (isToday ? 'View today' : 'View this snapshot');
+      ariaLabel = name + ': ' + parts.join(', ') + '. ' + (live ? 'View today' : 'View this snapshot');
     }
     const left = bandLeft(i);
     const beside = m.onRequest.length > 0;   // the month column makes room for the on-request columns
@@ -172,7 +180,7 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
       };
     }) : [];
     return {
-      month: m.month, label: m.label, dateText, source: m.source, id: m.snapshotId,
+      month: m.month, label: m.label, dateText, ...(isBase ? { sub: dateText } : {}), source: m.source, id: m.snapshotId,
       x: beside ? left + BAND_PAD : left + slot / 2 - colW / 2, width: monthW, hitX: left, hitW: slot,
       segments: has ? segmentsOf(m.stages, m.total) : [],
       valueText: !has ? '' : mix ? (m.total > 0 ? '100%' : '') : compact(m.total),
@@ -192,14 +200,14 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
 
     // milestones: a non-initial revision dated in month i, on the step of that band
     const milestones = [];
-    for (let i = 0; i < n && y0; i++) {
+    for (let i = 0; i < series.months.length && y0; i++) {
       const prefix = y0 + '-' + String(i + 1).padStart(2, '0');
       const group = revisions.map((r, idx) => ({ r, idx }))
         .filter(({ r, idx }) => idx > 0 && r.effectiveDate.slice(0, 7) === prefix);
       group.forEach(({ r, idx }, j) => {
         const old = revisions[idx - 1].amount;
         milestones.push({
-          x: bandLeft(i) + slot / 2 + (j - (group.length - 1) / 2) * 12,
+          x: bandLeft(i + off) + slot / 2 + (j - (group.length - 1) / 2) * 12,
           y: yOf(r.amount),
           label: shortDay(r.effectiveDate) + ' · ' + compact(old) + ' → ' + compact(r.amount),
           title: r.reason || '',
@@ -213,12 +221,13 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
     if (nextScheduled) {
       const cur = targetInForce(targets, '9999-12-31');
       const inYear = schedIdx !== null;
-      const x = bandLeft(inYear ? schedIdx : n) + slot / 2;
+      const x = bandLeft(inYear ? schedBand : n) + slot / 2;
       const label = 'Scheduled · ' + shortDay(nextScheduled.effectiveDate) + ' · '
         + (cur !== null ? compact(cur) + ' → ' : '') + compact(nextScheduled.amount);
       sched = {
         x1: bandLeft(inYear ? stopIdx : n), x2: inYear ? bandLeft(n) : x,
-        anchor: inYear && schedIdx < n / 2 ? 'start' : 'end', labelX: inYear && schedIdx < n / 2 ? x - 10 : x + 10,
+        anchor: inYear && schedIdx < series.months.length / 2 ? 'start' : 'end',
+        labelX: inYear && schedIdx < series.months.length / 2 ? x - 10 : x + 10,
         y: yOf(inYear || cur === null ? nextScheduled.amount : cur), x, amount: nextScheduled.amount,
         label, title: nextScheduled.reason || '', dateText: inYear ? '' : shortDay(nextScheduled.effectiveDate),
         monthIndex: schedIdx, stopIndex: inYear ? stopIdx : null,
@@ -256,7 +265,7 @@ export function buildEvolutionChart({ series, targets, reading, mix, asOf, curre
     });
   }
 
-  return { months: columns, ticks, max, target, weightMarkers, todayX, box };
+  return { months: columns, ticks, max, target, weightMarkers, todayX, separatorX, box };
 }
 
 function firstYear(list) {
