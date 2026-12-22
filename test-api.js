@@ -1219,6 +1219,11 @@ async function testDealHistory() {
   const cur = grid.data?.months?.[Number(todayRome.slice(5, 7)) - 1];
   ok(cur?.source === 'today' && cur?.asOf === todayRome && cur?.snapshotId === null,
     `SNP-24 after an on-request snapshot the current month is still today (got ${JSON.stringify(cur)})`);
+  ok(grid.data?.baseline === null && (grid.data?.deals || []).every(d => d.baselineCell === null),
+    `SNP-24 the current year has no baseline (got ${JSON.stringify(grid.data?.baseline)})`);
+  const nextGrid = await q(`/api/pipeline-reporting/year-grid?year=${thisYear + 1}`);
+  ok(nextGrid.status === 200 && nextGrid.data?.baseline?.source === 'today' && nextGrid.data?.baseline?.asOf === todayRome && nextGrid.data?.months?.length === 12,
+    `SNP-24 the next year answers 200 with a Today baseline and twelve months (got ${nextGrid.status} ${JSON.stringify(nextGrid.data?.baseline)})`);
 
   // SNP-23 the rate limit: a 429 within six accepted-or-refused attempts, and no snapshot is written by it.
   // It runs as the sysadmin account, so the slots it uses up are not the main admin's. The limiter is per user and

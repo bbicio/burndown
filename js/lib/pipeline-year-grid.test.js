@@ -130,10 +130,12 @@ describe('rows and cells', () => {
     cells[0] = null;
     cells[2] = null;
     cells[3] = null;
+    cells[5] = null;
     cells[11] = { stage: 'Canceled', feeOriginal: 1000, feeEur: 1000, feeChanged: true };
     const d = deal('1', 'D', 'Canceled', 1000, { cells });
     const r = yearGridRows(grid([d], m), { currencies: C }).rows[0].cells;
-    expect(r[0]).toMatchObject({ kind: 'absent', stage: null, title: 'Jan: not in the pipeline' });
+    expect(r[0]).toMatchObject({ kind: 'before', stage: null, title: 'Jan: not in the pipeline yet' });
+    expect(r[5]).toMatchObject({ kind: 'absent', stage: null, title: 'Jun: not in the pipeline' });
     expect(r[1]).toMatchObject({ kind: 'stage', stage: 'Committed', short: 'Com', compact: 'C', feeChanged: false });
     expect(r[2]).toMatchObject({ kind: 'unrecorded', title: 'Mar: no month-end snapshot' });
     expect(r[11]).toMatchObject({ kind: 'stage', stage: 'Canceled', short: 'Lost', compact: 'L', feeChanged: true });
@@ -160,6 +162,58 @@ describe('rows and cells', () => {
   it('returns markup in a name as plain text', () => {
     const r = yearGridRows(grid([deal('1', '<b>x</b>', 'SIP', 1)]), { currencies: C }).rows[0];
     expect(r.name).toBe('<b>x</b>');
+  });
+});
+
+describe('cells before the first appearance', () => {
+  it('are blank in data columns only; unrecorded months stay hatched and the first cell ends the blank run', () => {
+    const m = months({ 2: { source: null } });
+    const cells = [null, null, cell('SIP'), null, ...Array(8).fill(cell('SIP'))];
+    const d = deal('1', 'D', 'SIP', 1, { cells });
+    const r = yearGridRows(grid([d], m), { currencies: C }).rows[0].cells;
+    expect(r.map((c) => c.kind).slice(0, 4)).toEqual(['before', 'unrecorded', 'stage', 'absent']);
+  });
+  it('a Canceled deal keeps its Lost pill and later gaps stay dashes', () => {
+    const cells = [cell('SIP'), cell('Canceled'), null, ...Array(9).fill(null)];
+    const r = yearGridRows(grid([deal('1', 'D', 'Canceled', 1, { cells })]), { currencies: C }).rows[0].cells;
+    expect(r[1]).toMatchObject({ kind: 'stage', short: 'Lost' });
+    expect(r[2].kind).toBe('absent');
+  });
+});
+
+describe('baseline column of an upcoming year', () => {
+  const upMonths = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, asOf: null, snapshotId: null, source: null }));
+  const up = (deals) => ({ year: 2027, baseline: { asOf: '2026-12-22', source: 'today' }, months: upMonths, deals });
+  const bd = (id, name, stage, fee, extra = {}) => ({
+    costGridId: id, name, clientId: 'c1', clientName: 'Acme', currency: 'EUR',
+    current: { stage, feeOriginal: fee, feeEur: fee, month: 0 },
+    baselineCell: cell(stage, fee), cells: Array(12).fill(null), ...extra,
+  });
+  it('prepends a Today column and cell, months stay unrecorded', () => {
+    const r = yearGridRows(up([bd('1', 'D', 'Expected', 500)]), { currencies: C });
+    expect(r.months).toHaveLength(13);
+    expect(r.months[0]).toEqual({ month: 0, label: 'Today', source: 'today', isToday: true, baseline: true });
+    expect(r.months[1]).toMatchObject({ label: 'Jan', source: null });
+    const cells = r.rows[0].cells;
+    expect(cells).toHaveLength(13);
+    expect(cells[0]).toMatchObject({ kind: 'stage', stage: 'Expected', short: 'Exp' });
+    expect(cells[0].title).toBe(`Today: Expected, ${formatMoney(500, 'EUR', C)}`);
+    expect(cells[1].kind).toBe('unrecorded');
+    expect(r.rows[0].left).toBe(false);
+    expect(r.rows[0].monthsInStage).toBe(1);
+  });
+  it('a deal absent from the baseline is blank there; a deal that left a later snapshot is left', () => {
+    const m = upMonths.map((x) => (x.month === 1 ? { ...x, source: 'snapshot' } : x));
+    const stay = bd('1', 'Stay', 'SIP', 1, { cells: [cell('SIP'), ...Array(11).fill(null)] });
+    const gone = bd('2', 'Gone', 'SIP', 1);
+    const late = bd('3', 'Late', 'SIP', 1, { baselineCell: null, cells: [cell('SIP'), ...Array(11).fill(null)] });
+    const r = yearGridRows({ year: 2027, baseline: { asOf: '2026-12-22', source: 'today' }, months: m, deals: [stay, gone, late] }, { currencies: C, sort: 'name' }).rows;
+    expect(r.map((x) => [x.name, x.left])).toEqual([['Gone', true], ['Late', false], ['Stay', false]]);
+    expect(r[2].cells[0].kind).toBe('stage');
+    expect(r[1].cells[0].kind).toBe('before');
+  });
+  it('without a baseline the months stay twelve', () => {
+    expect(yearGridRows(grid([]), { currencies: C }).months).toHaveLength(12);
   });
 });
 

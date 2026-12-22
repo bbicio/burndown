@@ -40,10 +40,13 @@ function compare(sort) {
   return (a, b) => group(a) - group(b) || b.feeEur - a.feeEur || byName(a, b);
 }
 
-function buildCell(c, m, label, currency, currencies) {
+function buildCell(c, m, label, currency, currencies, before) {
   const word = m.isToday ? 'Today' : label;
   if (!hasData(m)) {
     return { kind: 'unrecorded', stage: null, short: null, compact: null, feeChanged: false, title: `${word}: no month-end snapshot` };
+  }
+  if (!c && before) {
+    return { kind: 'before', stage: null, short: null, compact: null, feeChanged: false, title: `${word}: not in the pipeline yet` };
   }
   if (!c) {
     return { kind: 'absent', stage: null, short: null, compact: null, feeChanged: false, title: `${word}: not in the pipeline` };
@@ -60,18 +63,26 @@ function buildCell(c, m, label, currency, currencies) {
 }
 
 export function yearGridRows(grid, { sort, stages, client, currencies } = {}) {
-  const gm = (grid && grid.months) || [];
-  const months = gm.map((m, i) => ({
-    month: m.month,
-    label: m.source === 'today' ? 'Today' : MONTH_LABELS[(m.month || i + 1) - 1],
-    source: m.source,
-    isToday: m.source === 'today',
-  }));
+  // An upcoming year has a leading baseline column ("Today", the live pipeline) before January.
+  const baseline = !!(grid && grid.baseline);
+  const gm = [
+    ...(baseline ? [{ month: 0, source: 'today', baseline: true }] : []),
+    ...((grid && grid.months) || []),
+  ];
+  const months = gm.map((m, i) => (m.baseline
+    ? { month: 0, label: 'Today', source: 'today', isToday: true, baseline: true }
+    : {
+      month: m.month,
+      label: m.source === 'today' ? 'Today' : MONTH_LABELS[(m.month || i + 1) - 1],
+      source: m.source,
+      isToday: m.source === 'today',
+    }));
   let last = -1;
   months.forEach((m, i) => { if (hasData(m)) last = i; });
 
   const all = ((grid && grid.deals) || []).map((d) => {
-    const cells = d.cells || [];
+    const cells = baseline ? [d.baselineCell || null, ...(d.cells || [])] : (d.cells || []);
+    const first = cells.findIndex((c) => !!c);
     const left = last >= 0 && !cells[last];
     const cur = d.current || {};
     return {
@@ -83,8 +94,8 @@ export function yearGridRows(grid, { sort, stages, client, currencies } = {}) {
       feeText: formatMoney(cur.feeEur, 'EUR', currencies, { rounded: true }),
       currentStage: cur.stage,
       left,
-      monthsInStage: monthsInStage(d, gm),
-      cells: months.map((m, i) => buildCell(cells[i], m, MONTH_LABELS[(m.month || i + 1) - 1], d.currency, currencies)),
+      monthsInStage: monthsInStage({ current: d.current, cells }, gm),
+      cells: months.map((m, i) => buildCell(cells[i], m, m.baseline ? 'Today' : MONTH_LABELS[(m.month || i + 1) - 1], d.currency, currencies, first < 0 || i < first)),
     };
   });
 

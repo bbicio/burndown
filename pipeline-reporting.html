@@ -558,6 +558,7 @@
                       <span class="pr-yg-sr">{{ c.title }}</span>
                       <span v-if="c.kind === 'stage'" class="pr-yg-pill" :class="stageClass(c.stage)" aria-hidden="true"><span v-if="phone">{{ c.compact }}</span><span v-else>{{ c.short }}</span><span v-if="c.feeChanged" class="pr-yg-dot"></span></span>
                       <span v-else-if="c.kind === 'absent'" class="pr-yg-none" aria-hidden="true">—</span>
+                      <template v-else-if="c.kind === 'before'"></template>
                       <span v-else class="pr-yg-hatch" aria-hidden="true"></span>
                     </td>
                   </tr>
@@ -566,7 +567,8 @@
             </div>
             <div v-if="gridModel.rows.length" class="pr-yg-legend">
               <span class="pr-yg-legend-item"><span class="pr-yg-dot" aria-hidden="true"></span>Fee changed in the month</span>
-              <span class="pr-yg-legend-item"><span class="pr-yg-none" aria-hidden="true">—</span>Not in the pipeline yet (not created or still Draft)</span>
+              <span class="pr-yg-legend-item"><span class="pr-yg-none" aria-hidden="true">—</span>Not in the pipeline that month (back to Draft or moved to another year)</span>
+              <span class="pr-yg-legend-item">Blank: before the deal entered the pipeline</span>
               <span class="pr-yg-legend-item"><span class="pr-yg-hatch is-legend" aria-hidden="true"></span>No month-end snapshot</span>
               <span class="pr-yg-legend-item">Click a deal to open its history</span>
             </div>

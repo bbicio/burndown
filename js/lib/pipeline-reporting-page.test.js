@@ -1087,6 +1087,8 @@ describe('pipeline-reporting.html Movements over the year source', () => {
     expect(grid).toMatch(/class="pr-yg-pill"[^>]*:class="stageClass\(c\.stage\)"|:class="stageClass\(c\.stage\)"[^>]*class="pr-yg-pill"/);
     expect(grid).toContain("c.kind === 'stage'");
     expect(grid).toContain("c.kind === 'absent'");
+    expect(grid).toContain("c.kind === 'before'");
+    expect(grid).toContain('Blank: before the deal entered the pipeline');
     expect(grid).toContain('class="pr-yg-hatch"');
     expect(grid).toContain('pr-yg-dot');
     expect(grid).toContain('v-if="c.feeChanged"');

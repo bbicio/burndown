@@ -48,7 +48,8 @@ test('Today: the month snapshot wins over live; another year has no Today', () =
   assert.equal(g.deals[0].cells[4].stage, 'Expected');
   const g2 = buildYearGrid({ year: 2027, todayIso: '2026-05-14', monthEnds: [], live: [row('a', { pipelineYear: 2027 })] });
   assert.equal(g2.months.some((x) => x.source === 'today'), false);
-  assert.deepEqual(g2.deals, []);
+  assert.deepEqual(g2.baseline, { asOf: '2026-05-14', source: 'today' });
+  assert.equal(g2.deals.length, 1);
 });
 
 test('1 January: Today in January, no 2025 column, only live rows', () => {
@@ -120,6 +121,48 @@ test('feeChanged: original fee, currency, not the EUR rate; skips null cells and
     ],
   });
   assert.equal(g2.deals.find((d) => d.costGridId === 'a').cells[2].feeChanged, true);
+});
+
+test('upcoming year: a baseline from the live rows of that year, months stay twelve and unrecorded', () => {
+  const live = [row('a', { pipelineYear: 2027, stage: 'Expected', feeOriginal: 500, feeEur: 500 }), row('b', { pipelineYear: 2026 })];
+  const g = buildYearGrid({ year: 2027, todayIso: '2026-12-22', monthEnds: [], live });
+  assert.deepEqual(g.baseline, { asOf: '2026-12-22', source: 'today' });
+  assert.equal(g.months.length, 12);
+  assert.equal(g.months.every((m) => m.source === null), true);
+  assert.deepEqual(g.deals.map((d) => d.costGridId), ['a']);
+  assert.deepEqual(g.deals[0].baselineCell, { stage: 'Expected', feeOriginal: 500, feeEur: 500, feeChanged: false });
+  assert.equal(g.deals[0].cells.every((c) => c === null), true);
+  assert.deepEqual(g.deals[0].current, { stage: 'Expected', feeOriginal: 500, feeEur: 500, month: 0 });
+});
+
+test('upcoming year: a month snapshot after the baseline compares its fee with the baseline', () => {
+  const live = [row('a', { pipelineYear: 2027, feeOriginal: 500 })];
+  const g = buildYearGrid({
+    year: 2027, todayIso: '2026-12-22', live,
+    monthEnds: [snap('2027-01-31', [row('a', { pipelineYear: 2027, feeOriginal: 900, feeEur: 900, stage: 'Committed' })])],
+  });
+  assert.equal(g.deals[0].baselineCell.stage, 'SIP');
+  assert.equal(g.deals[0].cells[0].feeChanged, true);
+  assert.deepEqual(g.deals[0].current, { stage: 'Committed', feeOriginal: 900, feeEur: 900, month: 1 });
+});
+
+test('upcoming year: a deal only in a snapshot has no baseline cell', () => {
+  const g = buildYearGrid({
+    year: 2027, todayIso: '2026-12-22', live: [],
+    monthEnds: [snap('2027-02-28', [row('a', { pipelineYear: 2027 })])],
+  });
+  assert.equal(g.deals[0].baselineCell, null);
+  assert.equal(g.deals[0].cells[1].feeChanged, false);
+});
+
+test('current and past years have no baseline; every deal has baselineCell null', () => {
+  const live = [row('a', { pipelineYear: 2026 })];
+  const cur = buildYearGrid({ year: 2026, todayIso: '2026-05-14', monthEnds: [], live });
+  assert.equal(cur.baseline, null);
+  assert.equal(cur.deals[0].baselineCell, null);
+  const past = buildYearGrid({ year: 2025, todayIso: '2026-05-14', monthEnds: [snap('2025-03-31', [row('a', { pipelineYear: 2025 })])], live });
+  assert.equal(past.baseline, null);
+  assert.equal(past.deals[0].baselineCell, null);
 });
 
 test('deal only in snapshots (deleted proposal): row kept, current from the last snapshot; sorted by name then id', () => {

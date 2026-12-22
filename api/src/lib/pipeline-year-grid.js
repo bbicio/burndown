@@ -49,14 +49,27 @@ function buildYearGrid({ year, todayIso, monthEnds, live }) {
     columns.push(col);
   }
 
+  // An upcoming year (later than the year of today) has a baseline column before January: the live rows of that year.
+  const future = !!today && Number(today.slice(0, 4)) < year;
+  let baseCol = null;
+  if (future) {
+    baseCol = new Map();
+    for (const r of live || []) {
+      if (r.pipelineYear === year && !baseCol.has(r.costGridId)) baseCol.set(r.costGridId, r);
+    }
+  }
+
   const ids = new Set();
+  if (baseCol) for (const id of baseCol.keys()) ids.add(id);
   for (const col of columns) if (col) for (const id of col.keys()) ids.add(id);
 
   const deals = [];
   for (const id of ids) {
     const cells = new Array(12).fill(null);
-    let prev = null;
-    let last = null;
+    const b = baseCol && baseCol.get(id);
+    const baselineCell = b ? { stage: b.stage, feeOriginal: b.feeOriginal, feeEur: b.feeEur, feeChanged: false } : null;
+    let prev = b || null;
+    let last = b || null;
     let lastMonth = 0;
     for (let i = 0; i < 12; i++) {
       const r = columns[i] && columns[i].get(id);
@@ -70,6 +83,7 @@ function buildYearGrid({ year, todayIso, monthEnds, live }) {
     deals.push({
       costGridId: id, name: last.proposalName, clientId: last.clientId, clientName: last.clientName, currency: last.currency,
       current: { stage: last.stage, feeOriginal: last.feeOriginal, feeEur: last.feeEur, month: lastMonth },
+      baselineCell,
       cells,
     });
   }
@@ -77,7 +91,7 @@ function buildYearGrid({ year, todayIso, monthEnds, live }) {
     if (a.name !== b.name) return String(a.name).localeCompare(String(b.name));
     return String(a.costGridId).localeCompare(String(b.costGridId));
   });
-  return { year, months, deals };
+  return { year, months, baseline: future ? { asOf: today, source: 'today' } : null, deals };
 }
 
 module.exports = { buildYearGrid };
