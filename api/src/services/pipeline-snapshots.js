@@ -6,6 +6,7 @@ const { pool, query } = require('../db/client');
 const { withTransaction } = require('../db/transaction');
 const { potVersionsCte } = require('../lib/pot-fee-sql');
 const { todayInRome } = require('../lib/dates');
+const { potTargetAt } = require('../lib/pot-target-at');
 const { buildYearGrid } = require('../lib/pipeline-year-grid');
 const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const {
@@ -214,6 +215,55 @@ async function readDeals({ year, snapshotId }, db = pool) {
   return rows.map(dealOf);
 }
 
+// The POTs of a year with the target in force at asOfIso (a snapshot's date; Today reads the amount), and the
+// group of today of every client among the deals of that date (spec 2026-12-23-pipeline-reporting-c6a-clients §3).
+async function readPotsAt({ year, snapshotId, asOfIso }) {
+  const { rows: potRows } = await query(
+    `SELECT p.id, p.amount, p.created_at, p.special_label, p.client_group_id, cg.name AS group_name,
+            p.client_id, c.name AS client_name
+     FROM pots p LEFT JOIN client_groups cg ON cg.id = p.client_group_id LEFT JOIN clients c ON c.id = p.client_id
+     WHERE p.year = $1`, [year]);
+  const ids = potRows.map((p) => p.id);
+  const { rows: histRows } = ids.length
+    ? await query('SELECT pot_id, old_value, new_value, changed_at FROM pot_history WHERE pot_id = ANY($1::uuid[])', [ids])
+    : { rows: [] };
+  const historyOf = new Map();
+  for (const h of histRows) {
+    if (!historyOf.has(h.pot_id)) historyOf.set(h.pot_id, []);
+    historyOf.get(h.pot_id).push(h);
+  }
+  const groupIds = [...new Set(potRows.map((p) => p.client_group_id).filter(Boolean))];
+  const { rows: memberRows } = groupIds.length
+    ? await query('SELECT name, group_id FROM clients WHERE group_id = ANY($1::uuid[]) ORDER BY name', [groupIds])
+    : { rows: [] };
+  const membersOf = new Map();
+  for (const m of memberRows) {
+    if (!membersOf.has(m.group_id)) membersOf.set(m.group_id, []);
+    membersOf.get(m.group_id).push(m.name);
+  }
+  const dateIso = snapshotId ? asOfIso : null;
+  const pots = [];
+  for (const p of potRows) {
+    const target = potTargetAt(p, historyOf.get(p.id) || [], dateIso);
+    if (target === null) continue;
+    const kind = p.client_id ? 'client' : p.client_group_id ? 'group' : 'special';
+    pots.push({
+      id: p.id, kind, name: p.client_name || p.group_name || p.special_label, clientId: p.client_id || null,
+      groupId: p.client_group_id || null, specialLabel: p.special_label || null, target,
+      memberNames: kind === 'group' ? (membersOf.get(p.client_group_id) || []) : [],
+    });
+  }
+  pots.sort((a, b) => a.name.localeCompare(b.name));
+  const deals = await readDeals({ year, snapshotId });
+  const clientIds = [...new Set(deals.map((d) => d.clientId).filter(Boolean))];
+  const clientGroups = {};
+  if (clientIds.length) {
+    const { rows } = await query('SELECT id, group_id FROM clients WHERE id = ANY($1::uuid[])', [clientIds]);
+    for (const r of rows) clientGroups[r.id] = r.group_id || null;
+  }
+  return { pots, clientGroups };
+}
+
 // The data behind "Movements over the year" (spec 2026-12-22-pipeline-reporting-e2-year-grid §3): the month-end
 // snapshots of the year with their deal rows of that pipeline year, and the live rows, through buildYearGrid.
 // asOf reaches the pivot as 'YYYY-MM-DD' and takenAt as an ISO string, never as a Date.
@@ -398,5 +448,5 @@ async function readDealHistory(costGridId) {
 
 module.exports = {
   readDealHistory, dealRowsSql, takeSnapshot, takeOnRequest, takeMonthEnd, monthEndState, listSnapshots, snapshotItem, snapshotHeader,
-  readDeals, readReading, phasingRowsFor, readPhasing, readYearGrid,
+  readDeals, readPotsAt, readReading, phasingRowsFor, readPhasing, readYearGrid,
 };
