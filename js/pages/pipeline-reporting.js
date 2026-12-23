@@ -6,7 +6,8 @@
   const FALLBACK_CURRENCIES = [{ code: 'EUR', symbol: '€', locale: 'it-IT', name: 'Euro', active: true }];
   const FAILED_ERROR_MAX = 160;   // the banner shows this many characters of the recorded error; the title has all of it
   const TAB_ORDER = ['overview', 'clients', 'phasing', 'snapshots'];
-  const TAB_SELECTABLE = ['overview', 'snapshots'];   // Clients and Phasing are not built yet
+  const TAB_SELECTABLE = ['overview', 'clients', 'snapshots'];   // Phasing is not built yet
+  const NO_CLIENT_FILTERS = () => ({ stages: [], ownerId: null, currency: null });
 
   const POPOVER_WIDTH = 240;       // px, as .pr-evo-pop in the stylesheet
   const POPOVER_HEIGHT = 200;      // px, an upper estimate used only to keep it inside the card
@@ -52,6 +53,7 @@
         currentYear,
         state: {
           year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview',
+          cview: 'pot',            // the Clients tab's view: 'pot' (By client) | 'owner' (By owner)
           evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
           mov: url.mov === 'year' ? 'year' : 'between',   // the Movements card's view: 'between' | 'year'
         },
@@ -69,6 +71,12 @@
         todayIso: null,          // the date of the live reading, once one has been loaded
         openMenu: null,          // 'year' | 'asof' | 'compare' | 'gsort' | 'gclient' | null
         expanded: {},            // Movements rows opened, by row key
+        clientsPots: null,       // Clients tab: the answer of Api.pipelineReporting.pots for clientsKey, or null
+        clientsKey: null,        // `${year}|${asOf}` of clientsPots
+        clientsLoading: false,   // the POTs are being read
+        clientsError: null,      // set when the read failed: banner with Retry, no numbers
+        clientFilters: { stages: [], ownerId: null, currency: null },   // Stage / Owner / Currency of the Clients tab; reset by a year change
+        clExpanded: {},          // Clients rows opened, by key (see clId / clientKey)
         targets: {},             // target history by year number, newest first (Api.pipelineYears.targets)
         statusMessage: '',       // the role="status" line above the body; cleared by every selection
         retrying: false,         // the failed month-end Retry is in flight
@@ -162,6 +170,57 @@
         const row = this.snapshotRows.find(r => r.failed);
         return row ? row.takenText.replace('Attempted ', '').replace(/, \d{4} · /, ', ') : '';
       },
+      // ── Clients tab ──
+      // The key of the selection the POTs must belong to.
+      clientsKeyNow() { return this.state.year + '|' + this.state.asOf; },
+      // The rows of By client from the deals at As of, the POTs read for this selection, the filters and the pipeline
+      // target of the date; null until all of them are in (js/lib/pipeline-clients.js).
+      clientsModel() {
+        if (!this.clientsPots || this.clientsKey !== this.clientsKeyNow || !this.nowDeals || this.loading) return null;
+        return window.clientsByPot({
+          deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+          filters: this.clientFilters, pipelineTarget: this.now && this.now.target ? this.now.target.amount : null,
+          currencies: this.currencies,
+        });
+      },
+      // By owner, from the same deals and filters; null with the POT read (the tab shows both views from one load).
+      ownerModel() {
+        if (!this.clientsModel) return null;
+        return window.clientsByOwner({ deals: this.nowDeals.deals, filters: this.clientFilters, currencies: this.currencies });
+      },
+      // What the Stage, Owner and Currency menus offer: the stages, owners and currencies of the open deals.
+      clientOptions() {
+        return this.nowDeals ? window.clientFilterOptions(this.nowDeals.deals) : { stages: [], owners: [], currencies: [] };
+      },
+      // How many open deals (Canceled out) the selection has, before any filter.
+      clOpenDeals() {
+        return this.nowDeals ? window.applyFilters(this.nowDeals.deals, {}).length : 0;
+      },
+      clStageLabel() {
+        const s = this.clientFilters.stages;
+        return s.length === 0 ? 'All' : s.length === 1 ? s[0] : s.length + ' stages';
+      },
+      clOwnerLabel() {
+        const id = this.clientFilters.ownerId;
+        if (!id) return 'All';
+        const o = this.clientOptions.owners.find(x => x.id === id);
+        return o ? o.name : 'All';
+      },
+      clCurrencyLabel() { return this.clientFilters.currency || 'All'; },
+      clFiltered() {
+        const f = this.clientFilters;
+        return f.stages.length > 0 || !!f.ownerId || !!f.currency;
+      },
+      // A filter is on and no deal passes it: both views say so instead of drawing zeros.
+      clEmptyFiltered() {
+        return this.clFiltered && !!this.nowDeals && window.applyFilters(this.nowDeals.deals, this.clientFilters).length === 0;
+      },
+      noPotSub() {
+        const n = this.clientsModel.noPot;
+        return n.clientCount + (n.clientCount === 1 ? ' client' : ' clients') + ' without a POT target · '
+          + n.dealCount + (n.dealCount === 1 ? ' deal' : ' deals');
+      },
+
       // ── Evolution chart (Spec 4) ──
       // The chart's coordinate box (js/lib/pipeline-evolution-chart.js), the model's own once there is one.
       box() { return window.chartBox(this.chartWidth); },
@@ -300,6 +359,7 @@
     async created() {
       // Module-level state that is not reactive: the request counter, the caches, the last URL asked for.
       this._counter = window.createRequestCounter();
+      this._clientsCounter = window.createRequestCounter();   // the POT reads of the Clients tab, apart from load()'s
       this._snapshotCache = new Map();   // year -> { snapshots, failedMonthEnd }
       this._readingCache = new Map();    // `${year}|${asOf}` -> { reading, deals }
       this._historyCache = new Map();    // costGridId -> deal history (filled by the drawer)
@@ -429,7 +489,8 @@
         const s = this.state;
         const e = s.evo || {};
         return {
-          year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading, tab: s.tab === 'snapshots' ? 'snapshots' : null,
+          year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading,
+          tab: s.tab === 'snapshots' || s.tab === 'clients' ? s.tab : null, cview: s.cview === 'owner' ? 'owner' : null,
           evo: e.view === 'lines' || e.view === 'table' ? e.view : null,
           mix: e.mix ? '1' : null, ondemand: e.onRequest ? '1' : null, lost: e.lost ? '1' : null,
           mov: s.mov === 'year' ? 'year' : null,
@@ -456,6 +517,11 @@
         this.error = null;
         this.now = this.then = this.nowDeals = this.thenDeals = this.todayReading = null;
         this.expanded = {};
+        this.clExpanded = {};
+        this.clientsPots = null;   // read again below once this selection is in, if the Clients tab is open
+        this.clientsError = null;
+        this._clientsCounter.next();   // an answer still on its way belongs to the selection being left
+        this.clientsLoading = false;
         try {
           const stored = window.readStoredPipelineYear();
           const guess = url.year !== null && url.year !== undefined ? url.year : (stored !== null ? stored : this.currentYear);
@@ -477,8 +543,10 @@
             snapRes = await this.getSnapshots(year);
           }
           if (!latest()) return;
+          // the tab and the Clients view are the user's current ones: selectTab/setClView keep `_lastUrl` up to date
+          const keep = this._lastUrl || url;
           const state = window.resolveReportingState({
-            url: { ...url, year, reading: this._userReading || url.reading },
+            url: { ...url, tab: keep.tab, cview: keep.cview, year, reading: this._userReading || url.reading },
             years: yearNumbers, snapshots: snapRes.snapshots, storedYear: stored, currentYear: this.currentYear,
           });
           this.years = years;
@@ -507,8 +575,11 @@
           // an upcoming year has nothing to compare: the Compare reading is discarded (the compare state and the URL stay)
           if (this.upcoming) { this.then = null; this.thenDeals = null; }
           this.loading = false;
+          this.pruneClientFilters();
           // the grid of Over the year is asked apart from the Overview: its failure never hides the figures above
           if (state.mov === 'year') this.loadYearGrid(state.year);
+          // the POTs of the Clients tab are asked apart too: their failure never hides the Overview figures
+          if (this.state.tab === 'clients') this.loadClients();   // the tab as it is now: it may have been opened during this load
         } catch (e) {
           if (!latest()) return;
           this.error = e;
@@ -530,6 +601,8 @@
         this.snapshots = [];
         this.failedMonthEnd = null;
         this.state = { ...this.state, year, asOf: 'today', compare: null };
+        this.clientFilters = { stages: [], ownerId: null, currency: null };   // the filters belong to the year
+        this.clExpanded = {};
         return this.load({ ...this.currentUrl(), year, asOf: null, compare: null });
       },
       selectAsOf(asOf) {
@@ -549,13 +622,89 @@
       },
 
       // ── tabs (WAI-ARIA tabs, manual activation) ──
-      // Changes the tab and the URL, loads nothing. Clients and Phasing are not selectable.
+      // Changes the tab and the URL; Clients reads the POTs of the selection when it does not have them yet. Phasing is not selectable.
       selectTab(tab) {
         if (!TAB_SELECTABLE.includes(tab) || tab === this.state.tab) return;
         this.state = { ...this.state, tab };
         // Before the first load succeeds, Retry reloads `_lastUrl`: it keeps the tab picked meanwhile.
         if (this._lastUrl) this._lastUrl = { ...this._lastUrl, tab };
         this.syncUrl();
+        // While load() runs it reads the POTs itself at its end.
+        if (tab === 'clients' && !this.loading
+          && (!this.clientsPots || this.clientsKey !== this.clientsKeyNow || this.clientsError)) this.loadClients();
+      },
+
+      // ── Clients tab ──
+      // The POTs of the selected year and As of; the deals are the page's own `nowDeals`. Of overlapping calls only the
+      // latest one writes, and a failed read shows a banner with Retry and no figures.
+      async loadClients() {
+        const token = this._clientsCounter.next();
+        const latest = () => this._clientsCounter.isLatest(token);
+        const { year, asOf } = this.state;
+        const key = year + '|' + asOf;
+        this.clientsLoading = true;
+        this.clientsError = null;
+        try {
+          const answer = await Api.pipelineReporting.pots(year, asOf);
+          if (!latest()) return;
+          this.clientsPots = answer;
+          this.clientsKey = key;
+          this.clientsLoading = false;
+        } catch (e) {
+          if (!latest()) return;
+          this.clientsPots = null;
+          this.clientsError = e || new Error('The clients could not be loaded.');
+          this.clientsLoading = false;
+        }
+      },
+      // The opened rows of the Clients table, by key: 'pot:<potId>', 'nopot', 'nopot:<clientId>' (see clientKey).
+      isClOpen(key) { return !!this.clExpanded[key]; },
+      toggleClRow(key) { this.clExpanded = { ...this.clExpanded, [key]: !this.clExpanded[key] }; },
+      // A phone card: one open at a time, a second tap closes it.
+      toggleClCard(key) { this.clExpanded = this.clExpanded[key] ? {} : { [key]: true }; },
+      // By client | By owner: the view and the URL (cview=owner only for By owner).
+      setClView(view) {
+        if (!['pot', 'owner'].includes(view) || view === this.state.cview) return;
+        this.state = { ...this.state, cview: view };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, cview: view === 'owner' ? 'owner' : null };
+        this.syncUrl();
+      },
+      // The filters of the Clients tab: local to the page, never in the URL, reset by a year change.
+      toggleClStage(stage) {
+        const on = this.clientFilters.stages;
+        const stages = on.includes(stage) ? on.filter(s => s !== stage) : [...on, stage];
+        this.clientFilters = { ...this.clientFilters, stages };
+      },
+      clearClStages() { this.clientFilters = { ...this.clientFilters, stages: [] }; },
+      setClOwner(id) {
+        this.clientFilters = { ...this.clientFilters, ownerId: id || null };
+        this.closeMenu(true);
+      },
+      setClCurrency(code) {
+        this.clientFilters = { ...this.clientFilters, currency: code || null };
+        this.closeMenu(true);
+      },
+      // After a new selection's deals are in, a filter value the menus no longer offer is dropped, so the labels and
+      // the applied filter agree; the values still offered stay.
+      pruneClientFilters() {
+        const o = this.clientOptions;
+        const f = this.clientFilters;
+        const stages = f.stages.filter(s => o.stages.includes(s));
+        const ownerId = f.ownerId && o.owners.some(x => x.id === f.ownerId) ? f.ownerId : null;
+        const currency = f.currency && o.currencies.includes(f.currency) ? f.currency : null;
+        if (stages.length === f.stages.length && ownerId === f.ownerId && currency === f.currency) return;
+        this.clientFilters = { stages, ownerId, currency };
+      },
+      clearClFilters() { this.clientFilters = { stages: [], ownerId: null, currency: null }; },
+      clientKey(c) { return 'nopot:' + (c.clientId || 'none'); },
+      // The id of the detail row a toggle controls (aria-controls).
+      clId(key) { return 'pr-cl-d-' + String(key).replace(/[^A-Za-z0-9_-]/g, '-'); },
+      // The achievement bar: the widths of the Committed and Anticipated parts against the POT target, in %, never past 100 together.
+      achBar(r) {
+        if (!(r.target > 0)) return { c: 0, a: 0 };
+        const c = Math.min(100, Math.round(r.committed / r.target * 1000) / 10);
+        const a = Math.min(100 - c, Math.round(r.anticipated / r.target * 1000) / 10);
+        return { c, a };
       },
       // ←/→ move the focus between the four tabs (wrapping), Home/End go to the first/last; Enter and Space
       // activate through the button's own click.
@@ -917,7 +1066,7 @@
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
-            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn' };
+            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn', clstage: 'clStageBtn', clowner: 'clOwnerBtn', clcur: 'clCurBtn' };
             const btn = this.$refs[refs[name] || 'asOfBtn'];
             if (btn) btn.focus();
           });

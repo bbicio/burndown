@@ -97,6 +97,22 @@ router.get('/pipeline-reporting/deals', requireAuth, requireAdmin, async (req, r
   } catch (e) { next(e); }
 });
 
+// GET /api/pipeline-reporting/pots?year=Y&asOf=today|<snapshotId>
+// (spec 2026-12-23-pipeline-reporting-c6a-clients §3)
+router.get('/pipeline-reporting/pots', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const err = yearError(req.query.year);
+    if (err) return res.status(400).json({ error: err });
+    const snapshotId = snapshotIdOf(req.query.asOf);
+    if (snapshotId === undefined) return res.status(404).json({ error: 'Snapshot not found' });
+    const header = snapshotId ? await snapshots.snapshotHeader(snapshotId) : null;
+    if (snapshotId && !header) return res.status(404).json({ error: 'Snapshot not found' });
+    const asOf = header ? header.as_of : todayInRome();
+    const reading = await snapshots.readPotsAt({ year: Number(req.query.year), snapshotId, asOfIso: asOf });
+    res.json({ asOf, snapshotId, ...reading });
+  } catch (e) { next(e); }
+});
+
 // GET /api/pipeline-reporting/phasing?year=Y&asOf=today|<snapshotId>&kind=proposal|project
 // (spec 2026-12-21-pipeline-reporting-c3-snapshot-phasing §5)
 router.get('/pipeline-reporting/phasing', requireAuth, requireAdmin, async (req, res, next) => {

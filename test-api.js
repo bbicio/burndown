@@ -1225,6 +1225,64 @@ async function testDealHistory() {
   ok(nextGrid.status === 200 && nextGrid.data?.baseline?.source === 'today' && nextGrid.data?.baseline?.asOf === todayRome && nextGrid.data?.months?.length === 12,
     `SNP-24 the next year answers 200 with a Today baseline and twelve months (got ${nextGrid.status} ${JSON.stringify(nextGrid.data?.baseline)})`);
 
+  // SNP-25 the POT reading at a date (spec 2026-12-23-pipeline-reporting-c6a-clients §3), on the proposal of this
+  // function (client, year 2083). Taken with the admin account, before SNP-23 uses up the sysadmin's limiter.
+  const potsPath = (asOf, y = year) => `/api/pipeline-reporting/pots?year=${y}&asOf=${asOf}`;
+  if (plain) ok((await api('GET', potsPath('today'), null, plain)).status === 403, 'SNP-25 a plain user → 403');
+  ok((await q(potsPath('today', 27))).status === 400, 'SNP-25 year=27 → 400');
+  ok((await q(potsPath('abc'))).status === 404, 'SNP-25 asOf=abc → 404');
+  ok((await q(potsPath('00000000-0000-4000-8000-000000000000'))).status === 404, 'SNP-25 an unknown snapshot id → 404');
+  const gA = await api('POST', '/api/client-groups', { name: `__test_pot_ga_${Date.now()}__` }, adminCookie);
+  const gB = await api('POST', '/api/client-groups', { name: `__test_pot_gb_${Date.now()}__` }, adminCookie);
+  const potG = await api('POST', '/api/pots', { clientGroupId: gA.data?.id, year, amount: 500000 }, adminCookie);
+  const potC = await api('POST', '/api/pots', { clientId, year, amount: 200000 }, adminCookie);
+  const potS = await api('POST', '/api/pots', { specialLabel: 'New Biz', year, amount: 50000 }, adminCookie);
+  // Queued after the groups: the cleanup runs in reverse, so the POTs go before the groups.
+  if (gA.data?.id) later('DELETE', `/api/client-groups/${gA.data.id}`);
+  if (gB.data?.id) later('DELETE', `/api/client-groups/${gB.data.id}`);
+  for (const p of [potG, potC, potS]) if (p.data?.id) later('DELETE', `/api/pots/${p.data.id}`);
+  if (ok(!!gA.data?.id && !!gB.data?.id && !!potG.data?.id && !!potC.data?.id && !!potS.data?.id, 'SNP-25 setup: two groups and three POTs')) {
+    await api('PUT', `/api/client-groups/${gA.data.id}/clients/${clientId}`, null, adminCookie);
+    const t0 = await q(potsPath('today'));
+    const byId0 = new Map((t0.data?.pots || []).map(p => [p.id, p]));
+    ok(t0.status === 200 && t0.data?.asOf === todayRome && t0.data?.snapshotId === null
+      && byId0.get(potC.data.id)?.kind === 'client' && byId0.get(potC.data.id)?.target === 200000
+      && byId0.get(potG.data.id)?.kind === 'group' && byId0.get(potG.data.id)?.memberNames?.length === 1
+      && byId0.get(potS.data.id)?.kind === 'special' && byId0.get(potS.data.id)?.memberNames?.length === 0
+      && t0.data?.clientGroups?.[clientId] === gA.data.id,
+      `SNP-25 today: client, group and special POTs with their targets, the client in group A (got ${t0.status} ${JSON.stringify(t0.data)})`);
+    const names = (t0.data?.pots || []).map(p => p.name);
+    ok(names.every((n, i) => i === 0 || names[i - 1].localeCompare(n) <= 0), 'SNP-25 pots are ordered by name');
+    const snapP = await api('POST', '/api/pipeline-snapshots', { label: 'pots' }, adminCookie);
+    if (ok(snapP.status === 201 && !!snapP.data?.id, `SNP-25 an on-request snapshot (got ${snapP.status})`)) {
+      // The edit and the group change happen after the snapshot; the snapshot and the POTs' first rows are moved
+      // back in time so that "the day of the snapshot" lies before the edit (a change belongs to its Rome day).
+      const back = await sql(`UPDATE pot_history SET changed_at = changed_at - interval '3 days' WHERE pot_id = ANY($1::uuid[]) RETURNING 1`,
+        [[potG.data.id, potC.data.id, potS.data.id]]);
+      await sql(`UPDATE pots SET created_at = created_at - interval '3 days' WHERE id = ANY($1::uuid[])`, [[potG.data.id, potC.data.id, potS.data.id]]);
+      const moved1 = await sql(`UPDATE pipeline_snapshots SET as_of = as_of - 1 WHERE id = $1 RETURNING to_char(as_of, 'YYYY-MM-DD') AS d`, [snapP.data.id]);
+      if (back && moved1?.length) {
+        const patched = await api('PATCH', `/api/pots/${potC.data.id}`, { amount: 300000, note: 'snp-25' }, adminCookie);
+        await api('DELETE', `/api/client-groups/${gA.data.id}/clients/${clientId}`, null, adminCookie);
+        await api('PUT', `/api/client-groups/${gB.data.id}/clients/${clientId}`, null, adminCookie);
+        const s = await q(potsPath(snapP.data.id));
+        const sById = new Map((s.data?.pots || []).map(p => [p.id, p]));
+        ok(patched.status === 200 && s.status === 200 && s.data?.snapshotId === snapP.data.id && s.data?.asOf === moved1[0].d
+          && sById.get(potC.data.id)?.target === 200000 && sById.get(potG.data.id)?.target === 500000
+          && s.data?.clientGroups?.[clientId] === gB.data.id,
+          `SNP-25 the snapshot reads the target from before the edit and the group of today (got ${patched.status} ${s.status} ${JSON.stringify(s.data)})`);
+        const t1 = await q(potsPath('today'));
+        ok(t1.data?.pots?.find(p => p.id === potC.data.id)?.target === 300000 && t1.data?.clientGroups?.[clientId] === gB.data.id,
+          `SNP-25 today reads the new target (got ${JSON.stringify(t1.data?.pots?.find(p => p.id === potC.data.id))})`);
+        // A POT created after the date is left out.
+        await sql(`UPDATE pots SET created_at = now() WHERE id = $1`, [potS.data.id]);
+        const s2 = await q(potsPath(snapP.data.id));
+        ok(s2.status === 200 && !(s2.data?.pots || []).some(p => p.id === potS.data.id) && (s2.data?.pots || []).some(p => p.id === potG.data.id),
+          'SNP-25 a POT created after the snapshot date is not in its reading');
+      }
+    }
+  }
+
   // SNP-23 the rate limit: a 429 within six accepted-or-refused attempts, and no snapshot is written by it.
   // It runs as the sysadmin account, so the slots it uses up are not the main admin's. The limiter is per user and
   // in memory: the admin's own snapshot POSTs of this suite still count, so a second run inside the window can 429 them.
@@ -1304,7 +1362,7 @@ async function testStageWeights() {
 async function testPipelineTargets() {
   section('Pipeline targets');
   const year = 2085;   // unused elsewhere
-  const day = (offset) => { const d = new Date(Date.now() + offset * 86400000); return d.toISOString().slice(0, 10); };
+  const day = (offset) => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
 
   // Creation needs a target.
   const noTarget = await api('POST', '/api/pipeline-years', { year }, adminCookie);
@@ -1393,7 +1451,7 @@ async function testPipelineSnapshots() {
   section('Pipeline snapshots');
   const year = 2081, emptyYear = 2082;   // unused elsewhere
   const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 0.01;
-  const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  const day = (offset) => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
   const q = (path) => api('GET', path, null, adminCookie);
   const STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled'];
 

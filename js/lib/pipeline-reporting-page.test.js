@@ -18,14 +18,23 @@ describe('pipeline-reporting.html source', () => {
     expect(page).not.toContain('v-html');
   });
 
-  it('shows Clients and Phasing disabled with a tooltip and no activation handler', () => {
-    for (const tab of ['Clients', 'Phasing']) {
-      const m = new RegExp('<button[^>]*role="tab"[^>]*>\\s*' + tab + '\\s*<').exec(page);
-      expect(m, tab).not.toBeNull();
-      expect(m[0], tab).toContain('aria-disabled="true"');
-      expect(m[0], tab).toContain('title="Coming soon"');
-      expect(m[0], tab).not.toMatch(/@click|@keydown/);
-    }
+  it('shows Phasing disabled with a tooltip and no activation handler', () => {
+    const m = /<button[^>]*role="tab"[^>]*>\s*Phasing\s*</.exec(page);
+    expect(m).not.toBeNull();
+    expect(m[0]).toContain('aria-disabled="true"');
+    expect(m[0]).toContain('title="Coming soon"');
+    expect(m[0]).not.toMatch(/@click|@keydown/);
+  });
+
+  it('makes Clients a selectable tab, without aria-disabled or Coming soon', () => {
+    const m = /<button[^>]*role="tab"[^>]*id="pr-tab-clients"[^>]*>\s*Clients\s*</.exec(page);
+    expect(m).not.toBeNull();
+    expect(m[0]).not.toContain('aria-disabled');
+    expect(m[0]).not.toContain('Coming soon');
+    expect(m[0]).toContain("@click=\"selectTab('clients')\"");
+    expect(m[0]).toContain(":aria-selected=\"state.tab === 'clients'\"");
+    expect(m[0]).toContain(":tabindex=\"state.tab === 'clients' ? 0 : -1\"");
+    expect(page.match(/Coming soon/g)).toHaveLength(1);
   });
 
   it('sends a non-admin back to the pipeline right after initNav', () => {
@@ -134,8 +143,9 @@ describe('pipeline-reporting.html tabs, Snapshots tab and failed month-end banne
     expect(script).toContain('selectTab(');
   });
 
-  it('has two tabpanels labelled by their tab', () => {
-    expect(page.match(/role="tabpanel"/g)).toHaveLength(2);
+  it('has three tabpanels labelled by their tab', () => {
+    expect(page.match(/role="tabpanel"/g)).toHaveLength(3);
+    expect(page).toMatch(/role="tabpanel"[^>]*aria-labelledby="pr-tab-clients"|aria-labelledby="pr-tab-clients"[^>]*role="tabpanel"/);
     expect(page).toMatch(/role="tabpanel"[^>]*aria-labelledby="pr-tab-overview"|aria-labelledby="pr-tab-overview"[^>]*role="tabpanel"/);
     expect(page).toMatch(/role="tabpanel"[^>]*aria-labelledby="pr-tab-snapshots"|aria-labelledby="pr-tab-snapshots"[^>]*role="tabpanel"/);
   });
@@ -640,7 +650,7 @@ describe('pipeline-reporting deal list of an upcoming year', () => {
       window.resolvePipelineYear = () => year;
       window.readStoredPipelineYear = () => null;
       const ctx = {
-        _counter: { next: () => 1, isLatest: () => true }, years: [{ year, id: 'y' }], currencies: [{ code: 'EUR' }], snapshots: [], targets: {}, currentYear: 2026,
+        _counter: { next: () => 1, isLatest: () => true }, _clientsCounter: { next: () => 1, isLatest: () => true }, years: [{ year, id: 'y' }], currencies: [{ code: 'EUR' }], snapshots: [], targets: {}, currentYear: 2026,
         getSnapshots: async () => ({ snapshots: [], failedMonthEnd: null }), getTargets: async () => [],
         getReading: async (y, a) => ({ reading: reading(a === 'today' ? '2026-12-22' : '2026-11-30'), deals: { deals: [deal('a', 'Alpha', 'SIP', 1)] } }),
         syncUrl() {}, loadYearGrid() {}, todayIso: null, expanded: {},
@@ -1020,7 +1030,7 @@ describe('pipeline-reporting page script behaviour', () => {
       expect(document.activeElement).toBe(tabs[0]);
     });
 
-    it('reaches the disabled Clients and Phasing tabs with the arrows', () => {
+    it('reaches the Clients and Phasing tabs with the arrows', () => {
       tabs[0].focus();
       press('ArrowRight');
       expect(document.activeElement).toBe(tabs[1]);
@@ -1036,8 +1046,8 @@ describe('pipeline-reporting page script behaviour', () => {
         expect(document.activeElement).toBe(tabs[1]);
       }
       const ctx = { state: { tab: 'overview' }, syncUrl: vi.fn() };
-      opts.methods.selectTab.call(ctx, 'clients');
       opts.methods.selectTab.call(ctx, 'phasing');
+      opts.methods.selectTab.call(ctx, 'reports');
       expect(ctx.state.tab).toBe('overview');
       expect(ctx.syncUrl).not.toHaveBeenCalled();
       opts.methods.selectTab.call(ctx, 'snapshots');
@@ -1578,8 +1588,8 @@ describe('pipeline-reporting Movements over the year behaviour', () => {
     apiStub.pipelineReporting.reading = vi.fn(async () => reading);
     apiStub.pipelineReporting.deals = vi.fn(async () => ({ deals: [] }));
     const ctx = instance({
-      _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
-      years: [], snapshots: [], targets: {}, expanded: {}, closeMenu: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+      _counter: window.createRequestCounter(), _clientsCounter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
+      years: [], snapshots: [], targets: {}, expanded: {}, closeMenu: vi.fn(), pruneClientFilters: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
       state: state({ mov: 'year' }),
     });
     await ctx.load({ year: 2026, mov: 'year' });
@@ -1720,6 +1730,677 @@ describe('pipeline-reporting Movements over the year behaviour', () => {
     const withSnap = { ...none(2026), gridModel: { months: [{ source: 'snapshot' }, { source: null }] } };
     expect(opts.computed.gridNoSnapshotText.call(withSnap)).toBe('');
     expect(opts.computed.gridNoSnapshotText.call({ ...none(2026), gridModel: null })).toBe('');
+  });
+});
+
+describe('pipeline-reporting.html Clients tab, By client source', () => {
+  const raw = rawReadFileSync('pipeline-reporting.html', 'utf8').replace(/\r\n/g, '\n');
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+  const at = page.indexOf('id="pr-panel-clients"');
+  const panel = page.slice(at, page.indexOf('id="pr-panel-snapshots"'));
+
+  it('has a Clients tabpanel between the Overview and Snapshots panels, shown with v-show', () => {
+    expect(at).toBeGreaterThan(page.indexOf('id="pr-panel-overview"'));
+    expect(at).toBeLessThan(page.indexOf('id="pr-panel-snapshots"'));
+    const tag = page.slice(page.lastIndexOf('<div', at), page.indexOf('>', at) + 1);
+    expect(tag).toContain('role="tabpanel"');
+    expect(tag).toContain('aria-labelledby="pr-tab-clients"');
+    expect(tag).toContain("v-show=\"state.tab === 'clients'\"");
+  });
+
+  it('makes Clients selectable in the script and loads it through loadClients', () => {
+    expect(script).toMatch(/TAB_SELECTABLE = \['overview', 'clients', 'snapshots'\]/);
+    expect(script).toContain('async loadClients()');
+    expect(script).toContain('Api.pipelineReporting.pots(');
+    expect(script).toContain('window.clientsByPot(');
+    expect(script).toContain("clientFilters: { stages: [], ownerId: null, currency: null }");
+  });
+
+  it('loads pipeline-clients.js as a versioned module before the page script, and bumps the versions', () => {
+    const clients = raw.indexOf('<script type="module" src="js/lib/pipeline-clients.js?v=1"></script>');
+    const pageScript = raw.indexOf('<script type="module" src="js/pages/pipeline-reporting.js?v=16"></script>');
+    expect(clients).toBeGreaterThan(-1);
+    expect(pageScript).toBeGreaterThan(clients);
+    expect(raw).toContain('<script type="module" src="js/lib/pipeline-reporting-view.js?v=8"></script>');
+    expect(raw).toContain('<link rel="stylesheet" href="css/pipeline-reporting.css?v=13">');
+    expect(raw).not.toMatch(/pipeline-reporting-view\.js\?v=7|pipeline-reporting\.js\?v=15|pipeline-reporting\.css\?v=12/);
+  });
+
+  it('draws the By client table with the columns of PR-15', () => {
+    expect(panel).toContain('<table class="pr-cl-table"');
+    const byClient = panel.slice(panel.indexOf('<!-- By client -->'));
+    const head = byClient.slice(byClient.indexOf('<thead>'), byClient.indexOf('</thead>'));
+    for (const [cls, text] of [['pr-cl-name', 'Client / group'], ['pr-cl-target', 'POT target'], ['pr-cl-committed', 'Committed'],
+      ['pr-cl-anticipated', 'Anticipated'], ['pr-cl-total', 'Total amount'], ['pr-cl-ach', 'POT achievement · C + A']]) {
+      expect(head, cls).toMatch(new RegExp('<th[^>]*class="' + cls + '"[^>]*>\\s*' + text.replace(/[+·]/g, '\\$&') + '\\s*</th>'));
+    }
+  });
+
+  it('gives each POT row a toggle button with aria-expanded and aria-controls, text bindings only', () => {
+    const row = panel.slice(panel.indexOf('v-for="r in clientsModel.rows"', panel.indexOf('<!-- By client -->')));
+    const btn = /<button[^>]*class="pr-cl-toggle"[^>]*>/.exec(row);
+    expect(btn).not.toBeNull();
+    expect(btn[0]).toContain(':aria-expanded="isClOpen(');
+    expect(btn[0]).toContain(':aria-controls="clId(');
+    for (const b of ['{{ r.name }}', '{{ r.sub }}', '{{ r.targetText }}', '{{ r.committedText }}', '{{ r.anticipatedText }}',
+      '{{ r.totalText }}', '{{ r.achievementPct }}%', '{{ cur }}']) expect(panel, b).toContain(b);
+    expect(panel).toContain('No target');
+    expect(panel).not.toMatch(/v-html|innerHTML/);
+  });
+
+  it('a special POT row has no No target next to its target, and the empty message counts open deals', () => {
+    const at = panel.lastIndexOf('v-for="s in clientsModel.specials"');
+    const row = panel.slice(at, panel.indexOf('</tr>', at));
+    expect(row).toContain('{{ s.targetText }}');
+    expect(row).not.toContain('No target');
+    expect(panel).toContain('v-if="!clOpenDeals"');
+    expect(panel).not.toContain('!nowDeals.deals.length');
+  });
+
+  it('draws a proposal table with Proposal, Owner, Stage pill and Fee with the original currency as title', () => {
+    for (const t of ['Proposal', 'Owner', 'Stage', 'Fee']) expect(panel, t).toMatch(new RegExp('<th[^>]*>\\s*' + t + '\\s*</th>'));
+    expect(panel).toContain('{{ p.name }}');
+    expect(panel).toContain('{{ p.ownerName }}');
+    expect(panel).toMatch(/<span class="pr-stagepill" :class="stageClass\(p\.stage\)">\{\{ p\.stage \}\}<\/span>/);
+    expect(panel).toMatch(/<td[^>]*class="pr-cl-fee"[^>]*:title="p\.title"[^>]*>\{\{ p\.feeText \}\}<\/td>/);
+  });
+
+  it('draws the special rows after the POT rows, without a button', () => {
+    const table = panel.indexOf('<!-- By client -->');
+    const i = panel.indexOf('v-for="s in clientsModel.specials"', table);
+    expect(i).toBeGreaterThan(panel.indexOf('v-for="r in clientsModel.rows"', table));
+    const row = panel.slice(i, panel.indexOf('</tr>', i));
+    expect(row).not.toContain('<button');
+    expect(row).not.toContain('aria-expanded');
+    expect(row).toContain('{{ s.name }}');
+    expect(row).toContain('{{ s.targetText }}');
+  });
+
+  it('draws No POT on two levels: the clients, then the proposals of each client', () => {
+    const i = panel.indexOf('No POT');
+    expect(i).toBeGreaterThan(-1);
+    const block = panel.slice(i);
+    expect(block).toContain('{{ noPotSub }}');
+    expect(block).toContain('v-for="c in clientsModel.noPot.clients"');
+    expect(block).toMatch(/<th[^>]*>\s*Client without a POT\s*<\/th>/);
+    expect(block).toMatch(/<th[^>]*>\s*Deals\s*<\/th>/);
+    expect(block).toContain('{{ c.name }}');
+    expect(block).toContain('{{ c.deals }}');
+    expect(block).toMatch(/<button[^>]*:aria-expanded="isClOpen\(clientKey\(c\)\)"/);
+    expect(block).toContain('v-for="p in c.proposals"');
+  });
+
+  it('closes with the total row and the control row, the equality note only without filters', () => {
+    expect(panel).toContain('Total · Pipeline {{ state.year }}');
+    expect(panel).toMatch(/<span v-if="clientsModel\.total\.equalsPipeline"[^>]*>Equals the pipeline's Total amount<\/span>/);
+    expect(panel).toContain('{{ clientsModel.total.targetText }}');
+    expect(panel).toContain('{{ clientsModel.total.totalText }}');
+    expect(panel).toContain('{{ clientsModel.control.text }}');
+    expect(panel).toContain('No pipeline target set.');
+    expect(panel).toMatch(/v-if="clientsModel\.control"/);
+  });
+
+  it('has the loading, error and empty states', () => {
+    expect(panel).toMatch(/class="pr-skeleton"[^>]*aria-busy="true"/);
+    expect(panel).toMatch(/class="pr-banner is-danger"[^>]*role="alert"/);
+    expect(panel).toContain('@click="loadClients"');
+    expect(panel).toContain('Retry');
+    expect(panel).toContain('No deals in {{ state.year }}.');
+    expect(panel).toContain('Real values · weighting not applied here yet');
+  });
+
+  it('pins the column classes at two-class specificity and keeps the stylesheet on tokens', () => {
+    for (const col of ['name', 'target', 'committed', 'anticipated', 'total', 'ach', 'deals', 'client', 'prop', 'owner', 'stage', 'fee']) {
+      expect(css, col).toContain('.pr-cl-table .pr-cl-' + col);
+    }
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).toMatch(/\.pr-sk-clients/);
+  });
+
+  it('reads the pot, group and stage pills from tokens', () => {
+    expect(css).toMatch(/\.pr-cl-kind\.is-group\s*\{[^}]*var\(--/);
+    expect(css).toMatch(/\.pr-cl-bar-c\s*\{[^}]*var\(--pipeline-committed-color\)/);
+    expect(css).toMatch(/\.pr-cl-bar-a\s*\{[^}]*var\(--pipeline-anticipated-color\)/);
+  });
+});
+
+describe('pipeline-reporting Clients tab behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  const apiStub = {};
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, apiStub);
+    return o;
+  };
+  const state = (over = {}) => ({ year: 2027, asOf: 'today', compare: null, reading: 'total', tab: 'overview', cview: 'pot', mov: 'between', evo: { view: 'stacked', mix: false, onRequest: false, lost: false }, ...over });
+  const pots = (tag) => ({ asOf: '2026-12-23', snapshotId: null, tag, pots: [], clientGroups: {} });
+  const D = (name, stage, feeEur, over = {}) => ({
+    costGridId: 'cg-' + name, versionId: 'v-' + name, proposalName: name, versionLabel: 'v1', stage, clientId: 'c1', clientName: 'Acme',
+    clientGroupId: null, ownerId: 'o1', ownerName: 'Ada', currency: 'EUR', currencyRate: 1, feeOriginal: feeEur, feeEur, ...over,
+  });
+  function instance(extra = {}) {
+    const ctx = {
+      state: state(), syncUrl: vi.fn(), _lastUrl: { year: 2027 }, currencies: [], loading: false, now: null, nowDeals: null,
+      clientsPots: null, clientsKey: null, clientsLoading: false, clientsError: null,
+      clientFilters: { stages: [], ownerId: null, currency: null }, clExpanded: {},
+      _clientsCounter: window.createRequestCounter(), $refs: {}, $nextTick: (f) => f(),
+      ...extra,
+    };
+    for (const [k, f] of Object.entries(opts.methods)) if (!(k in ctx)) ctx[k] = f.bind(ctx);
+    for (const [k, f] of Object.entries(opts.computed)) if (!(k in ctx)) Object.defineProperty(ctx, k, { get: () => f.call(ctx), configurable: true });
+    return ctx;
+  }
+  beforeEach(async () => {
+    await import('./pipeline-reporting-view.js');
+    await import('./pipeline-year.js');
+    await import('./pipeline-clients.js');
+    opts = loadOpts();
+    apiStub.pipelineReporting = { pots: vi.fn(async () => pots('a')) };
+  });
+
+  it('selectTab opens Clients, writes the URL and reads the POTs once on the first opening', () => {
+    const ctx = instance({ loadClients: vi.fn() });
+    ctx.selectTab('clients');
+    expect(ctx.state.tab).toBe('clients');
+    expect(ctx._lastUrl.tab).toBe('clients');
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    expect(ctx.loadClients).toHaveBeenCalledTimes(1);
+    ctx.selectTab('overview');
+    ctx.clientsPots = pots('a');
+    ctx.clientsKey = '2027|today';
+    ctx.selectTab('clients');
+    expect(ctx.loadClients).toHaveBeenCalledTimes(1);
+  });
+
+  it('selectTab reads again when the POTs belong to another selection or the last read failed, never while loading', () => {
+    const stale = instance({ loadClients: vi.fn(), clientsPots: pots('a'), clientsKey: '2026|today' });
+    stale.selectTab('clients');
+    expect(stale.loadClients).toHaveBeenCalledTimes(1);
+    const failed = instance({ loadClients: vi.fn(), clientsPots: null, clientsError: new Error('x') });
+    failed.selectTab('clients');
+    expect(failed.loadClients).toHaveBeenCalledTimes(1);
+    const busy = instance({ loadClients: vi.fn(), loading: true });
+    busy.selectTab('clients');
+    expect(busy.state.tab).toBe('clients');
+    expect(busy.loadClients).not.toHaveBeenCalled();
+  });
+
+  it('selectTab still refuses Phasing', () => {
+    const ctx = instance({ loadClients: vi.fn() });
+    ctx.selectTab('phasing');
+    expect(ctx.state.tab).toBe('overview');
+    expect(ctx.loadClients).not.toHaveBeenCalled();
+  });
+
+  it('loadClients asks for the year and As of of the page and keeps the answer with its selection', async () => {
+    const ctx = instance({ state: state({ tab: 'clients', year: 2027, asOf: 'snap-1' }) });
+    await ctx.loadClients();
+    expect(apiStub.pipelineReporting.pots).toHaveBeenCalledWith(2027, 'snap-1');
+    expect(ctx.clientsPots.tag).toBe('a');
+    expect(ctx.clientsKey).toBe('2027|snap-1');
+    expect(ctx.clientsLoading).toBe(false);
+    expect(ctx.clientsError).toBeNull();
+  });
+
+  it('shows the loading state while the request runs', async () => {
+    let release;
+    apiStub.pipelineReporting.pots = vi.fn(() => new Promise(r => { release = () => r(pots('a')); }));
+    const ctx = instance({ state: state({ tab: 'clients' }) });
+    const p = ctx.loadClients();
+    expect(ctx.clientsLoading).toBe(true);
+    release();
+    await p;
+    expect(ctx.clientsLoading).toBe(false);
+  });
+
+  it('keeps the model of the second call when the first answers after it (Review Focus 4)', async () => {
+    const release = {};
+    apiStub.pipelineReporting.pots = vi.fn((y, a) => new Promise(r => { release[a] = () => r(pots(a)); }));
+    const ctx = instance({ state: state({ tab: 'clients', asOf: 'first' }) });
+    const first = ctx.loadClients();
+    ctx.state = state({ tab: 'clients', asOf: 'second' });
+    const second = ctx.loadClients();
+    release.second();
+    await second;
+    release.first();
+    await first;
+    expect(ctx.clientsPots.tag).toBe('second');
+    expect(ctx.clientsKey).toBe('2027|second');
+    expect(ctx.clientsLoading).toBe(false);
+  });
+
+  it('a failed request is a banner state with no model, and Retry asks again', async () => {
+    apiStub.pipelineReporting.pots = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(pots('ok'));
+    const ctx = instance({ state: state({ tab: 'clients' }) });
+    await ctx.loadClients();
+    expect(ctx.clientsError).toBeTruthy();
+    expect(ctx.clientsPots).toBeNull();
+    expect(ctx.clientsLoading).toBe(false);
+    await ctx.loadClients();
+    expect(ctx.clientsError).toBeNull();
+    expect(ctx.clientsPots.tag).toBe('ok');
+    expect(apiStub.pipelineReporting.pots).toHaveBeenCalledTimes(2);
+  });
+
+  it('clientsModel is null until the POTs of this selection and the deals are in', () => {
+    const deals = { deals: [D('a', 'Committed', 100)] };
+    expect(instance({ nowDeals: deals, clientsPots: null }).clientsModel).toBeNull();
+    expect(instance({ nowDeals: deals, clientsPots: pots('a'), clientsKey: '2026|today' }).clientsModel).toBeNull();
+    expect(instance({ nowDeals: null, clientsPots: pots('a'), clientsKey: '2027|today' }).clientsModel).toBeNull();
+    expect(instance({ nowDeals: deals, clientsPots: pots('a'), clientsKey: '2027|today', loading: true }).clientsModel).toBeNull();
+    expect(instance({ nowDeals: deals, clientsPots: pots('a'), clientsKey: '2027|today' }).clientsModel).not.toBeNull();
+  });
+
+  it('clientsModel reads the deals of the page, the filters and the pipeline target of the date (Review Focus 5)', () => {
+    const nowDeals = { deals: [D('a', 'Committed', 100), D('b', 'SIP', 50, { ownerId: 'o2', ownerName: 'Bob' })] };
+    const ctx = instance({ nowDeals, clientsPots: pots('a'), clientsKey: '2027|today', now: { target: { amount: 1000 } } });
+    const m = ctx.clientsModel;
+    expect(m.total.total).toBe(150);
+    expect(m.total.equalsPipeline).toBe(true);
+    expect(m.noPot.dealCount).toBe(2);
+    expect(m.control.pipelineTarget).toBe(1000);
+    expect(m.control.unallocated).toBe(1000);
+    ctx.clientFilters = { stages: [], ownerId: 'o2', currency: null };
+    expect(ctx.clientsModel.total.total).toBe(50);
+    expect(ctx.clientsModel.total.equalsPipeline).toBe(false);
+    expect(ctx.clientsModel.control.unallocated).toBe(1000);
+    const noTarget = instance({ nowDeals, clientsPots: pots('a'), clientsKey: '2027|today', now: { target: null } });
+    expect(noTarget.clientsModel.control).toBeNull();
+  });
+
+  it('currentUrl carries the Clients tab and cview=owner only for By owner', () => {
+    expect(opts.methods.currentUrl.call({ state: state({ tab: 'clients' }) })).toMatchObject({ tab: 'clients', cview: null });
+    expect(opts.methods.currentUrl.call({ state: state({ tab: 'clients', cview: 'owner' }) })).toMatchObject({ tab: 'clients', cview: 'owner' });
+    expect(opts.methods.currentUrl.call({ state: state({ tab: 'snapshots' }) })).toMatchObject({ tab: 'snapshots', cview: null });
+    expect(opts.methods.currentUrl.call({ state: state() }).tab).toBeNull();
+  });
+
+  it('opens and closes a row, one key each, without touching the Movements rows', () => {
+    const ctx = instance({ expanded: { x: true } });
+    expect(ctx.isClOpen('pot:p1')).toBe(false);
+    ctx.toggleClRow('pot:p1');
+    expect(ctx.isClOpen('pot:p1')).toBe(true);
+    ctx.toggleClRow('nopot');
+    ctx.toggleClRow('pot:p1');
+    expect(ctx.isClOpen('pot:p1')).toBe(false);
+    expect(ctx.isClOpen('nopot')).toBe(true);
+    expect(ctx.expanded).toEqual({ x: true });
+  });
+
+  it('gives each row an element id that is a valid id, and the No POT clients their own key', () => {
+    const ctx = instance();
+    expect(ctx.clId('pot:abc-1')).toBe('pr-cl-d-pot-abc-1');
+    expect(ctx.clientKey({ clientId: 'c1' })).toBe('nopot:c1');
+    expect(ctx.clientKey({ clientId: null })).toBe('nopot:none');
+  });
+
+  it('writes the No POT sentence with singular and plural', () => {
+    const sub = (clientCount, dealCount) => instance({ clientsModel: { noPot: { clientCount, dealCount } } }).noPotSub;
+    expect(sub(5, 32)).toBe('5 clients without a POT target · 32 deals');
+    expect(sub(1, 1)).toBe('1 client without a POT target · 1 deal');
+  });
+
+  it('draws the achievement bar from committed and anticipated, never past the full width', () => {
+    const ctx = instance();
+    expect(ctx.achBar({ target: 1000, committed: 200, anticipated: 300 })).toEqual({ c: 20, a: 30 });
+    expect(ctx.achBar({ target: 1000, committed: 900, anticipated: 900 })).toEqual({ c: 90, a: 10 });
+    expect(ctx.achBar({ target: 1000, committed: 1500, anticipated: 0 })).toEqual({ c: 100, a: 0 });
+    expect(ctx.achBar({ target: null, committed: 5, anticipated: 5 })).toEqual({ c: 0, a: 0 });
+  });
+
+  it('load() reads the POTs once its selection is in, only with the Clients tab open, and drops an answer still on its way', async () => {
+    await import('./pipeline-upcoming.js');
+    window.storePipelineYear = vi.fn();
+    window.readStoredPipelineYear = () => null;
+    const reading = { asOf: '2026-12-22', weights: {}, stages: {}, target: { amount: 5000 } };
+    apiStub.currencies = { active: async () => [{ code: 'EUR' }] };
+    apiStub.pipelineYears = { list: async () => [{ id: 'y26', year: 2026, active: true }], targets: async () => [] };
+    apiStub.pipelineReporting.snapshots = vi.fn(async () => ({ snapshots: [], failedMonthEnd: null }));
+    apiStub.pipelineReporting.reading = vi.fn(async () => reading);
+    apiStub.pipelineReporting.deals = vi.fn(async () => ({ deals: [D('a', 'Committed', 100)] }));
+    const ctx = instance({
+      _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
+      years: [], snapshots: [], targets: {}, expanded: {}, loadYearGrid: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+    });
+    await ctx.load({ year: 2026, tab: 'clients' });
+    expect(ctx.state.tab).toBe('clients');
+    expect(apiStub.pipelineReporting.pots).toHaveBeenCalledTimes(1);
+    expect(apiStub.pipelineReporting.pots).toHaveBeenLastCalledWith(2026, 'today');
+    await new Promise(r => setTimeout(r, 0));
+    expect(ctx.clientsModel.total.total).toBe(100);
+    expect(ctx.clientsModel.control.pipelineTarget).toBe(5000);
+    apiStub.pipelineReporting.pots.mockClear();
+    await ctx.load({ year: 2026 });
+    expect(ctx.state.tab).toBe('overview');
+    expect(apiStub.pipelineReporting.pots).not.toHaveBeenCalled();
+    expect(ctx.clientsPots).toBeNull();
+    // a read still on its way when load() starts is dropped
+    let release;
+    apiStub.pipelineReporting.pots = vi.fn(() => new Promise(r => { release = () => r(pots('late')); }));
+    const pending = ctx.loadClients();
+    await ctx.load({ year: 2026 });
+    release();
+    await pending;
+    expect(ctx.clientsPots).toBeNull();
+    expect(ctx.clientsLoading).toBe(false);
+  });
+
+  it('load() reads the POTs when the Clients tab is opened during the load itself', async () => {
+    await import('./pipeline-upcoming.js');
+    window.storePipelineYear = vi.fn();
+    window.readStoredPipelineYear = () => null;
+    apiStub.currencies = { active: async () => [{ code: 'EUR' }] };
+    apiStub.pipelineYears = { list: async () => [{ id: 'y26', year: 2026, active: true }], targets: async () => [] };
+    apiStub.pipelineReporting.snapshots = vi.fn(async () => ({ snapshots: [], failedMonthEnd: null }));
+    apiStub.pipelineReporting.reading = vi.fn(async () => ({ asOf: '2026-12-22', weights: {}, stages: {} }));
+    let ctx;
+    // the tab is opened while the readings are on their way, after the selection was resolved
+    apiStub.pipelineReporting.deals = vi.fn(async () => { ctx.selectTab('clients'); return { deals: [D('a', 'Committed', 100)] }; });
+    ctx = instance({
+      _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
+      years: [], snapshots: [], targets: {}, expanded: {}, loadYearGrid: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+    });
+    await ctx.load({ year: 2026 });
+    expect(ctx.state.tab).toBe('clients');
+    expect(apiStub.pipelineReporting.pots).toHaveBeenCalledTimes(1);
+    await new Promise(r => setTimeout(r, 0));
+    expect(ctx.clientsModel).not.toBeNull();
+  });
+
+  it('a year change resets the filters and the opened rows', () => {
+    const ctx = instance({
+      clientFilters: { stages: ['SIP'], ownerId: 'o1', currency: 'GBP' }, clExpanded: { nopot: true },
+      closeMenu: vi.fn(), load: vi.fn(), years: [], snapshots: [], targets: {}, failedMonthEnd: null,
+      statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+    });
+    ctx.selectYear(2028);
+    expect(ctx.clientFilters).toEqual({ stages: [], ownerId: null, currency: null });
+    expect(ctx.clExpanded).toEqual({});
+  });
+
+  async function loadable(extra = {}) {
+    await import('./pipeline-upcoming.js');
+    window.storePipelineYear = vi.fn();
+    window.readStoredPipelineYear = () => null;
+    apiStub.currencies = { active: async () => [{ code: 'EUR' }] };
+    apiStub.pipelineYears = { list: async () => [{ id: 'y26', year: 2026, active: true }], targets: async () => [] };
+    apiStub.pipelineReporting.snapshots = vi.fn(async () => ({ snapshots: [], failedMonthEnd: null }));
+    apiStub.pipelineReporting.reading = vi.fn(async () => ({ asOf: '2026-12-22', weights: {}, stages: {} }));
+    return instance({
+      _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
+      years: [], snapshots: [], targets: {}, expanded: {}, loadYearGrid: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+      closeMenu: vi.fn(), ...extra,
+    });
+  }
+
+  it('an As of change drops the filter values the new deals no longer offer and keeps the ones still offered', async () => {
+    const ctx = await loadable({ clientFilters: { stages: ['SIP', 'Committed'], ownerId: 'o2', currency: 'GBP' } });
+    apiStub.pipelineReporting.deals = vi.fn(async () => ({ deals: [D('a', 'Committed', 100), D('b', 'Committed', 50, { currency: 'GBP', ownerId: 'o1' })] }));
+    await ctx.selectAsOf('2026-11-30');
+    expect(ctx.clientFilters).toEqual({ stages: ['Committed'], ownerId: null, currency: 'GBP' });
+    expect(ctx.clOwnerLabel).toBe('All');
+    expect(ctx.clEmptyFiltered).toBe(false);
+  });
+
+  it('a tab or view chosen while a load is resolving survives the load', async () => {
+    const ctx = await loadable({ state: state({ year: 2026 }), ready: true });
+    let release;
+    const gate = new Promise(r => { release = r; });
+    apiStub.pipelineReporting.snapshots = vi.fn(async () => { await gate; return { snapshots: [], failedMonthEnd: null }; });
+    apiStub.pipelineReporting.deals = vi.fn(async () => ({ deals: [D('a', 'Committed', 100)] }));
+    ctx.loadClients = vi.fn();
+    const loading = ctx.load({ year: 2026 });
+    ctx.loading = true;
+    ctx.selectTab('clients');
+    ctx.setClView('owner');
+    release();
+    await loading;
+    expect(ctx.state.tab).toBe('clients');
+    expect(ctx.state.cview).toBe('owner');
+    expect(ctx.syncUrl).toHaveBeenLastCalledWith();
+    const snap = await loadable({ state: state({ year: 2026 }), ready: true });
+    apiStub.pipelineReporting.snapshots = vi.fn(async () => { await gate; return { snapshots: [], failedMonthEnd: null }; });
+    apiStub.pipelineReporting.deals = vi.fn(async () => ({ deals: [D('a', 'Committed', 100)] }));
+    const p2 = snap.load({ year: 2026, tab: 'clients' });
+    snap.selectTab('snapshots');
+    await p2;
+    expect(snap.state.tab).toBe('snapshots');
+  });
+
+  it('counts the open deals only: a year with Canceled deals alone is empty', async () => {
+    const ctx = instance({ nowDeals: { deals: [D('a', 'Canceled', 100)] } });
+    expect(ctx.clOpenDeals).toBe(0);
+    ctx.nowDeals = { deals: [D('a', 'Canceled', 100), D('b', 'SIP', 10)] };
+    expect(ctx.clOpenDeals).toBe(1);
+  });
+});
+
+describe('pipeline-reporting.html Clients tab, By owner, filters and phone cards source', () => {
+  const at = page.indexOf('id="pr-panel-clients"');
+  const panel = page.slice(at, page.indexOf('id="pr-panel-snapshots"'));
+  const owner = panel.slice(panel.indexOf('pr-cl-card pr-cl-owners"'), panel.indexOf('By client, below 768px'));
+
+  it('has the By client | By owner segmented control writing cview', () => {
+    const seg = panel.slice(panel.indexOf('aria-label="Clients view"') - 80, panel.indexOf('aria-label="Clients view"') + 900);
+    expect(seg).toContain('class="md-seg pr-seg pr-cl-seg"');
+    expect(seg).toMatch(/:aria-pressed="state\.cview !== 'owner'"[^>]*@click="setClView\('pot'\)">By client</);
+    expect(seg).toMatch(/:aria-pressed="state\.cview === 'owner'"[^>]*@click="setClView\('owner'\)">By owner</);
+  });
+
+  it('has the Stage, Owner and Currency menus as listboxes, Stage multiple', () => {
+    for (const [label, name] of [['Stage', 'clstage'], ['Owner', 'clowner'], ['Currency', 'clcur']]) {
+      expect(panel, label).toContain('aria-label="' + label + '" @keydown="onListKeydown"');
+      expect(panel, name).toContain("toggleMenu('" + name + "')");
+      expect(panel, name).toContain("openMenu === '" + name + "'");
+    }
+    expect(panel).toMatch(/role="listbox" aria-multiselectable="true" aria-label="Stage"/);
+    expect(panel.match(/role="listbox"/g).length).toBe(3);
+    expect(panel).toContain('@click="toggleClStage(s)"');
+    expect(panel).toContain('@click="setClOwner(o.id)"');
+    expect(panel).toContain('@click="setClCurrency(c)"');
+  });
+
+  it('draws the By owner table with its columns, avatar, share, total row and the no-target sentence', () => {
+    expect(owner).toContain('<table class="pr-cl-table pr-cl-owners-table"');
+    const head = owner.slice(owner.indexOf('<thead>'), owner.indexOf('</thead>'));
+    for (const [cls, text] of [['pr-cl-name', 'Account owner'], ['pr-cl-deals', 'Deals'], ['pr-cl-committed', 'Committed'],
+      ['pr-cl-anticipated', 'Anticipated'], ['pr-cl-total', 'Total amount'], ['pr-cl-share', 'Share of Total amount']]) {
+      expect(head, cls).toMatch(new RegExp('<th[^>]*class="' + cls + '"[^>]*>\\s*' + text + '\\s*</th>'));
+    }
+    for (const b of ['{{ o.initials }}', '{{ o.ownerName }}', '{{ o.deals }}', '{{ o.committedText }}', '{{ o.anticipatedText }}',
+      '{{ o.totalText }}', '{{ o.share }}%', 'Total · Pipeline {{ state.year }}', '{{ ownerModel.total.totalText }}',
+      'POT targets are per client, so By owner has no target column']) expect(owner, b).toContain(b);
+    expect(owner).toContain('v-for="o in ownerModel.rows"');
+    expect(owner).not.toMatch(/POT target</);
+  });
+
+  it('says so when the filters hide every deal, in both views, and keeps the control row', () => {
+    expect(panel.match(/No deals match the filters\./g).length).toBeGreaterThanOrEqual(2);
+    expect(panel).toContain('v-if="clEmptyFiltered"');
+    expect(panel).toContain('@click="clearClFilters"');
+    // the control row is outside the empty message
+    const msg = panel.indexOf('v-if="clEmptyFiltered"');
+    expect(panel.indexOf('class="pr-cl-control"', msg)).toBeGreaterThan(msg);
+  });
+
+  it('draws one card per POT below 768px in place of the table, one open at a time, text only', () => {
+    const cards = panel.slice(panel.indexOf('pr-cl-card pr-cl-phone"'), panel.indexOf('<!-- By client -->'));
+    expect(panel).toMatch(/<div v-else-if="phone" class="pr-card pr-cl-card pr-cl-phone">/);
+    expect(panel.indexOf('<!-- By client -->')).toBeGreaterThan(panel.indexOf('pr-cl-phone'));
+    expect(cards).toContain('v-for="r in clientsModel.rows"');
+    expect(cards).toMatch(/<button[^>]*class="pr-cl-card-toggle"[^>]*:aria-expanded="isClOpen\('pot:' \+ r\.potId\)"/);
+    expect(cards).toContain('@click="toggleClCard(');
+    for (const b of ['{{ r.name }}', '{{ r.totalText }}', '{{ r.targetText }}', '{{ r.achievementPct }}%', '{{ noPotSub }}', '{{ p.name }}']) {
+      expect(cards, b).toContain(b);
+    }
+    expect(panel).not.toMatch(/v-html|innerHTML/);
+  });
+
+  it('shows the real-values note in every state of the tab', () => {
+    expect(panel).toContain('Real values · weighting not applied here yet');
+    expect(panel.indexOf('Real values')).toBeLessThan(panel.indexOf('Clients view'));
+  });
+
+  it('pins the new column and card classes in the stylesheet, on tokens', () => {
+    for (const col of ['share']) expect(css, col).toContain('.pr-cl-table .pr-cl-' + col);
+    for (const c of ['.pr-cl-controls', '.pr-cl-cards', '.pr-cl-card-toggle', '.pr-cl-avatar']) expect(css, c).toContain(c);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+describe('pipeline-reporting Clients tab, By owner and filters behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  const apiStub = {};
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, apiStub);
+    return o;
+  };
+  const D = (name, stage, feeEur, over = {}) => ({
+    costGridId: 'cg-' + name, versionId: 'v-' + name, proposalName: name, versionLabel: 'v1', stage, clientId: 'c1', clientName: 'Acme',
+    clientGroupId: null, ownerId: 'o1', ownerName: 'Ada Lovelace', currency: 'EUR', currencyRate: 1, feeOriginal: feeEur, feeEur, ...over,
+  });
+  const deals = [
+    D('a', 'Committed', 100), D('b', 'Anticipated', 50, { ownerId: 'o2', ownerName: 'Bob Roe' }),
+    D('c', 'SIP', 30, { currency: 'GBP', feeOriginal: 26, currencyRate: 1.15 }), D('d', 'Canceled', 999),
+  ];
+  const potsAnswer = { asOf: '2026-12-23', snapshotId: null, pots: [], clientGroups: {} };
+  function instance(extra = {}) {
+    const ctx = {
+      state: { year: 2027, asOf: 'today', compare: null, reading: 'total', tab: 'clients', cview: 'pot', mov: 'between', evo: { view: 'stacked', mix: false, onRequest: false, lost: false } },
+      syncUrl: vi.fn(), _lastUrl: { year: 2027 }, currencies: [], loading: false, now: { target: { amount: 1000 } }, nowDeals: { deals },
+      clientsPots: potsAnswer, clientsKey: '2027|today', clientsLoading: false, clientsError: null, phone: false, openMenu: null,
+      clientFilters: { stages: [], ownerId: null, currency: null }, clExpanded: {}, $refs: {}, $nextTick: (f) => f(),
+      ...extra,
+    };
+    for (const [k, f] of Object.entries(opts.methods)) if (!(k in ctx)) ctx[k] = f.bind(ctx);
+    for (const [k, f] of Object.entries(opts.computed)) if (!(k in ctx)) Object.defineProperty(ctx, k, { get: () => f.call(ctx), configurable: true });
+    return ctx;
+  }
+  beforeEach(async () => {
+    await import('./pipeline-reporting-view.js');
+    await import('./pipeline-year.js');
+    await import('./pipeline-clients.js');
+    opts = loadOpts();
+  });
+
+  it('setClView writes cview to the state and the URL, ignores the current and unknown views', () => {
+    const ctx = instance();
+    ctx.setClView('owner');
+    expect(ctx.state.cview).toBe('owner');
+    expect(ctx._lastUrl.cview).toBe('owner');
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    ctx.setClView('owner');
+    ctx.setClView('nope');
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    ctx.setClView('pot');
+    expect(ctx.state.cview).toBe('pot');
+    expect(ctx._lastUrl.cview).toBeNull();
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it('By owner has one row per owner and the filters change its rows and total', () => {
+    const ctx = instance({ state: { ...instance().state, cview: 'owner' } });
+    expect(ctx.ownerModel.rows.map(r => r.ownerName)).toEqual(['Ada Lovelace', 'Bob Roe']);
+    expect(ctx.ownerModel.total.deals).toBe(3);
+    ctx.setClOwner('o2');
+    expect(ctx.ownerModel.rows.map(r => r.ownerName)).toEqual(['Bob Roe']);
+    expect(ctx.ownerModel.total.total).toBe(50);
+  });
+
+  it('the Stage filter is multiple and toggles, All clears it', () => {
+    const ctx = instance();
+    ctx.toggleClStage('Committed');
+    ctx.toggleClStage('SIP');
+    expect(ctx.clientFilters.stages).toEqual(['Committed', 'SIP']);
+    expect(ctx.clientsModel.total.total).toBe(130);
+    ctx.toggleClStage('Committed');
+    expect(ctx.clientFilters.stages).toEqual(['SIP']);
+    ctx.clearClStages();
+    expect(ctx.clientFilters.stages).toEqual([]);
+  });
+
+  it('Owner and Currency are single choices that close their menu; a second pick replaces the first', () => {
+    const ctx = instance({ openMenu: 'clowner' });
+    ctx.setClOwner('o1');
+    expect(ctx.clientFilters.ownerId).toBe('o1');
+    expect(ctx.openMenu).toBeNull();
+    ctx.setClOwner(null);
+    expect(ctx.clientFilters.ownerId).toBeNull();
+    ctx.setClCurrency('GBP');
+    expect(ctx.clientFilters.currency).toBe('GBP');
+    expect(ctx.clientsModel.total.total).toBe(30);
+    ctx.setClCurrency('EUR');
+    expect(ctx.clientFilters.currency).toBe('EUR');
+  });
+
+  it('a filter changes rows and totals and not the control row', () => {
+    const ctx = instance();
+    const before = ctx.clientsModel.control;
+    ctx.setClCurrency('GBP');
+    expect(ctx.clientsModel.total.total).toBe(30);
+    expect(ctx.clientsModel.control).toEqual(before);
+  });
+
+  it('the menus offer what the open deals contain, and read their choice', () => {
+    const ctx = instance();
+    expect(ctx.clientOptions.stages).toEqual(['Committed', 'Anticipated', 'SIP']);
+    expect(ctx.clientOptions.owners).toEqual([{ id: 'o1', name: 'Ada Lovelace' }, { id: 'o2', name: 'Bob Roe' }]);
+    expect(ctx.clientOptions.currencies).toEqual(['EUR', 'GBP']);
+    expect([ctx.clStageLabel, ctx.clOwnerLabel, ctx.clCurrencyLabel]).toEqual(['All', 'All', 'All']);
+    ctx.toggleClStage('SIP');
+    ctx.setClOwner('o2');
+    ctx.setClCurrency('GBP');
+    expect([ctx.clStageLabel, ctx.clOwnerLabel, ctx.clCurrencyLabel]).toEqual(['SIP', 'Bob Roe', 'GBP']);
+    ctx.toggleClStage('Committed');
+    expect(ctx.clStageLabel).toBe('2 stages');
+    expect(ctx.clFiltered).toBe(true);
+    ctx.clearClFilters();
+    expect(ctx.clientFilters).toEqual({ stages: [], ownerId: null, currency: null });
+    expect(ctx.clFiltered).toBe(false);
+  });
+
+  it('clEmptyFiltered is true only when a filter hides every deal', () => {
+    const ctx = instance();
+    expect(ctx.clEmptyFiltered).toBe(false);
+    ctx.setClOwner('o2');
+    expect(ctx.clEmptyFiltered).toBe(false);
+    ctx.setClCurrency('GBP');
+    expect(ctx.clEmptyFiltered).toBe(true);
+    ctx.clearClFilters();
+    expect(ctx.clEmptyFiltered).toBe(false);
+  });
+
+  it('the By owner phrase is not shown as a number and Weighted does not change the amounts', () => {
+    const ctx = instance();
+    const total = ctx.clientsModel.total.total;
+    ctx.state = { ...ctx.state, reading: 'weighted' };
+    expect(ctx.clientsModel.total.total).toBe(total);
+  });
+
+  it('a phone card opens one at a time and a second tap closes it', () => {
+    const ctx = instance({ phone: true });
+    ctx.toggleClCard('pot:p1');
+    expect(ctx.isClOpen('pot:p1')).toBe(true);
+    ctx.toggleClCard('nopot');
+    expect(ctx.isClOpen('pot:p1')).toBe(false);
+    expect(ctx.isClOpen('nopot')).toBe(true);
+    ctx.toggleClCard('nopot');
+    expect(ctx.clExpanded).toEqual({});
+  });
+
+  it('closeMenu returns the focus to the button of each Clients menu', () => {
+    const btn = (n) => ({ focus: vi.fn(), n });
+    const refs = { clStageBtn: btn('s'), clOwnerBtn: btn('o'), clCurBtn: btn('c') };
+    for (const [menu, ref] of [['clstage', 'clStageBtn'], ['clowner', 'clOwnerBtn'], ['clcur', 'clCurBtn']]) {
+      const ctx = instance({ openMenu: menu, $refs: refs });
+      ctx.closeMenu(true);
+      expect(refs[ref].focus, menu).toHaveBeenCalled();
+    }
   });
 });
 
