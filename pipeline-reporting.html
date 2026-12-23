@@ -642,7 +642,7 @@
           <span class="pr-cl-note">Real values · weighting not applied here yet</span>
         </div>
 
-        <div v-if="!nowDeals.deals.length" class="pr-card"><div class="pr-movements-empty">No deals in {{ state.year }}.</div></div>
+        <div v-if="!clOpenDeals" class="pr-card"><div class="pr-movements-empty">No deals in {{ state.year }}.</div></div>
 
         <template v-else>
         <div class="pr-cl-controls">
@@ -924,7 +924,7 @@
                   <td class="pr-cl-committed">{{ s.committedText }}</td>
                   <td class="pr-cl-anticipated">{{ s.anticipatedText }}</td>
                   <td class="pr-cl-total">{{ s.totalText }}</td>
-                  <td class="pr-cl-ach"><span class="pr-muted">No target</span></td>
+                  <td class="pr-cl-ach"><span class="pr-muted">—</span></td>
                 </tr>
 
                 <!-- deals whose client and group have no POT -->

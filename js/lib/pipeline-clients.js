@@ -239,7 +239,7 @@ export function clientsByOwner({ deals, filters, currencies }) {
 }
 
 // Stages, owners and currencies present among the open deals, for the filter menus.
-export function filterOptions(deals) {
+export function clientFilterOptions(deals) {
   const open = (deals || []).filter((d) => d && OPEN_STAGES.includes(d.stage));
   const stages = ['Committed', 'Anticipated', 'Expected', 'SIP'].filter((s) => open.some((d) => d.stage === s));
   const owners = new Map();
@@ -256,5 +256,5 @@ if (typeof window !== 'undefined') {
   window.assignDeals = assignDeals;
   window.clientsByPot = clientsByPot;
   window.clientsByOwner = clientsByOwner;
-  window.filterOptions = filterOptions;
+  window.clientFilterOptions = clientFilterOptions;
 }

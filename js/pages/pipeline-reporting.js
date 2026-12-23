@@ -190,7 +190,11 @@
       },
       // What the Stage, Owner and Currency menus offer: the stages, owners and currencies of the open deals.
       clientOptions() {
-        return this.nowDeals ? window.filterOptions(this.nowDeals.deals) : { stages: [], owners: [], currencies: [] };
+        return this.nowDeals ? window.clientFilterOptions(this.nowDeals.deals) : { stages: [], owners: [], currencies: [] };
+      },
+      // How many open deals (Canceled out) the selection has, before any filter.
+      clOpenDeals() {
+        return this.nowDeals ? window.applyFilters(this.nowDeals.deals, {}).length : 0;
       },
       clStageLabel() {
         const s = this.clientFilters.stages;
@@ -539,8 +543,10 @@
             snapRes = await this.getSnapshots(year);
           }
           if (!latest()) return;
+          // the tab and the Clients view are the user's current ones: selectTab/setClView keep `_lastUrl` up to date
+          const keep = this._lastUrl || url;
           const state = window.resolveReportingState({
-            url: { ...url, year, reading: this._userReading || url.reading },
+            url: { ...url, tab: keep.tab, cview: keep.cview, year, reading: this._userReading || url.reading },
             years: yearNumbers, snapshots: snapRes.snapshots, storedYear: stored, currentYear: this.currentYear,
           });
           this.years = years;
@@ -569,6 +575,7 @@
           // an upcoming year has nothing to compare: the Compare reading is discarded (the compare state and the URL stay)
           if (this.upcoming) { this.then = null; this.thenDeals = null; }
           this.loading = false;
+          this.pruneClientFilters();
           // the grid of Over the year is asked apart from the Overview: its failure never hides the figures above
           if (state.mov === 'year') this.loadYearGrid(state.year);
           // the POTs of the Clients tab are asked apart too: their failure never hides the Overview figures
@@ -676,6 +683,17 @@
       setClCurrency(code) {
         this.clientFilters = { ...this.clientFilters, currency: code || null };
         this.closeMenu(true);
+      },
+      // After a new selection's deals are in, a filter value the menus no longer offer is dropped, so the labels and
+      // the applied filter agree; the values still offered stay.
+      pruneClientFilters() {
+        const o = this.clientOptions;
+        const f = this.clientFilters;
+        const stages = f.stages.filter(s => o.stages.includes(s));
+        const ownerId = f.ownerId && o.owners.some(x => x.id === f.ownerId) ? f.ownerId : null;
+        const currency = f.currency && o.currencies.includes(f.currency) ? f.currency : null;
+        if (stages.length === f.stages.length && ownerId === f.ownerId && currency === f.currency) return;
+        this.clientFilters = { stages, ownerId, currency };
       },
       clearClFilters() { this.clientFilters = { stages: [], ownerId: null, currency: null }; },
       clientKey(c) { return 'nopot:' + (c.clientId || 'none'); },

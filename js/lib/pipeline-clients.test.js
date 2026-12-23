@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  applyFilters, assignDeals, clientsByPot, clientsByOwner, filterOptions,
+  applyFilters, assignDeals, clientsByPot, clientsByOwner, clientFilterOptions,
 } from './pipeline-clients.js';
 import { formatMoney } from './money.js';
 
@@ -324,9 +324,9 @@ describe('clientsByOwner', () => {
   });
 });
 
-describe('filterOptions', () => {
+describe('clientFilterOptions', () => {
   it('lists the stages, owners and currencies of the open deals', () => {
-    const o = filterOptions([
+    const o = clientFilterOptions([
       deal('a', 'SIP', 1, { currency: 'GBP' }),
       deal('b', 'Committed', 1, { ownerId: 'o2', ownerName: 'Bob' }),
       deal('c', 'Canceled', 1, { ownerId: 'o3', ownerName: 'Gone', currency: 'USD' }),
