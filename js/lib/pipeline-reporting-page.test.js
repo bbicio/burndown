@@ -2076,6 +2076,28 @@ describe('pipeline-reporting Clients tab behaviour', () => {
     expect(ctx.clientsLoading).toBe(false);
   });
 
+  it('load() reads the POTs when the Clients tab is opened during the load itself', async () => {
+    await import('./pipeline-upcoming.js');
+    window.storePipelineYear = vi.fn();
+    window.readStoredPipelineYear = () => null;
+    apiStub.currencies = { active: async () => [{ code: 'EUR' }] };
+    apiStub.pipelineYears = { list: async () => [{ id: 'y26', year: 2026, active: true }], targets: async () => [] };
+    apiStub.pipelineReporting.snapshots = vi.fn(async () => ({ snapshots: [], failedMonthEnd: null }));
+    apiStub.pipelineReporting.reading = vi.fn(async () => ({ asOf: '2026-12-22', weights: {}, stages: {} }));
+    let ctx;
+    // the tab is opened while the readings are on their way, after the selection was resolved
+    apiStub.pipelineReporting.deals = vi.fn(async () => { ctx.selectTab('clients'); return { deals: [D('a', 'Committed', 100)] }; });
+    ctx = instance({
+      _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
+      years: [], snapshots: [], targets: {}, expanded: {}, loadYearGrid: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
+    });
+    await ctx.load({ year: 2026 });
+    expect(ctx.state.tab).toBe('clients');
+    expect(apiStub.pipelineReporting.pots).toHaveBeenCalledTimes(1);
+    await new Promise(r => setTimeout(r, 0));
+    expect(ctx.clientsModel).not.toBeNull();
+  });
+
   it('a year change resets the filters and the opened rows', () => {
     const ctx = instance({
       clientFilters: { stages: ['SIP'], ownerId: 'o1', currency: 'GBP' }, clExpanded: { nopot: true },

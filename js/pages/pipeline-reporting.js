@@ -544,7 +544,7 @@
           // the grid of Over the year is asked apart from the Overview: its failure never hides the figures above
           if (state.mov === 'year') this.loadYearGrid(state.year);
           // the POTs of the Clients tab are asked apart too: their failure never hides the Overview figures
-          if (state.tab === 'clients') this.loadClients();
+          if (this.state.tab === 'clients') this.loadClients();   // the tab as it is now: it may have been opened during this load
         } catch (e) {
           if (!latest()) return;
           this.error = e;
