@@ -236,7 +236,8 @@ Select tasks in the editor and choose **Generate project**. Each role's hours be
 - **Take snapshot** saves the pipeline of the year as it stands today, with an optional label shown in the As of menu. A snapshot cannot be edited or deleted, and only a few can be taken in a short time.
 - **Snapshots tab** lists every snapshot (month-end or on request) with who took it, its deals, its Total and Weighted amounts and the stage weights in force, and shows the history of the pipeline target. If a month-end snapshot failed, a banner offers **Retry snapshot**.
 - Snapshots are taken automatically at the end of each month; before the first one the page says so.
-- Clients and Phasing are shown as "Coming soon".
+- **Clients tab** shows the year's open deals at the As of date, always in real values (Weighted does not change it; a note says so). **By client** lists each POT of a client or a group with its target, Committed, Anticipated, Total amount and how much of the target Committed plus Anticipated reach; click a row to see its proposals with owner, stage and fee. Special POTs follow, then **No POT** for the clients without a POT target, which opens into the clients and their proposals. A deal is counted once: in its client's POT, otherwise in its group's POT, otherwise in No POT. The total row equals the Total amount of the Overview when no filter is on, and the last line shows the target not yet allocated to a POT. **By owner** lists each account owner with deals, Committed, Anticipated, Total amount and share of the total. **Stage** (you can pick several), **Owner** and **Currency** narrow both views, and **Clear filters** brings every deal back; changing the year clears them. With As of on a snapshot, deals and POT targets are those of that date. On a phone each POT is a card; tap one to open its proposals.
+- Phasing is shown as "Coming soon".
 
 </details>
 

@@ -875,6 +875,57 @@ body.pr-sheet-open { overflow: hidden; }
 }
 .pr-cl-control .pd-icon { flex: 0 0 auto; color: var(--text-muted); }
 .pr-cl-control.is-mismatch { color: var(--brand-navy); font-weight: var(--weight-semibold); }
+
+/* ── Clients tab · controls, By owner (PR-17), phone cards (PR-22) ── */
+.pr-cl-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) 10px; }
+.pr-cl-controls .pr-seg .md-seg-btn, .pr-cl-seg .md-seg-btn { height: 28px; }
+.pr-cl-controls .pr-cl-btn { height: 30px; }
+.pr-cl-controls .pr-listbox { min-width: 200px; max-width: min(320px, calc(100vw - 32px)); }
+.pr-cl-owners-table { min-width: 760px; }
+.pr-cl-table .pr-cl-share { width: 230px; padding-right: 18px; white-space: nowrap; }
+.pr-cl-table thead .pr-cl-deals { color: var(--text-muted); font-weight: var(--weight-bold); }
+.pr-cl-table .pr-cl-who.is-owner { flex-direction: row; align-items: center; gap: 10px; }
+.pr-cl-avatar {
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: var(--radius-full); background: var(--surface-subtle); color: var(--brand-navy); font-size: 11px; font-weight: var(--weight-bold);
+}
+.pr-cl-bar.is-share { width: calc(100% - 50px); }
+.pr-cl-bar-s { height: 100%; background: var(--brand-navy); }
+
+.pr-cl-cards { margin: 0; padding: 0; list-style: none; }
+.pr-cl-pcard { border-bottom: 1px solid var(--surface-subtle); }
+.pr-cl-card-toggle, .pr-cl-card-static {
+  display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; padding: 12px 16px; border: 0; background: none;
+  font-family: inherit; text-align: left; color: inherit;
+}
+.pr-cl-card-toggle { min-height: 44px; cursor: pointer; }
+.pr-cl-card-toggle:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: -2px; }
+.pr-cl-pcard.is-open > .pr-cl-card-toggle { background: var(--surface-light); }
+.pr-cl-pcard.is-total { background: var(--surface-subtle); border-bottom: 0; font-weight: var(--weight-bold); color: var(--brand-navy); }
+.pr-cl-pfig { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--text-muted); }
+.pr-cl-pfig strong { font-size: 13px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.pr-cl-pach { display: flex; align-items: center; gap: 6px; }
+.pr-cl-pach .pr-cl-bar { flex: 1 1 auto; width: auto; }
+.pr-cl-pdetail { padding: 0 16px 10px; background: var(--surface-light); }
+.pr-cl-plist { margin: 0; padding: 0; list-style: none; }
+.pr-cl-plist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--surface-subtle); font-size: 12.5px; }
+.pr-cl-pname { min-width: 0; overflow-wrap: anywhere; font-weight: var(--weight-semibold); color: var(--brand-navy); }
+.pr-cl-pmeta { grid-column: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--text-secondary); }
+.pr-cl-pfee { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-variant-numeric: tabular-nums; font-weight: var(--weight-semibold); color: var(--text-primary); }
+.pr-cl-pclient-head { display: flex; justify-content: space-between; gap: 10px; padding-top: 10px; font-size: 12.5px; }
+.pr-cl-ocard { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--surface-subtle); }
+.pr-cl-ocard.is-total { background: var(--surface-subtle); border-bottom: 0; }
+.pr-cl-ocard-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.pr-cl-ocard-total { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.pr-cl-phone .pr-cl-title, .pr-cl-ocard .pr-cl-title { white-space: normal; overflow-wrap: anywhere; }
+.pr-cl-phone .pr-cl-sub-line, .pr-cl-ocard .pr-cl-sub-line { white-space: normal; }
 @media (max-width: 767.98px) {
   .pr-cl-head .pr-spacer { display: none; }
+  .pr-cl-controls .pr-menu { flex: 1 1 100%; }
+  .pr-cl-controls .pr-cl-btn { width: 100%; height: 44px; justify-content: space-between; }
+  .pr-cl-controls .pr-listbox { width: min(280px, calc(100vw - 32px)); }
+  .pr-cl-controls .pr-cl-seg { width: 100%; }
+  .pr-cl-controls .pr-cl-seg .md-seg-btn { flex: 1 1 0; height: 44px; }
+  .pr-cl-phone .pr-cl-control { padding: 12px 16px; }
+  .pr-cl-phone .pr-cl-plist li { padding: 10px 0; }
 }

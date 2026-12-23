@@ -644,8 +644,206 @@
 
         <div v-if="!nowDeals.deals.length" class="pr-card"><div class="pr-movements-empty">No deals in {{ state.year }}.</div></div>
 
-        <div v-else-if="state.cview !== 'owner'" class="pr-card pr-cl-card">
-          <div class="pr-cl-scroll">
+        <template v-else>
+        <div class="pr-cl-controls">
+          <div class="md-seg pr-seg pr-cl-seg" role="group" aria-label="Clients view">
+            <button type="button" class="md-seg-btn" :class="{ active: state.cview !== 'owner' }" :aria-pressed="state.cview !== 'owner'" @click="setClView('pot')">By client</button>
+            <button type="button" class="md-seg-btn" :class="{ active: state.cview === 'owner' }" :aria-pressed="state.cview === 'owner'" @click="setClView('owner')">By owner</button>
+          </div>
+          <div class="pr-menu pr-menu-clstage">
+            <button type="button" class="pr-btn pr-cl-btn" ref="clStageBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'clstage'" @click="toggleMenu('clstage')">
+              <span class="pr-btn-main">Stage <strong>{{ clStageLabel }}</strong></span>
+              <ph-icon name="chevron-down" :size="11"></ph-icon>
+            </button>
+            <div v-if="openMenu === 'clstage'" class="pr-listbox" role="listbox" aria-multiselectable="true" aria-label="Stage" @keydown="onListKeydown">
+              <button type="button" role="option" class="pr-option" :class="{ 'is-selected': clientFilters.stages.length === 0 }" :aria-selected="clientFilters.stages.length === 0" @click="clearClStages">
+                <span class="pr-option-main">All stages</span>
+              </button>
+              <button v-for="s in clientOptions.stages" :key="s" type="button" role="option" class="pr-option"
+                      :class="{ 'is-selected': clientFilters.stages.includes(s) }" :aria-selected="clientFilters.stages.includes(s)" @click="toggleClStage(s)">
+                <span class="pr-option-main">{{ s }}</span>
+              </button>
+            </div>
+          </div>
+          <div class="pr-menu pr-menu-clowner">
+            <button type="button" class="pr-btn pr-cl-btn" ref="clOwnerBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'clowner'" @click="toggleMenu('clowner')">
+              <span class="pr-btn-main">Owner <strong>{{ clOwnerLabel }}</strong></span>
+              <ph-icon name="chevron-down" :size="11"></ph-icon>
+            </button>
+            <div v-if="openMenu === 'clowner'" class="pr-listbox" role="listbox" aria-label="Owner" @keydown="onListKeydown">
+              <button type="button" role="option" class="pr-option" :class="{ 'is-selected': !clientFilters.ownerId }" :aria-selected="!clientFilters.ownerId" @click="setClOwner(null)">
+                <span class="pr-option-main">All owners</span>
+              </button>
+              <button v-for="o in clientOptions.owners" :key="o.id" type="button" role="option" class="pr-option"
+                      :class="{ 'is-selected': o.id === clientFilters.ownerId }" :aria-selected="o.id === clientFilters.ownerId" @click="setClOwner(o.id)">
+                <span class="pr-option-main">{{ o.name }}</span>
+              </button>
+            </div>
+          </div>
+          <div class="pr-menu pr-menu-clcur">
+            <button type="button" class="pr-btn pr-cl-btn" ref="clCurBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'clcur'" @click="toggleMenu('clcur')">
+              <span class="pr-btn-main">Currency <strong>{{ clCurrencyLabel }}</strong></span>
+              <ph-icon name="chevron-down" :size="11"></ph-icon>
+            </button>
+            <div v-if="openMenu === 'clcur'" class="pr-listbox" role="listbox" aria-label="Currency" @keydown="onListKeydown">
+              <button type="button" role="option" class="pr-option" :class="{ 'is-selected': !clientFilters.currency }" :aria-selected="!clientFilters.currency" @click="setClCurrency(null)">
+                <span class="pr-option-main">All currencies</span>
+              </button>
+              <button v-for="c in clientOptions.currencies" :key="c" type="button" role="option" class="pr-option"
+                      :class="{ 'is-selected': c === clientFilters.currency }" :aria-selected="c === clientFilters.currency" @click="setClCurrency(c)">
+                <span class="pr-option-main">{{ c }}</span>
+              </button>
+            </div>
+          </div>
+          <button v-if="clFiltered" type="button" class="pr-link" @click="clearClFilters">Clear filters</button>
+        </div>
+
+        <!-- By owner -->
+        <div v-if="state.cview === 'owner'" class="pr-card pr-cl-card pr-cl-owners">
+          <div v-if="clEmptyFiltered" class="pr-movements-empty">
+            No deals match the filters.
+            <button type="button" class="pr-link" @click="clearClFilters">Clear filters</button>
+          </div>
+          <ul v-else-if="phone" class="pr-cl-cards" :aria-label="'Pipeline ' + state.year + ' by owner'">
+            <li v-for="o in ownerModel.rows" :key="o.ownerId || 'none'" class="pr-cl-ocard">
+              <span class="pr-cl-avatar" aria-hidden="true">{{ o.initials }}</span>
+              <span class="pr-cl-ocard-main">
+                <span class="pr-cl-title">{{ o.ownerName }}</span>
+                <span class="pr-cl-sub-line">C {{ o.committedText }} · A {{ o.anticipatedText }} · {{ o.deals }} {{ o.deals === 1 ? 'deal' : 'deals' }}</span>
+              </span>
+              <span class="pr-cl-ocard-total">{{ o.totalText }}<span class="pr-cl-sub-line">{{ o.share }}%</span></span>
+            </li>
+            <li class="pr-cl-ocard is-total">
+              <span class="pr-cl-ocard-main"><span class="pr-cl-title">Total · Pipeline {{ state.year }}</span>
+                <span class="pr-cl-sub-line">POT targets are per client, so By owner has no target column</span></span>
+              <span class="pr-cl-ocard-total">{{ ownerModel.total.totalText }}</span>
+            </li>
+          </ul>
+          <div v-else class="pr-cl-scroll">
+            <table class="pr-cl-table pr-cl-owners-table" :aria-label="'Pipeline ' + state.year + ' by owner'">
+              <thead>
+                <tr>
+                  <th scope="col" class="pr-cl-name">Account owner</th>
+                  <th scope="col" class="pr-cl-deals">Deals</th>
+                  <th scope="col" class="pr-cl-committed">Committed</th>
+                  <th scope="col" class="pr-cl-anticipated">Anticipated</th>
+                  <th scope="col" class="pr-cl-total">Total amount</th>
+                  <th scope="col" class="pr-cl-share">Share of Total amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="o in ownerModel.rows" :key="o.ownerId || 'none'" class="pr-cl-row">
+                  <th scope="row" class="pr-cl-name">
+                    <span class="pr-cl-who is-owner">
+                      <span class="pr-cl-avatar" aria-hidden="true">{{ o.initials }}</span>
+                      <span class="pr-cl-title">{{ o.ownerName }}</span>
+                    </span>
+                  </th>
+                  <td class="pr-cl-deals">{{ o.deals }}</td>
+                  <td class="pr-cl-committed">{{ o.committedText }}</td>
+                  <td class="pr-cl-anticipated">{{ o.anticipatedText }}</td>
+                  <td class="pr-cl-total">{{ o.totalText }}</td>
+                  <td class="pr-cl-share">
+                    <span class="pr-cl-bar is-share" aria-hidden="true"><span class="pr-cl-bar-s" :style="{ width: o.share + '%' }"></span></span>
+                    <span class="pr-cl-pct">{{ o.share }}%</span>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="pr-cl-totalrow">
+                  <th scope="row" class="pr-cl-name">Total · Pipeline {{ state.year }}</th>
+                  <td class="pr-cl-deals">{{ ownerModel.total.deals }}</td>
+                  <td class="pr-cl-committed">{{ ownerModel.total.committedText }}</td>
+                  <td class="pr-cl-anticipated">{{ ownerModel.total.anticipatedText }}</td>
+                  <td class="pr-cl-total">{{ ownerModel.total.totalText }}</td>
+                  <td class="pr-cl-share"><span class="pr-cl-equals">POT targets are per client, so By owner has no target column</span></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- By client, below 768px: one card per POT -->
+        <div v-else-if="phone" class="pr-card pr-cl-card pr-cl-phone">
+          <div v-if="clEmptyFiltered" class="pr-movements-empty">
+            No deals match the filters.
+            <button type="button" class="pr-link" @click="clearClFilters">Clear filters</button>
+          </div>
+          <ul v-else class="pr-cl-cards" :aria-label="'Pipeline ' + state.year + ' by client'">
+            <li v-for="r in clientsModel.rows" :key="r.potId" class="pr-cl-pcard" :class="{ 'is-open': isClOpen('pot:' + r.potId) }">
+              <button type="button" class="pr-cl-card-toggle" :aria-expanded="isClOpen('pot:' + r.potId)" :aria-controls="clId('pot:' + r.potId)" @click="toggleClCard('pot:' + r.potId)">
+                <span class="pr-cl-line">
+                  <span class="pr-cl-title">{{ r.name }}</span>
+                  <span class="pr-cl-kind" :class="r.kind === 'group' ? 'is-group' : 'is-client'">{{ r.kind === 'group' ? 'Group' : 'Client' }}</span>
+                  <span v-for="cur in r.currencies" :key="cur" class="pr-cl-cur">{{ cur }}</span>
+                </span>
+                <span class="pr-cl-pfig"><span>Total <strong>{{ r.totalText }}</strong></span><span>Target <strong>{{ r.targetText }}</strong></span></span>
+                <span v-if="r.achievementPct !== null" class="pr-cl-pach">
+                  <span class="pr-cl-bar" aria-hidden="true"><span class="pr-cl-bar-c" :style="{ width: achBar(r).c + '%' }"></span><span class="pr-cl-bar-a" :style="{ width: achBar(r).a + '%' }"></span></span>
+                  <span class="pr-cl-pct">{{ r.achievementPct }}%</span>
+                </span>
+                <span v-else class="pr-muted">No target</span>
+                <span class="pr-cl-sub-line">C {{ r.committedText }} · A {{ r.anticipatedText }} · {{ r.sub }}</span>
+              </button>
+              <div v-if="isClOpen('pot:' + r.potId)" :id="clId('pot:' + r.potId)" class="pr-cl-pdetail">
+                <p v-if="!r.proposals.length" class="pr-cl-none">No open proposals.</p>
+                <ul v-else class="pr-cl-plist">
+                  <li v-for="p in r.proposals" :key="p.costGridId">
+                    <span class="pr-cl-pname">{{ p.name }}</span>
+                    <span class="pr-cl-pmeta">{{ p.ownerName }} <span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span></span>
+                    <span class="pr-cl-pfee" :title="p.title">{{ p.feeText }}</span>
+                  </li>
+                </ul>
+              </div>
+            </li>
+            <li v-for="s in clientsModel.specials" :key="s.potId" class="pr-cl-pcard is-special">
+              <div class="pr-cl-card-static">
+                <span class="pr-cl-line"><span class="pr-cl-title">{{ s.name }}</span><span class="pr-cl-kind is-special">Special</span></span>
+                <span class="pr-cl-pfig"><span>Total <strong>{{ s.totalText }}</strong></span><span>Target <strong>{{ s.targetText }}</strong></span></span>
+              </div>
+            </li>
+            <li v-if="clientsModel.noPot.dealCount > 0" class="pr-cl-pcard" :class="{ 'is-open': isClOpen('nopot') }">
+              <button type="button" class="pr-cl-card-toggle" :aria-expanded="isClOpen('nopot')" :aria-controls="clId('nopot')" @click="toggleClCard('nopot')">
+                <span class="pr-cl-line"><span class="pr-cl-title">No POT</span></span>
+                <span class="pr-cl-pfig"><span>Total <strong>{{ clientsModel.noPot.totalText }}</strong></span><span>Target <strong>—</strong></span></span>
+                <span class="pr-muted">No target</span>
+                <span class="pr-cl-sub-line">C {{ clientsModel.noPot.committedText }} · A {{ clientsModel.noPot.anticipatedText }} · {{ noPotSub }}</span>
+              </button>
+              <div v-if="isClOpen('nopot')" :id="clId('nopot')" class="pr-cl-pdetail">
+                <div v-for="c in clientsModel.noPot.clients" :key="clientKey(c)" class="pr-cl-pclient">
+                  <div class="pr-cl-pclient-head"><span class="pr-cl-pname">{{ c.name }}</span><span class="pr-cl-pfee">{{ c.totalText }}</span></div>
+                  <ul class="pr-cl-plist">
+                    <li v-for="p in c.proposals" :key="p.costGridId">
+                      <span class="pr-cl-pname">{{ p.name }}</span>
+                      <span class="pr-cl-pmeta">{{ p.ownerName }} <span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span></span>
+                      <span class="pr-cl-pfee" :title="p.title">{{ p.feeText }}</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </li>
+            <li class="pr-cl-pcard is-total">
+              <div class="pr-cl-card-static">
+                <span class="pr-cl-line"><span class="pr-cl-title">Total · Pipeline {{ state.year }}</span></span>
+                <span class="pr-cl-pfig"><span>Total <strong>{{ clientsModel.total.totalText }}</strong></span><span>Target <strong>{{ clientsModel.total.targetText }}</strong></span></span>
+                <span v-if="clientsModel.total.equalsPipeline" class="pr-cl-equals">Equals the pipeline's Total amount</span>
+              </div>
+            </li>
+          </ul>
+          <div class="pr-cl-control" :class="{ 'is-mismatch': clientsModel.control && clientsModel.control.mismatch }" role="status">
+            <ph-icon name="info" :size="14"></ph-icon>
+            <span v-if="clientsModel.control">{{ clientsModel.control.text }}</span>
+            <span v-else>No pipeline target set.</span>
+          </div>
+        </div>
+
+        <!-- By client -->
+        <div v-else class="pr-card pr-cl-card">
+          <div v-if="clEmptyFiltered" class="pr-movements-empty">
+            No deals match the filters.
+            <button type="button" class="pr-link" @click="clearClFilters">Clear filters</button>
+          </div>
+          <div v-else class="pr-cl-scroll">
             <table class="pr-cl-table" :aria-label="'Pipeline ' + state.year + ' by client'">
               <thead>
                 <tr>
@@ -820,6 +1018,7 @@
             <span v-else>No pipeline target set.</span>
           </div>
         </div>
+        </template>
       </section>
     </div><!-- #pr-panel-clients -->
 

@@ -183,6 +183,34 @@
           currencies: this.currencies,
         });
       },
+      // By owner, from the same deals and filters; null with the POT read (the tab shows both views from one load).
+      ownerModel() {
+        if (!this.clientsModel) return null;
+        return window.clientsByOwner({ deals: this.nowDeals.deals, filters: this.clientFilters, currencies: this.currencies });
+      },
+      // What the Stage, Owner and Currency menus offer: the stages, owners and currencies of the open deals.
+      clientOptions() {
+        return this.nowDeals ? window.filterOptions(this.nowDeals.deals) : { stages: [], owners: [], currencies: [] };
+      },
+      clStageLabel() {
+        const s = this.clientFilters.stages;
+        return s.length === 0 ? 'All' : s.length === 1 ? s[0] : s.length + ' stages';
+      },
+      clOwnerLabel() {
+        const id = this.clientFilters.ownerId;
+        if (!id) return 'All';
+        const o = this.clientOptions.owners.find(x => x.id === id);
+        return o ? o.name : 'All';
+      },
+      clCurrencyLabel() { return this.clientFilters.currency || 'All'; },
+      clFiltered() {
+        const f = this.clientFilters;
+        return f.stages.length > 0 || !!f.ownerId || !!f.currency;
+      },
+      // A filter is on and no deal passes it: both views say so instead of drawing zeros.
+      clEmptyFiltered() {
+        return this.clFiltered && !!this.nowDeals && window.applyFilters(this.nowDeals.deals, this.clientFilters).length === 0;
+      },
       noPotSub() {
         const n = this.clientsModel.noPot;
         return n.clientCount + (n.clientCount === 1 ? ' client' : ' clients') + ' without a POT target · '
@@ -625,6 +653,31 @@
       // The opened rows of the Clients table, by key: 'pot:<potId>', 'nopot', 'nopot:<clientId>' (see clientKey).
       isClOpen(key) { return !!this.clExpanded[key]; },
       toggleClRow(key) { this.clExpanded = { ...this.clExpanded, [key]: !this.clExpanded[key] }; },
+      // A phone card: one open at a time, a second tap closes it.
+      toggleClCard(key) { this.clExpanded = this.clExpanded[key] ? {} : { [key]: true }; },
+      // By client | By owner: the view and the URL (cview=owner only for By owner).
+      setClView(view) {
+        if (!['pot', 'owner'].includes(view) || view === this.state.cview) return;
+        this.state = { ...this.state, cview: view };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, cview: view === 'owner' ? 'owner' : null };
+        this.syncUrl();
+      },
+      // The filters of the Clients tab: local to the page, never in the URL, reset by a year change.
+      toggleClStage(stage) {
+        const on = this.clientFilters.stages;
+        const stages = on.includes(stage) ? on.filter(s => s !== stage) : [...on, stage];
+        this.clientFilters = { ...this.clientFilters, stages };
+      },
+      clearClStages() { this.clientFilters = { ...this.clientFilters, stages: [] }; },
+      setClOwner(id) {
+        this.clientFilters = { ...this.clientFilters, ownerId: id || null };
+        this.closeMenu(true);
+      },
+      setClCurrency(code) {
+        this.clientFilters = { ...this.clientFilters, currency: code || null };
+        this.closeMenu(true);
+      },
+      clearClFilters() { this.clientFilters = { stages: [], ownerId: null, currency: null }; },
       clientKey(c) { return 'nopot:' + (c.clientId || 'none'); },
       // The id of the detail row a toggle controls (aria-controls).
       clId(key) { return 'pr-cl-d-' + String(key).replace(/[^A-Za-z0-9_-]/g, '-'); },
@@ -995,7 +1048,7 @@
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
-            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn' };
+            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn', clstage: 'clStageBtn', clowner: 'clOwnerBtn', clcur: 'clCurBtn' };
             const btn = this.$refs[refs[name] || 'asOfBtn'];
             if (btn) btn.focus();
           });

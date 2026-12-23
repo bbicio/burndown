@@ -1768,7 +1768,8 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
 
   it('draws the By client table with the columns of PR-15', () => {
     expect(panel).toContain('<table class="pr-cl-table"');
-    const head = panel.slice(panel.indexOf('<thead>'), panel.indexOf('</thead>'));
+    const byClient = panel.slice(panel.indexOf('<!-- By client -->'));
+    const head = byClient.slice(byClient.indexOf('<thead>'), byClient.indexOf('</thead>'));
     for (const [cls, text] of [['pr-cl-name', 'Client / group'], ['pr-cl-target', 'POT target'], ['pr-cl-committed', 'Committed'],
       ['pr-cl-anticipated', 'Anticipated'], ['pr-cl-total', 'Total amount'], ['pr-cl-ach', 'POT achievement · C + A']]) {
       expect(head, cls).toMatch(new RegExp('<th[^>]*class="' + cls + '"[^>]*>\\s*' + text.replace(/[+·]/g, '\\$&') + '\\s*</th>'));
@@ -1776,7 +1777,7 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
   });
 
   it('gives each POT row a toggle button with aria-expanded and aria-controls, text bindings only', () => {
-    const row = panel.slice(panel.indexOf('v-for="r in clientsModel.rows"'));
+    const row = panel.slice(panel.indexOf('v-for="r in clientsModel.rows"', panel.indexOf('<!-- By client -->')));
     const btn = /<button[^>]*class="pr-cl-toggle"[^>]*>/.exec(row);
     expect(btn).not.toBeNull();
     expect(btn[0]).toContain(':aria-expanded="isClOpen(');
@@ -1796,8 +1797,9 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
   });
 
   it('draws the special rows after the POT rows, without a button', () => {
-    const i = panel.indexOf('v-for="s in clientsModel.specials"');
-    expect(i).toBeGreaterThan(panel.indexOf('v-for="r in clientsModel.rows"'));
+    const table = panel.indexOf('<!-- By client -->');
+    const i = panel.indexOf('v-for="s in clientsModel.specials"', table);
+    expect(i).toBeGreaterThan(panel.indexOf('v-for="r in clientsModel.rows"', table));
     const row = panel.slice(i, panel.indexOf('</tr>', i));
     expect(row).not.toContain('<button');
     expect(row).not.toContain('aria-expanded');
@@ -2107,6 +2109,233 @@ describe('pipeline-reporting Clients tab behaviour', () => {
     ctx.selectYear(2028);
     expect(ctx.clientFilters).toEqual({ stages: [], ownerId: null, currency: null });
     expect(ctx.clExpanded).toEqual({});
+  });
+});
+
+describe('pipeline-reporting.html Clients tab, By owner, filters and phone cards source', () => {
+  const at = page.indexOf('id="pr-panel-clients"');
+  const panel = page.slice(at, page.indexOf('id="pr-panel-snapshots"'));
+  const owner = panel.slice(panel.indexOf('pr-cl-card pr-cl-owners"'), panel.indexOf('By client, below 768px'));
+
+  it('has the By client | By owner segmented control writing cview', () => {
+    const seg = panel.slice(panel.indexOf('aria-label="Clients view"') - 80, panel.indexOf('aria-label="Clients view"') + 900);
+    expect(seg).toContain('class="md-seg pr-seg pr-cl-seg"');
+    expect(seg).toMatch(/:aria-pressed="state\.cview !== 'owner'"[^>]*@click="setClView\('pot'\)">By client</);
+    expect(seg).toMatch(/:aria-pressed="state\.cview === 'owner'"[^>]*@click="setClView\('owner'\)">By owner</);
+  });
+
+  it('has the Stage, Owner and Currency menus as listboxes, Stage multiple', () => {
+    for (const [label, name] of [['Stage', 'clstage'], ['Owner', 'clowner'], ['Currency', 'clcur']]) {
+      expect(panel, label).toContain('aria-label="' + label + '" @keydown="onListKeydown"');
+      expect(panel, name).toContain("toggleMenu('" + name + "')");
+      expect(panel, name).toContain("openMenu === '" + name + "'");
+    }
+    expect(panel).toMatch(/role="listbox" aria-multiselectable="true" aria-label="Stage"/);
+    expect(panel.match(/role="listbox"/g).length).toBe(3);
+    expect(panel).toContain('@click="toggleClStage(s)"');
+    expect(panel).toContain('@click="setClOwner(o.id)"');
+    expect(panel).toContain('@click="setClCurrency(c)"');
+  });
+
+  it('draws the By owner table with its columns, avatar, share, total row and the no-target sentence', () => {
+    expect(owner).toContain('<table class="pr-cl-table pr-cl-owners-table"');
+    const head = owner.slice(owner.indexOf('<thead>'), owner.indexOf('</thead>'));
+    for (const [cls, text] of [['pr-cl-name', 'Account owner'], ['pr-cl-deals', 'Deals'], ['pr-cl-committed', 'Committed'],
+      ['pr-cl-anticipated', 'Anticipated'], ['pr-cl-total', 'Total amount'], ['pr-cl-share', 'Share of Total amount']]) {
+      expect(head, cls).toMatch(new RegExp('<th[^>]*class="' + cls + '"[^>]*>\\s*' + text + '\\s*</th>'));
+    }
+    for (const b of ['{{ o.initials }}', '{{ o.ownerName }}', '{{ o.deals }}', '{{ o.committedText }}', '{{ o.anticipatedText }}',
+      '{{ o.totalText }}', '{{ o.share }}%', 'Total · Pipeline {{ state.year }}', '{{ ownerModel.total.totalText }}',
+      'POT targets are per client, so By owner has no target column']) expect(owner, b).toContain(b);
+    expect(owner).toContain('v-for="o in ownerModel.rows"');
+    expect(owner).not.toMatch(/POT target</);
+  });
+
+  it('says so when the filters hide every deal, in both views, and keeps the control row', () => {
+    expect(panel.match(/No deals match the filters\./g).length).toBeGreaterThanOrEqual(2);
+    expect(panel).toContain('v-if="clEmptyFiltered"');
+    expect(panel).toContain('@click="clearClFilters"');
+    // the control row is outside the empty message
+    const msg = panel.indexOf('v-if="clEmptyFiltered"');
+    expect(panel.indexOf('class="pr-cl-control"', msg)).toBeGreaterThan(msg);
+  });
+
+  it('draws one card per POT below 768px in place of the table, one open at a time, text only', () => {
+    const cards = panel.slice(panel.indexOf('pr-cl-card pr-cl-phone"'), panel.indexOf('<!-- By client -->'));
+    expect(panel).toMatch(/<div v-else-if="phone" class="pr-card pr-cl-card pr-cl-phone">/);
+    expect(panel.indexOf('<!-- By client -->')).toBeGreaterThan(panel.indexOf('pr-cl-phone'));
+    expect(cards).toContain('v-for="r in clientsModel.rows"');
+    expect(cards).toMatch(/<button[^>]*class="pr-cl-card-toggle"[^>]*:aria-expanded="isClOpen\('pot:' \+ r\.potId\)"/);
+    expect(cards).toContain('@click="toggleClCard(');
+    for (const b of ['{{ r.name }}', '{{ r.totalText }}', '{{ r.targetText }}', '{{ r.achievementPct }}%', '{{ noPotSub }}', '{{ p.name }}']) {
+      expect(cards, b).toContain(b);
+    }
+    expect(panel).not.toMatch(/v-html|innerHTML/);
+  });
+
+  it('shows the real-values note in every state of the tab', () => {
+    expect(panel).toContain('Real values · weighting not applied here yet');
+    expect(panel.indexOf('Real values')).toBeLessThan(panel.indexOf('Clients view'));
+  });
+
+  it('pins the new column and card classes in the stylesheet, on tokens', () => {
+    for (const col of ['share']) expect(css, col).toContain('.pr-cl-table .pr-cl-' + col);
+    for (const c of ['.pr-cl-controls', '.pr-cl-cards', '.pr-cl-card-toggle', '.pr-cl-avatar']) expect(css, c).toContain(c);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+describe('pipeline-reporting Clients tab, By owner and filters behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  const apiStub = {};
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, apiStub);
+    return o;
+  };
+  const D = (name, stage, feeEur, over = {}) => ({
+    costGridId: 'cg-' + name, versionId: 'v-' + name, proposalName: name, versionLabel: 'v1', stage, clientId: 'c1', clientName: 'Acme',
+    clientGroupId: null, ownerId: 'o1', ownerName: 'Ada Lovelace', currency: 'EUR', currencyRate: 1, feeOriginal: feeEur, feeEur, ...over,
+  });
+  const deals = [
+    D('a', 'Committed', 100), D('b', 'Anticipated', 50, { ownerId: 'o2', ownerName: 'Bob Roe' }),
+    D('c', 'SIP', 30, { currency: 'GBP', feeOriginal: 26, currencyRate: 1.15 }), D('d', 'Canceled', 999),
+  ];
+  const potsAnswer = { asOf: '2026-12-23', snapshotId: null, pots: [], clientGroups: {} };
+  function instance(extra = {}) {
+    const ctx = {
+      state: { year: 2027, asOf: 'today', compare: null, reading: 'total', tab: 'clients', cview: 'pot', mov: 'between', evo: { view: 'stacked', mix: false, onRequest: false, lost: false } },
+      syncUrl: vi.fn(), _lastUrl: { year: 2027 }, currencies: [], loading: false, now: { target: { amount: 1000 } }, nowDeals: { deals },
+      clientsPots: potsAnswer, clientsKey: '2027|today', clientsLoading: false, clientsError: null, phone: false, openMenu: null,
+      clientFilters: { stages: [], ownerId: null, currency: null }, clExpanded: {}, $refs: {}, $nextTick: (f) => f(),
+      ...extra,
+    };
+    for (const [k, f] of Object.entries(opts.methods)) if (!(k in ctx)) ctx[k] = f.bind(ctx);
+    for (const [k, f] of Object.entries(opts.computed)) if (!(k in ctx)) Object.defineProperty(ctx, k, { get: () => f.call(ctx), configurable: true });
+    return ctx;
+  }
+  beforeEach(async () => {
+    await import('./pipeline-reporting-view.js');
+    await import('./pipeline-year.js');
+    await import('./pipeline-clients.js');
+    opts = loadOpts();
+  });
+
+  it('setClView writes cview to the state and the URL, ignores the current and unknown views', () => {
+    const ctx = instance();
+    ctx.setClView('owner');
+    expect(ctx.state.cview).toBe('owner');
+    expect(ctx._lastUrl.cview).toBe('owner');
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    ctx.setClView('owner');
+    ctx.setClView('nope');
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    ctx.setClView('pot');
+    expect(ctx.state.cview).toBe('pot');
+    expect(ctx._lastUrl.cview).toBeNull();
+    expect(ctx.syncUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it('By owner has one row per owner and the filters change its rows and total', () => {
+    const ctx = instance({ state: { ...instance().state, cview: 'owner' } });
+    expect(ctx.ownerModel.rows.map(r => r.ownerName)).toEqual(['Ada Lovelace', 'Bob Roe']);
+    expect(ctx.ownerModel.total.deals).toBe(3);
+    ctx.setClOwner('o2');
+    expect(ctx.ownerModel.rows.map(r => r.ownerName)).toEqual(['Bob Roe']);
+    expect(ctx.ownerModel.total.total).toBe(50);
+  });
+
+  it('the Stage filter is multiple and toggles, All clears it', () => {
+    const ctx = instance();
+    ctx.toggleClStage('Committed');
+    ctx.toggleClStage('SIP');
+    expect(ctx.clientFilters.stages).toEqual(['Committed', 'SIP']);
+    expect(ctx.clientsModel.total.total).toBe(130);
+    ctx.toggleClStage('Committed');
+    expect(ctx.clientFilters.stages).toEqual(['SIP']);
+    ctx.clearClStages();
+    expect(ctx.clientFilters.stages).toEqual([]);
+  });
+
+  it('Owner and Currency are single choices that close their menu; a second pick replaces the first', () => {
+    const ctx = instance({ openMenu: 'clowner' });
+    ctx.setClOwner('o1');
+    expect(ctx.clientFilters.ownerId).toBe('o1');
+    expect(ctx.openMenu).toBeNull();
+    ctx.setClOwner(null);
+    expect(ctx.clientFilters.ownerId).toBeNull();
+    ctx.setClCurrency('GBP');
+    expect(ctx.clientFilters.currency).toBe('GBP');
+    expect(ctx.clientsModel.total.total).toBe(30);
+    ctx.setClCurrency('EUR');
+    expect(ctx.clientFilters.currency).toBe('EUR');
+  });
+
+  it('a filter changes rows and totals and not the control row', () => {
+    const ctx = instance();
+    const before = ctx.clientsModel.control;
+    ctx.setClCurrency('GBP');
+    expect(ctx.clientsModel.total.total).toBe(30);
+    expect(ctx.clientsModel.control).toEqual(before);
+  });
+
+  it('the menus offer what the open deals contain, and read their choice', () => {
+    const ctx = instance();
+    expect(ctx.clientOptions.stages).toEqual(['Committed', 'Anticipated', 'SIP']);
+    expect(ctx.clientOptions.owners).toEqual([{ id: 'o1', name: 'Ada Lovelace' }, { id: 'o2', name: 'Bob Roe' }]);
+    expect(ctx.clientOptions.currencies).toEqual(['EUR', 'GBP']);
+    expect([ctx.clStageLabel, ctx.clOwnerLabel, ctx.clCurrencyLabel]).toEqual(['All', 'All', 'All']);
+    ctx.toggleClStage('SIP');
+    ctx.setClOwner('o2');
+    ctx.setClCurrency('GBP');
+    expect([ctx.clStageLabel, ctx.clOwnerLabel, ctx.clCurrencyLabel]).toEqual(['SIP', 'Bob Roe', 'GBP']);
+    ctx.toggleClStage('Committed');
+    expect(ctx.clStageLabel).toBe('2 stages');
+    expect(ctx.clFiltered).toBe(true);
+    ctx.clearClFilters();
+    expect(ctx.clientFilters).toEqual({ stages: [], ownerId: null, currency: null });
+    expect(ctx.clFiltered).toBe(false);
+  });
+
+  it('clEmptyFiltered is true only when a filter hides every deal', () => {
+    const ctx = instance();
+    expect(ctx.clEmptyFiltered).toBe(false);
+    ctx.setClOwner('o2');
+    expect(ctx.clEmptyFiltered).toBe(false);
+    ctx.setClCurrency('GBP');
+    expect(ctx.clEmptyFiltered).toBe(true);
+    ctx.clearClFilters();
+    expect(ctx.clEmptyFiltered).toBe(false);
+  });
+
+  it('the By owner phrase is not shown as a number and Weighted does not change the amounts', () => {
+    const ctx = instance();
+    const total = ctx.clientsModel.total.total;
+    ctx.state = { ...ctx.state, reading: 'weighted' };
+    expect(ctx.clientsModel.total.total).toBe(total);
+  });
+
+  it('a phone card opens one at a time and a second tap closes it', () => {
+    const ctx = instance({ phone: true });
+    ctx.toggleClCard('pot:p1');
+    expect(ctx.isClOpen('pot:p1')).toBe(true);
+    ctx.toggleClCard('nopot');
+    expect(ctx.isClOpen('pot:p1')).toBe(false);
+    expect(ctx.isClOpen('nopot')).toBe(true);
+    ctx.toggleClCard('nopot');
+    expect(ctx.clExpanded).toEqual({});
+  });
+
+  it('closeMenu returns the focus to the button of each Clients menu', () => {
+    const btn = (n) => ({ focus: vi.fn(), n });
+    const refs = { clStageBtn: btn('s'), clOwnerBtn: btn('o'), clCurBtn: btn('c') };
+    for (const [menu, ref] of [['clstage', 'clStageBtn'], ['clowner', 'clOwnerBtn'], ['clcur', 'clCurBtn']]) {
+      const ctx = instance({ openMenu: menu, $refs: refs });
+      ctx.closeMenu(true);
+      expect(refs[ref].focus, menu).toHaveBeenCalled();
+    }
   });
 });
 
