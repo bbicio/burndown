@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { structureFee, stageEvents, inStageSince, romeDayEnd, eventInstant } = require('./deal-history');
+const { structureFee, stageEvents, inStageSince, daysInStage, romeDayEnd, eventInstant } = require('./deal-history');
 
 test('a snapshot is the end of its Rome day, in summer and winter time', () => {
   assert.equal(new Date(romeDayEnd('2026-07-15')).toISOString(), '2026-07-15T21:59:59.999Z');
@@ -106,4 +106,28 @@ test('inStageSince', () => {
   assert.deepEqual(inStageSince(ev, 'v2', 'Committed'), { date: '2026-03-05T00:00:00Z', recorded: true });
   assert.deepEqual(inStageSince(ev, 'v1', 'Committed'), { date: null, recorded: false });
   assert.deepEqual(inStageSince([], 'v1', 'SIP'), { date: null, recorded: false });
+});
+
+test('daysInStage: calendar days in Rome, never negative, DST-safe, not recorded', () => {
+  assert.deepEqual(daysInStage('2026-12-01T10:00:00Z', '2026-12-01'), { day: '2026-12-01', days: 0, recorded: true });
+  assert.deepEqual(daysInStage('2026-11-02T10:00:00Z', '2026-12-01'), { day: '2026-11-02', days: 29, recorded: true });
+  assert.deepEqual(daysInStage('2026-10-24T12:00:00Z', '2026-10-26'), { day: '2026-10-24', days: 2, recorded: true });
+  assert.deepEqual(daysInStage('2026-03-27T12:00:00Z', '2026-03-30'), { day: '2026-03-27', days: 3, recorded: true });
+  // 23:30Z on the 1st is already the 2nd in Rome
+  assert.deepEqual(daysInStage('2026-12-01T23:30:00Z', '2026-12-02'), { day: '2026-12-02', days: 0, recorded: true });
+  assert.deepEqual(daysInStage('2026-11-30T23:30:00Z', '2026-12-01'), { day: '2026-12-01', days: 0, recorded: true });
+  assert.equal(daysInStage('2026-12-05T10:00:00Z', '2026-12-01').days, 0);
+  assert.deepEqual(daysInStage(null, '2026-12-01'), { day: null, days: null, recorded: false });
+});
+
+test('stageEvents: snapshots with only the pipeline (no structure) give events with fee 0', () => {
+  const ev = stageEvents([
+    row('v1', 1, 'create', 'SIP', undefined),
+    row('v1', 2, 'update', 'Expected', undefined),
+  ]);
+  assert.equal(ev.length, 2);
+  const stage = ev.find((e) => e.type === 'stage');
+  assert.equal(stage.feeBefore, 0);
+  assert.equal(stage.feeAfter, 0);
+  assert.equal(ev.find((e) => e.type === 'versionCreated').fee, 0);
 });

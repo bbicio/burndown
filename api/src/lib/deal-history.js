@@ -2,6 +2,8 @@
 // (the /budgets rule without the ratecard entry: rate_override, else the role's hourly_rate, else 0,
 // divided by the currency rate), and the stage events of a proposal's versions.
 
+const { todayInRome } = require('./dates');
+
 function num(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -69,6 +71,16 @@ function inStageSince(events, versionId, stage) {
   return best === null ? { date: null, recorded: false } : { date: best, recorded: true };
 }
 
+// Whole calendar days, in Europe/Rome, from the day `sinceIso` falls on to refDay ('YYYY-MM-DD'); never negative.
+// Computed on UTC dates built from the Y-M-D parts, so a change of clock does not move the count.
+function daysInStage(sinceIso, refDay) {
+  if (sinceIso === null || sinceIso === undefined) return { day: null, days: null, recorded: false };
+  const day = todayInRome(new Date(sinceIso));
+  const utc = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  const days = Math.max(0, Math.round((utc(refDay) - utc(day)) / 86400000));
+  return { day, days, recorded: true };
+}
+
 // The instant of an event of the answer, in ms: a snapshot counts as the end of its Europe/Rome day, any other
 // event as its own `at`. Its twin on the page is `instantOf` in js/lib/pipeline-deal-history.js.
 function romeDayEnd(day) {
@@ -82,4 +94,4 @@ function eventInstant(e) {
   return e.type === 'snapshot' ? romeDayEnd(e.date) : Date.parse(e.at);
 }
 
-module.exports = { structureFee, stageEvents, inStageSince, romeDayEnd, eventInstant };
+module.exports = { structureFee, stageEvents, inStageSince, daysInStage, romeDayEnd, eventInstant };

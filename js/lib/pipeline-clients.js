@@ -4,6 +4,7 @@
 // Spec 2026-12-23 pipeline-reporting-c6a-clients, section 4. Bridged onto `window` for classic scripts.
 import { achievement } from './master-pipelines.js?v=2';
 import { formatMoney } from './money.js?v=8';
+import { formatDayText } from './dates.js?v=9';
 
 const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const STAGE_RANK = { Committed: 0, Anticipated: 1, Expected: 2, SIP: 3 };
@@ -52,13 +53,25 @@ export function assignDeals(deals, pots, clientGroups) {
   return out;
 }
 
-function proposalRows(deals, currencies) {
+function daysFields(d, stageSince) {
+  const s = (stageSince || {})[d.costGridId];
+  if (!s || !s.recorded || s.days === null || s.days === undefined) return { daysText: '—', daysTitle: 'Not recorded' };
+  return {
+    daysText: `${s.days} ${s.days === 1 ? 'day' : 'days'}`,
+    daysTitle: `In ${d.stage} since ${formatDayText(s.day)}`,
+  };
+}
+
+function proposalRows(deals, currencies, stageSince) {
   return [...deals]
     .sort((a, b) => (STAGE_RANK[a.stage] - STAGE_RANK[b.stage])
       || ((b.feeEur || 0) - (a.feeEur || 0))
       || cmpName(a.proposalName, b.proposalName))
     .map((d) => ({
       costGridId: d.costGridId,
+      versionId: d.versionId,
+      href: `/costgrid.html?cgId=${encodeURIComponent(d.costGridId)}&verId=${encodeURIComponent(d.versionId)}`,
+      ...daysFields(d, stageSince),
       name: d.proposalName,
       ownerName: d.ownerName || 'No owner',
       stage: d.stage,
@@ -92,7 +105,7 @@ function dealsLabel(n) {
   return `${n} ${n === 1 ? 'deal' : 'deals'}`;
 }
 
-export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarget, currencies }) {
+export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarget, currencies, stageSince = {} }) {
   const potList = pots || [];
   const filtered = applyFilters(deals, filters);
   const assignment = assignDeals(filtered, potList, clientGroups);
@@ -126,7 +139,7 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
       ...t,
       ...a,
       achievementPct: achievement(a.committed + a.anticipated, t.target),
-      proposals: proposalRows(own, currencies),
+      proposals: proposalRows(own, currencies, stageSince),
     });
   }
   rows.sort((a, b) => (b.total - a.total) || cmpName(a.name, b.name));
@@ -161,7 +174,7 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
       name: c.name,
       deals: c.list.length,
       ...amounts(c.list, currencies),
-      proposals: proposalRows(c.list, currencies),
+      proposals: proposalRows(c.list, currencies, stageSince),
     }))
     .sort((a, b) => (b.total - a.total) || cmpName(a.name, b.name));
   const noPot = {
@@ -204,6 +217,95 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
   }
 
   return { rows, specials, noPot, total, control };
+}
+
+// The projects of one version, ordered by code then name, each with its reporting link and, when it belongs to a
+// programme, the programme's name and Program Dashboard link.
+function versionProjects(projects, versionId) {
+  const order = (a, b) => cmpName(a.code, b.code) || cmpName(a.name, b.name);
+  return (projects || [])
+    .filter((p) => (p.versionIds || []).includes(versionId))
+    .sort(order)
+    .map((p) => ({
+      id: p.id,
+      label: p.code !== null && p.code !== undefined && String(p.code).trim() !== '' ? `${p.name} (${p.code})` : p.name,
+      status: p.status,
+      href: `/portfolio.html?projectId=${encodeURIComponent(p.id)}`,
+      program: p.programId
+        ? { id: p.programId, name: p.programName, href: `/program.html?programId=${encodeURIComponent(p.programId)}` }
+        : null,
+    }));
+}
+
+const romeDay = (iso) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date(iso));
+
+function barParts(c, a, e, s, target) {
+  if (!(target > 0)) return { c: 0, a: 0, e: 0, s: 0 };
+  let room = 100;
+  const out = {};
+  for (const [k, v] of [['c', c], ['a', a], ['e', e], ['s', s]]) {
+    const w = Math.min(round2((v / target) * 100), room);
+    out[k] = w;
+    room = round2(room - w);
+  }
+  return out;
+}
+
+// The model of the POT details drawer: the whole POT at the date, no page filter (Canceled out).
+export function potDetails({ potId, deals, pots, clientGroups, stageSince = {}, projects = [], currencies }) {
+  const potList = pots || [];
+  const pot = potList.find((p) => p.id === potId);
+  if (!pot) return null;
+  const open = applyFilters(deals, {});
+  const assignment = assignDeals(open, potList, clientGroups);
+  const own = open.filter((d) => assignment.get(d.costGridId) === potId);
+  const stageSum = (stage) => sum(own.filter((d) => d.stage === stage), (d) => d.feeEur);
+  const committed = stageSum('Committed');
+  const anticipated = stageSum('Anticipated');
+  const expected = stageSum('Expected');
+  const sip = stageSum('SIP');
+  const t = targetFields(pot.target, currencies);
+  const ca = round2(committed + anticipated);
+  const gap = t.target !== null ? Math.max(0, round2(t.target - ca)) : 0;
+  const over = t.target !== null ? Math.max(0, round2(ca - t.target)) : 0;
+  const proposals = proposalRows(own, currencies, stageSince);
+  for (const p of proposals) p.projects = versionProjects(projects, p.versionId);
+  if (pot.kind === 'group') {
+    const nameOf = new Map(own.map((d) => [d.costGridId, d.clientName || 'No client']));
+    for (const p of proposals) p.clientName = nameOf.get(p.costGridId);
+  }
+  let memberText = 'Special';
+  if (pot.kind === 'client') memberText = 'Client';
+  else if (pot.kind === 'group') memberText = (pot.memberNames || []).join(', ');
+  return {
+    name: pot.name,
+    kind: pot.kind,
+    memberText,
+    ...t,
+    achievementPct: pot.kind === 'special' ? null : achievement(ca, t.target),
+    committed,
+    anticipated,
+    expected,
+    sip,
+    committedText: money(committed, currencies),
+    anticipatedText: money(anticipated, currencies),
+    expectedText: money(expected, currencies),
+    sipText: money(sip, currencies),
+    bar: barParts(committed, anticipated, expected, sip, t.target),
+    gap,
+    over,
+    gapText: t.target === null ? '—' : money(over > 0 ? over : gap, currencies),
+    proposals,
+    history: (pot.history || []).map((h) => ({
+      dateText: formatDayText(romeDay(h.changedAt)),
+      fromText: h.oldValue === null || h.oldValue === undefined ? '—' : money(h.oldValue, currencies),
+      toText: money(h.newValue, currencies),
+      by: h.changedByName || '',
+      note: h.note || '',
+    })),
+  };
 }
 
 function initialsOf(name) {
@@ -256,5 +358,6 @@ if (typeof window !== 'undefined') {
   window.assignDeals = assignDeals;
   window.clientsByPot = clientsByPot;
   window.clientsByOwner = clientsByOwner;
+  window.potDetails = potDetails;
   window.clientFilterOptions = clientFilterOptions;
 }

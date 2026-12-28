@@ -98,7 +98,8 @@ router.get('/pipeline-reporting/deals', requireAuth, requireAdmin, async (req, r
 });
 
 // GET /api/pipeline-reporting/pots?year=Y&asOf=today|<snapshotId>
-// (spec 2026-12-23-pipeline-reporting-c6a-clients §3)
+// (spec 2026-12-23-pipeline-reporting-c6a-clients §3; extended with history, projects and stageSince by
+// 2026-12-28-pipeline-reporting-c6b-pot-actions §3)
 router.get('/pipeline-reporting/pots', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const err = yearError(req.query.year);

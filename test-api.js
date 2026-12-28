@@ -1243,6 +1243,9 @@ async function testDealHistory() {
   for (const p of [potG, potC, potS]) if (p.data?.id) later('DELETE', `/api/pots/${p.data.id}`);
   if (ok(!!gA.data?.id && !!gB.data?.id && !!potG.data?.id && !!potC.data?.id && !!potS.data?.id, 'SNP-25 setup: two groups and three POTs')) {
     await api('PUT', `/api/client-groups/${gA.data.id}/clients/${clientId}`, null, adminCookie);
+    const c2 = await api('POST', '/api/clients', { name: `__test_dh_client2_${Date.now()}__` }, adminCookie);
+    if (c2.data?.id) later('DELETE', `/api/clients/${c2.data.id}`);
+    if (c2.data?.id) await api('PUT', `/api/client-groups/${gA.data.id}/clients/${c2.data.id}`, null, adminCookie);
     const t0 = await q(potsPath('today'));
     const byId0 = new Map((t0.data?.pots || []).map(p => [p.id, p]));
     ok(t0.status === 200 && t0.data?.asOf === todayRome && t0.data?.snapshotId === null
@@ -1253,6 +1256,12 @@ async function testDealHistory() {
       `SNP-25 today: client, group and special POTs with their targets, the client in group A (got ${t0.status} ${JSON.stringify(t0.data)})`);
     const names = (t0.data?.pots || []).map(p => p.name);
     ok(names.every((n, i) => i === 0 || names[i - 1].localeCompare(n) <= 0), 'SNP-25 pots are ordered by name');
+    // SNP-26 the 6b answer (cycle 6b Task 2): the new keys, and a group's members leave out a client that has its own POT.
+    const keysOf = (o) => Object.keys(o || {}).sort().join(',');
+    ok(keysOf(t0.data) === 'asOf,clientGroups,pots,projects,snapshotId,stageSince'
+      && keysOf(byId0.get(potC.data.id)) === 'clientId,groupId,history,id,kind,memberNames,name,specialLabel,target'
+      && JSON.stringify(byId0.get(potG.data.id)?.memberNames) === JSON.stringify([c2.data?.name]),
+      `SNP-26 answer keys, POT keys with history, and the group members without the client that has its own POT (got ${keysOf(t0.data)} | ${keysOf(byId0.get(potC.data.id))} | ${JSON.stringify(byId0.get(potG.data.id)?.memberNames)})`);
     const snapP = await api('POST', '/api/pipeline-snapshots', { label: 'pots' }, adminCookie);
     if (ok(snapP.status === 201 && !!snapP.data?.id, `SNP-25 an on-request snapshot (got ${snapP.status})`)) {
       // The edit and the group change happen after the snapshot; the snapshot and the POTs' first rows are moved
@@ -1279,6 +1288,125 @@ async function testDealHistory() {
         const s2 = await q(potsPath(snapP.data.id));
         ok(s2.status === 200 && !(s2.data?.pots || []).some(p => p.id === potS.data.id) && (s2.data?.pots || []).some(p => p.id === potG.data.id),
           'SNP-25 a POT created after the snapshot date is not in its reading');
+
+        // SNP-27 history: the snapshot (yesterday) leaves out today's edit, Today has it, newest first.
+        const histOf = (r, id) => (r.data?.pots || []).find(p => p.id === id)?.history;
+        const sH = histOf(await q(potsPath(snapP.data.id)), potC.data.id);
+        const tH = histOf(await q(potsPath('today')), potC.data.id);
+        ok(Array.isArray(sH) && sH.length === 1 && sH[0].oldValue === null && sH[0].newValue === 200000
+          && Array.isArray(tH) && tH.length === 2 && tH[0].newValue === 300000 && tH[0].oldValue === 200000 && tH[0].note === 'snp-25'
+          && typeof tH[0].changedByName === 'string' && tH[0].changedByName.length > 0 && !Number.isNaN(Date.parse(tH[0].changedAt)),
+          `SNP-27 history: the snapshot reads the first row only, Today both, newest first with note and changedByName (got ${JSON.stringify(sH)} | ${JSON.stringify(tH)})`);
+        if (plain) ok((await api('GET', potsPath('today'), null, plain)).status === 403, 'SNP-27 a plain user → 403');
+
+        // SNP-28 stageSince: the stage changed today, after the version was created.
+        const ssToday = (await q(potsPath('today'))).data?.stageSince?.[cgId];
+        const ssSnap = (await q(potsPath(snapP.data.id))).data?.stageSince?.[cgId];
+        ok(ssToday?.recorded === true && ssToday?.days === 0 && ssToday?.day === todayRome
+          && ssSnap?.recorded === false && ssSnap?.day === null && ssSnap?.days === null,
+          `SNP-28 stageSince: Today recorded with 0 days since today, the snapshot of yesterday not recorded (got ${JSON.stringify(ssToday)} | ${JSON.stringify(ssSnap)})`);
+
+        // SNP-29 projects: one generated from a version of the year (both links), with the client's group of today.
+        await api('DELETE', `/api/client-groups/${gB.data.id}/clients/${clientId}`, null, adminCookie);
+        await api('PUT', `/api/client-groups/${gA.data.id}/clients/${clientId}`, null, adminCookie);
+        const generateIn = (cg, v, body) => api('POST', `/api/cost-grids/${cg}/versions/${v}/projects`, {
+          startDate: '208301', endDate: '208312', description: '', ptc: [], taskIds: [], taskNames: [],
+          tasks: [{ name: 'PT', startDate: '20830110', endDate: '20830120', resources: [{ role: role.code, soldHours: 2, hourlyRate: 100 }] }],
+          ...body,
+        }, adminCookie);
+        const pr1 = await generateIn(cgId, vId, { name: `__test_snp_p1_${Date.now()}__`, code: 'ZZ-SNP-1', clientId });
+        const prId = pr1.data?.id;
+        if (prId) later('DELETE', `/api/projects/${prId}`);
+        const links = await sql('SELECT (SELECT count(*)::int FROM cg_version_projects WHERE project_id = $1 AND cost_grid_version_id = $2) AS n, (SELECT cg_version_id FROM projects WHERE id = $1) AS v', [prId, vId]);
+        if (ok(pr1.status === 201 && !!prId && links?.[0]?.n === 1 && links?.[0]?.v === vId, `SNP-29 setup: a project with both links to the version (got ${pr1.status} ${JSON.stringify(links)})`)) {
+          const p0 = (await q(potsPath('today'))).data;
+          const mine = (p0?.projects || []).filter(p => p.id === prId);
+          ok(mine.length === 1 && mine[0].code === 'ZZ-SNP-1' && mine[0].clientId === clientId && typeof mine[0].name === 'string' && 'status' in mine[0]
+            && p0?.clientGroups?.[clientId] === gA.data.id,
+            `SNP-29 the project appears once with its client, and the client has the group of today (got ${JSON.stringify(mine)})`);
+          // Both links to the same version: that version is in versionIds once; no programme: both null.
+          ok(JSON.stringify(mine[0]?.versionIds) === JSON.stringify([vId]) && mine[0]?.programId === null && mine[0]?.programName === null,
+            `SNP-29 versionIds holds the version once for a project with both links, and no programme reads null (got ${JSON.stringify(mine[0])})`);
+          const prgId = '__test_snp_prg_' + Date.now();
+          const prgName = '__test snp programme__';
+          const prg = await api('POST', '/api/programs', { id: prgId, name: prgName }, adminCookie);
+          if (prg.status === 201) later('DELETE', `/api/programs/${prgId}`);
+          const pr0 = await generateIn(cgId, vId, { name: `__test_snp_p9_${Date.now()}__`, code: 'AA-SNP-0', clientId, programId: prgId });
+          if (pr0.data?.id) later('DELETE', `/api/projects/${pr0.data.id}`);
+          const ids = ((await q(potsPath('today'))).data?.projects || []).map(p => p.id);
+          ok(pr0.status === 201 && ids.indexOf(pr0.data?.id) >= 0 && ids.indexOf(pr0.data?.id) < ids.indexOf(prId),
+            `SNP-29 projects are ordered by code (got ${pr0.status} ${JSON.stringify(ids)})`);
+          const withPrg = ((await q(potsPath('today'))).data?.projects || []).find(p => p.id === pr0.data?.id);
+          ok(prg.status === 201 && withPrg?.programId === prgId && withPrg?.programName === prgName,
+            `SNP-29 a project of a programme carries programId and programName (got ${prg.status} ${JSON.stringify(withPrg)})`);
+          const snapProjects = (await q(potsPath(snapP.data.id))).data?.projects || [];
+          ok(snapProjects.some(p => p.id === prId), 'SNP-29 a snapshot reading shows the projects as they are today');
+
+          // SNP-29 a project linked to the version but without a client is listed too (clientId null).
+          const prNc = await generateIn(cgId, vId, { name: `__test_snp_nc_${Date.now()}__`, code: 'ZZ-SNP-NC' });
+          if (prNc.data?.id) later('DELETE', `/api/projects/${prNc.data.id}`);
+          const noClient = ((await q(potsPath('today'))).data?.projects || []).find(p => p.id === prNc.data?.id);
+          ok(prNc.status === 201 && !!noClient && noClient.clientId === null && JSON.stringify(noClient.versionIds) === JSON.stringify([vId]),
+            `SNP-29 a project without a client is in the reading with clientId null (got ${prNc.status} ${JSON.stringify(noClient)})`);
+
+          // SNP-30 a group POT leaves out the client that has its own POT.
+          const pg = (p0?.pots || []).find(p => p.id === potG.data.id);
+          ok(JSON.stringify(pg?.memberNames) === JSON.stringify([c2.data?.name]),
+            `SNP-30 group A has both clients, its POT lists the one without its own POT (got ${JSON.stringify(pg?.memberNames)})`);
+
+          // SNP-30 (second part) the exclusion counts the POTs present at the date: a client POT created after the
+          // snapshot date does not exclude its client from the group's members in that reading.
+          const keepCreated = (await sql('SELECT created_at FROM pots WHERE id = $1', [potC.data.id]))?.[0]?.created_at;
+          if (keepCreated) {
+            await sql('UPDATE pots SET created_at = now() WHERE id = $1', [potC.data.id]);
+            const sLate = (await q(potsPath(snapP.data.id))).data;
+            const gLate = (sLate?.pots || []).find(p => p.id === potG.data.id);
+            ok(!(sLate?.pots || []).some(p => p.id === potC.data.id)
+              && JSON.stringify(gLate?.memberNames) === JSON.stringify([c2.data?.name, rc.data?.name].sort()),
+              `SNP-30 a client POT created after the snapshot date does not exclude its client in that reading (got ${JSON.stringify(gLate?.memberNames)})`);
+            await sql('UPDATE pots SET created_at = $2 WHERE id = $1', [potC.data.id, keepCreated]);
+          }
+
+          // SNP-31 another pipeline year: its project is not in the first year, and appears in its own (clientGroups too).
+          const y2 = 2088;
+          const py2 = await api('POST', '/api/pipeline-years', { year: y2, target: 1000 }, adminCookie);
+          if (py2.data?.id) later('DELETE', `/api/pipeline-years/${py2.data.id}`);
+          const g2 = await api('POST', '/api/cost-grids', { name: `__test_dh2_${Date.now()}__` }, adminCookie);
+          if (g2.data?.id) later('POST', `/api/admin/reset/cost-grid/${g2.data.id}`);
+          const v2 = g2.data?.id ? await api('POST', `/api/cost-grids/${g2.data.id}/versions`, { label: 'v1', currency: 'EUR', pipelineYear: y2 }, adminCookie) : null;
+          if (v2?.data?.id) {
+            const v2Path = `/api/cost-grids/${g2.data.id}/versions/${v2.data.id}`;
+            await putStructure(`${v2Path}/structure`, {
+              phases: [{ title: 'P1', tasks: [{ title: 'T1', roles: [{ roleId: role.id, days: 5, rateOverride: 100 }] }] }],
+            }, adminCookie);
+            await api('POST', `${v2Path}/publish`, null, adminCookie);
+          }
+          const pr2 = v2?.data?.id ? await generateIn(g2.data.id, v2.data.id, { name: `__test_snp_p2_${Date.now()}__`, code: 'ZZ-SNP-2', clientId: c2.data?.id }) : null;
+          const pr2Id = pr2?.data?.id;
+          if (pr2Id) later('DELETE', `/api/projects/${pr2Id}`);
+          if (ok(py2.status === 201 && pr2?.status === 201 && !!pr2Id, `SNP-31 setup: a project of a proposal of another year (got ${py2.status} ${pr2?.status})`)) {
+            const r83 = (await q(potsPath('today'))).data;
+            const r90 = (await q(potsPath('today', y2))).data;
+            ok(!(r83?.projects || []).some(p => p.id === pr2Id) && (r90?.projects || []).some(p => p.id === pr2Id)
+              && !(r90?.projects || []).some(p => p.id === prId),
+              `SNP-31 each year reads its own projects (got ${JSON.stringify(r90?.projects)})`);
+
+            // SNP-32 a proposal moved to another year takes its project along. No API route changes an existing
+            // version's pipeline_year today, so the test writes it directly (the read rule: the version's current year).
+            const y3 = 2095;
+            const py3 = await api('POST', '/api/pipeline-years', { year: y3, target: 1000 }, adminCookie);
+            if (py3.data?.id) later('DELETE', `/api/pipeline-years/${py3.data.id}`);
+            const mv = await sql('UPDATE cost_grid_versions SET pipeline_year = $2 WHERE id = $1 RETURNING 1', [vId, y3]);
+            if (mv?.length) {
+              const r83b = (await q(potsPath('today'))).data;
+              const r91 = (await q(potsPath('today', y3))).data;
+              ok(!(r83b?.projects || []).some(p => p.id === prId) && (r91?.projects || []).filter(p => p.id === prId).length === 1
+                && JSON.stringify((r91?.projects || []).find(p => p.id === prId)?.versionIds) === JSON.stringify([vId]),
+                `SNP-32 the proposal moved to ${y3}: its project is in the ${y3} reading once, and no longer in ${year} (got ${JSON.stringify(r91?.projects)})`);
+              await sql('UPDATE cost_grid_versions SET pipeline_year = $2 WHERE id = $1', [vId, year]);
+            }
+          }
+        }
       }
     }
   }

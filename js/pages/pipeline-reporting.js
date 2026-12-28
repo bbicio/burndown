@@ -85,6 +85,7 @@
         chartWidth: 0,           // the evolution chart's measured width (0: not measured yet), see box()
         snapModal: { open: false, label: '', sending: false, error: '', unknown: false },   // Take snapshot (PR-14)
         drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
+        potDrawer: { open: false, potId: null },   // POT details (Clients tab); one drawer is open at a time
       };
     },
 
@@ -180,7 +181,7 @@
         return window.clientsByPot({
           deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
           filters: this.clientFilters, pipelineTarget: this.now && this.now.target ? this.now.target.amount : null,
-          currencies: this.currencies,
+          currencies: this.currencies, stageSince: this.clientsPots.stageSince,
         });
       },
       // By owner, from the same deals and filters; null with the POT read (the tab shows both views from one load).
@@ -340,6 +341,19 @@
         return window.buildDealHistory(this.drawer.answer, { todayIso: this.todayIso, currencies: this.currencies });
       },
       dealLinePoints() { return this.dealModel ? this.dealModel.line.points.map(p => p.x + ',' + p.y).join(' ') : ''; },
+
+      // ── POT details drawer ──
+      // The whole POT at the date of the loaded selection: always the unfiltered deals, so the page filters never reach it.
+      // Null while closed, while the POTs belong to another selection and while a load is running.
+      potDrawerModel() {
+        if (!this.potDrawer.open || !this.clientsPots || this.clientsKey !== this.clientsKeyNow || !this.nowDeals || this.loading) return null;
+        return window.potDetails({
+          potId: this.potDrawer.potId, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+          stageSince: this.clientsPots.stageSince, projects: this.clientsPots.projects || [], currencies: this.currencies,
+        });
+      },
+      // Only a target above zero is a target: a zero or missing one is drawn as no target, never as "Over target".
+      potHasTarget() { const m = this.potDrawerModel; return !!m && m.target > 0; },
 
       // ── Take snapshot ──
       todayDayText() { return this.todayIso ? window.formatDayText(this.todayIso) : ''; },
@@ -515,6 +529,7 @@
         this._lastUrl = url;
         this.loading = true;
         this.error = null;
+        this.closePotDetails(false);   // a reload of the same selection would otherwise leave the drawer open over new figures
         this.now = this.then = this.nowDeals = this.thenDeals = this.todayReading = null;
         this.expanded = {};
         this.clExpanded = {};
@@ -595,6 +610,7 @@
         this.closeMenu(true);
         this.statusMessage = ''; this.retryMessage = '';
         this.pinnedDetail = null; this.hoverDetail = null;
+        this.closePotDetails(false);
         if (year === this.state.year) return;
         window.storePipelineYear(year);
         this.targets = {};   // a reload asks the server again, so a Master Data edit made elsewhere shows
@@ -609,6 +625,7 @@
         this.closeMenu(true);
         this.pinnedDetail = null;   // selectEvo pins its own detail after this call
         this.statusMessage = ''; this.retryMessage = '';
+        this.closePotDetails(false);
         if (asOf === this.state.asOf) return;
         this.state = { ...this.state, asOf, compare: null };
         return this.load({ ...this.currentUrl(), asOf: asOf === 'today' ? null : asOf, compare: null });
@@ -662,6 +679,42 @@
       toggleClRow(key) { this.clExpanded = { ...this.clExpanded, [key]: !this.clExpanded[key] }; },
       // A phone card: one open at a time, a second tap closes it.
       toggleClCard(key) { this.clExpanded = this.clExpanded[key] ? {} : { [key]: true }; },
+      // The row action (POT details) does not touch clExpanded: the button sits outside the row toggle.
+      projectStatusClass(status) {
+        const map = { 'Not started yet': 'is-not-started', Started: 'is-started', 'Started At Risk': 'is-at-risk', 'Put on hold': 'is-on-hold', Completed: 'is-completed' };
+        return map[status] || 'is-not-started';
+      },
+      // "Owner · N days in stage" of a phone card: the part after the owner.
+      phoneDays(p) { return p.daysText === '—' ? 'Days in stage not recorded' : p.daysText + ' in stage'; },
+      // POT details drawer: opened from the row button; the Deal history drawer closes first (one drawer at a time).
+      openPotDetails(potId, ev) {
+        this.closeMenu(false);
+        if (this.drawer.open) {
+          this._dealToken++;
+          this.drawer = { open: false, loading: false, error: '', costGridId: null, answer: null };
+        }
+        this._potOrigin = ev && ev.currentTarget ? ev.currentTarget : null;
+        this.potDrawer = { open: true, potId };
+        this.$nextTick(() => this.focusPotDrawer());
+      },
+      // `focus`: the focus goes back to the POT details button; a selection change closes it without, the control used keeps it.
+      closePotDetails(focus) {
+        if (!this.potDrawer.open) return;
+        this.potDrawer = { open: false, potId: null };
+        if (!focus) return;
+        this.$nextTick(() => {
+          const el = this._potOrigin;
+          if (el && el.isConnected && el.focus) el.focus();
+        });
+      },
+      focusPotDrawer() {
+        const btn = [this.$refs.potClose, this.$refs.potBack].find(b => b && getComputedStyle(b).display !== 'none');
+        if (btn) btn.focus();
+      },
+      onPotKeydown(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closePotDetails(true); return; }
+        this.onDrawerKeydown(e, true);
+      },
       // By client | By owner: the view and the URL (cview=owner only for By owner).
       setClView(view) {
         if (!['pot', 'owner'].includes(view) || view === this.state.cview) return;
@@ -813,6 +866,9 @@
       },
       // Esc: the popover first; on a phone the sheet too (a pinned region on a wide screen is closed by its ✕)
       onEscape(e) {
+        // A drawer closes on Esc even when the focus has left it (a click on plain text puts it on the body).
+        if (this.potDrawer.open) { e.preventDefault(); this.closePotDetails(true); return; }
+        if (this.drawer.open) { e.preventDefault(); this.closeDeal(); return; }
         if (this.hoverDetail) { this.hideHover(); return; }
         if (this.phone && this.pinnedDetail) { e.preventDefault(); this.closeDetail(); }
       },
@@ -966,6 +1022,7 @@
 
       // ── Deal history drawer (Spec 5.2): opened from a deal name in Movements ──
       async openDeal(costGridId, ev) {
+        this.closePotDetails(false);
         this._drawerOrigin = (ev && ev.currentTarget) || null;
         this.drawer = { open: true, loading: false, error: '', costGridId, answer: null };
         this.$nextTick(() => this.focusDrawer());
@@ -1005,8 +1062,8 @@
         const btn = [this.$refs.drawerClose, this.$refs.drawerBack].find(b => b && getComputedStyle(b).display !== 'none');
         if (btn) btn.focus();
       },
-      onDrawerKeydown(e) {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeDeal(); return; }
+      onDrawerKeydown(e, trapOnly) {
+        if (!trapOnly && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeDeal(); return; }
         if (e.key !== 'Tab') return;
         const items = [...e.currentTarget.querySelectorAll('button, a[href]')]
           .filter(x => !x.disabled && getComputedStyle(x).display !== 'none');
@@ -1052,13 +1109,14 @@
       },
 
       // ── header menus ──
-      toggleMenu(name) {
+      toggleMenu(name, ev) {
         if (this.openMenu === name) { this.closeMenu(true); return; }
         this.openMenu = name;
         this.$nextTick(() => {
-          const box = this.$el.querySelector('.pr-listbox');
+          // Only one .pr-listbox exists at a time, so a document-wide query finds the open menu.
+          const box = document.querySelector('.pr-listbox');
           const target = box && (box.querySelector('.pr-option.is-selected') || box.querySelector('.pr-option'));
-          if (target) target.focus();
+          if (target) target.focus({ preventScroll: true });
         });
       },
       closeMenu(focusButton) {

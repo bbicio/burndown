@@ -503,6 +503,27 @@
 .pr-dh-fee { flex-shrink: 0; width: 84px; text-align: right; font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--text-primary); }
 .pr-dh-recorded { margin: 4px 0 0; font-size: 11.5px; color: var(--text-muted); }
 
+/* ── POT details drawer (Clients tab): the Deal history drawer's frame with its own body ── */
+.pr-pot-drawer .pr-pot-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.pr-pot-note { margin: 0; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-subtle); font-size: 12px; color: var(--text-secondary); }
+.pr-pot-ach { display: flex; flex-direction: column; gap: 10px; }
+.pr-pot-ach-line { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.pr-pot-pct { font-size: 20px; font-weight: var(--weight-bold); color: var(--brand-navy); }
+.pr-pot-bar { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: var(--radius-full); background: var(--surface-subtle); }
+.pr-pot-bar-c { height: 100%; background: var(--pipeline-committed-color); }
+.pr-pot-bar-a { height: 100%; background: var(--pipeline-anticipated-color); }
+.pr-pot-bar-e { height: 100%; background: var(--pipeline-expected-color); }
+.pr-pot-bar-s { height: 100%; background: var(--pipeline-sip-color); }
+.pr-pot-also { margin: 0; font-size: 11.5px; color: var(--text-muted); }
+.pr-pot-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.pr-pot-prop { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--surface-subtle); }
+.pr-pot-prop-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-pot-prop-main > a { font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--brand-navy); overflow-wrap: anywhere; text-decoration: none; }
+.pr-pot-prop-main > a:hover { color: var(--brand-magenta); text-decoration: underline; }
+.pr-pot-prop-main > a:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
+.pr-pot-prop > .pr-stagepill { flex-shrink: 0; }
+.pr-pot-h { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--surface-subtle); }
+
 /* ── Tablet (1024px and below): the same rows, a little tighter ── */
 @media (min-width: 1024px) and (max-width: 1279.98px) {
   .pr-take-text { display: none; }
@@ -636,6 +657,7 @@
   .pr-dh-fee { width: 72px; font-size: 12px; }
   .pr-drawer-foot { padding: 10px 16px 18px; }
   .pr-drawer-open { height: 46px; font-size: 14px; }
+  .pr-pot-prop-main > a { display: inline-flex; align-items: center; min-height: 44px; }
   .pr-modal-backdrop { align-items: flex-end; padding: 0; }
   .pr-modal { width: 100%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   .pr-modal .pr-btn, .pr-primary, .pr-input { min-height: 44px; }
@@ -936,4 +958,45 @@ body.pr-sheet-open { overflow: hidden; }
   .pr-cl-controls .pr-cl-seg .md-seg-btn { flex: 1 1 0; height: 44px; }
   .pr-cl-phone .pr-cl-control { padding: 12px 16px; }
   .pr-cl-phone .pr-cl-plist li { padding: 10px 0; }
+}
+
+/* Clients tab, cycle 6b: the actions column, Days in stage, the phone actions. Tokens only. */
+.pr-cl-card .pr-cl-table:not(.pr-cl-owners-table) { min-width: 1020px; }
+.pr-cl-table .pr-cl-actions { width: 110px; padding: 0 12px 0 0; text-align: right; white-space: nowrap; }
+.pr-cl-table .pr-cl-days { width: 120px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.pr-cl-table .pr-cl-inner thead .pr-cl-days { font-weight: var(--weight-bold); color: var(--text-muted); }
+.pr-cl-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.pr-cl-act {
+  display: inline-flex; align-items: center; gap: 4px; padding: 6px 8px; border: 0; border-radius: var(--radius-xs); background: none;
+  font-family: inherit; font-size: 12px; font-weight: var(--weight-semibold); color: var(--brand-navy); cursor: pointer; white-space: nowrap;
+}
+.pr-cl-act:hover { background: var(--surface-subtle); }
+.pr-cl-act:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
+.pr-cl-status {
+  display: inline-flex; flex: 0 0 auto; padding: 1px 7px; border-radius: var(--radius-xs); font-size: 10.5px; font-weight: var(--weight-bold);
+  background: var(--status-not-started-bg); color: var(--status-text);
+}
+.pr-cl-status.is-started { background: var(--status-started-bg); }
+.pr-cl-status.is-at-risk { background: var(--status-at-risk-bg); }
+.pr-cl-status.is-on-hold { background: var(--status-on-hold-bg); }
+.pr-cl-status.is-completed { background: var(--status-completed-bg); }
+.pr-cl-table .pr-cl-prop a, .pr-cl-pname a { color: inherit; text-underline-offset: 3px; }
+.pr-cl-table .pr-cl-prop a:hover, .pr-cl-pname a:hover { color: var(--brand-magenta); }
+.pr-cl-pactions { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0 4px; }
+.pr-cl-pactions .pr-cl-act { flex: 1 1 0; justify-content: center; min-height: 44px; border: 1px solid var(--border-light); background: var(--surface-white); }
+.pr-cl-pactions.is-special { padding: 0 16px 10px; }
+.pr-cl-pactions.is-special .pr-cl-act { flex: 0 0 auto; padding: 0 16px; }
+/* POT details drawer: the projects of each proposal's version. */
+.pr-pot-prop { flex-wrap: wrap; }
+.pr-pot-projects { flex: 0 0 100%; margin: 4px 0 6px; padding: 0 0 0 30px; list-style: disc; display: flex; flex-direction: column; gap: 12px; }
+.pr-pot-project { display: list-item; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.pr-pot-project::marker { color: var(--text-muted); }
+.pr-pot-project-name { color: var(--text-primary); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.pr-pot-project .pr-cl-status { margin-left: 8px; vertical-align: 1px; }
+.pr-pot-project-links { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 2px; }
+.pr-pot-project-link { color: var(--brand-navy); font-weight: var(--weight-semibold); text-decoration: none; overflow-wrap: anywhere; }
+.pr-pot-project-link:hover { color: var(--brand-magenta); text-decoration: underline; }
+.pr-pot-project-link:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
+@media (max-width: 767.98px) {
+  .pr-pot-project-link { display: inline-flex; align-items: center; min-height: 44px; }
 }
