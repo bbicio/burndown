@@ -989,8 +989,9 @@ body.pr-sheet-open { overflow: hidden; }
 /* POT details drawer: the projects of each proposal's version. */
 .pr-pot-prop { flex-wrap: wrap; }
 .pr-pot-projects { flex: 0 0 100%; margin: 0; padding: 0 0 2px 12px; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.pr-pot-project { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; }
-.pr-pot-project-name { color: var(--text-secondary); overflow-wrap: anywhere; }
+.pr-pot-project { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 12px; }
+.pr-pot-project-name { flex: 1 1 0; min-width: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.pr-pot-project-links { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 0 14px; }
 .pr-pot-project-link { color: var(--brand-navy); font-weight: var(--weight-semibold); text-decoration: none; overflow-wrap: anywhere; }
 .pr-pot-project-link:hover { color: var(--brand-magenta); text-decoration: underline; }
 .pr-pot-project-link:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }

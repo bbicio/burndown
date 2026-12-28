@@ -1318,8 +1318,10 @@
                 <li v-for="pr in p.projects" :key="pr.id" class="pr-pot-project">
                   <span class="pr-pot-project-name">{{ pr.label }}</span>
                   <span class="pr-cl-status" :class="projectStatusClass(pr.status)">{{ pr.status }}</span>
-                  <a :href="pr.href" target="_blank" rel="noopener" class="pr-pot-project-link">Reporting ↗</a>
-                  <a v-if="pr.program" :href="pr.program.href" target="_blank" rel="noopener" class="pr-pot-project-link">Programme: {{ pr.program.name }} ↗</a>
+                  <span class="pr-pot-project-links">
+                    <a :href="pr.href" target="_blank" rel="noopener" class="pr-pot-project-link">Reporting ↗</a>
+                    <a v-if="pr.program" :href="pr.program.href" target="_blank" rel="noopener" class="pr-pot-project-link">Programme: {{ pr.program.name }} ↗</a>
+                  </span>
                 </li>
               </ul>
             </li>
