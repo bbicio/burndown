@@ -939,8 +939,7 @@ body.pr-sheet-open { overflow: hidden; }
 }
 
 /* Clients tab, cycle 6b: the actions column, the Linked projects menu, Days in stage, the phone actions. Tokens only. */
-.pr-cl-card .pr-cl-table:not(.pr-cl-owners-table) { min-width: 1180px; }
-.pr-cl-scroll.has-menu { min-height: 300px; }
+.pr-cl-card .pr-cl-table:not(.pr-cl-owners-table) { min-width: 1100px; }
 .pr-cl-table .pr-cl-actions { width: 190px; padding: 0 12px 0 0; text-align: right; white-space: nowrap; }
 .pr-cl-table .pr-cl-days { width: 120px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .pr-cl-table .pr-cl-inner thead .pr-cl-days { font-weight: var(--weight-bold); color: var(--text-muted); }
@@ -951,7 +950,7 @@ body.pr-sheet-open { overflow: hidden; }
 }
 .pr-cl-act:hover { background: var(--surface-subtle); }
 .pr-cl-act:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
-.pr-cl-acts .pr-listbox { left: auto; right: 0; width: 320px; text-align: left; white-space: normal; }
+.pr-cl-acts .pr-listbox { position: fixed; width: 320px; max-width: calc(100vw - 16px); text-align: left; white-space: normal; }
 .pr-cl-proj { text-decoration: none; }
 .pr-cl-proj:hover { color: var(--brand-navy); }
 .pr-cl-proj .pr-option-main { flex: 1 1 auto; }

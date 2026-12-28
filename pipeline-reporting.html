@@ -786,10 +786,10 @@
                 <span class="pr-cl-sub-line">C {{ r.committedText }} · A {{ r.anticipatedText }} · {{ r.sub }}</span>
               </button>
               <div v-if="isClOpen('pot:' + r.potId)" :id="clId('pot:' + r.potId)" class="pr-cl-pdetail">
-                <div class="pr-cl-pactions" @click.stop @keydown.enter.stop @keydown.space.stop>
-                  <button type="button" class="pr-cl-act" @click="openPotDetails(r.potId, $event)">POT details</button>
+                <div class="pr-cl-pactions">
+                  <button type="button" class="pr-cl-act" @click.stop="openPotDetails(r.potId, $event)" @keydown.enter.stop @keydown.space.stop>POT details</button>
                   <div class="pr-menu pr-menu-clproj">
-                    <button type="button" class="pr-cl-act" :id="'clProjBtn-' + r.potId" aria-haspopup="listbox" :aria-expanded="openMenu === 'clproj:' + r.potId" @click="toggleMenu('clproj:' + r.potId, $event)">Linked projects <ph-icon name="chevron-down" :size="10"></ph-icon></button>
+                    <button type="button" class="pr-cl-act" :id="'clProjBtn-' + r.potId" aria-haspopup="listbox" :aria-expanded="openMenu === 'clproj:' + r.potId" @click.stop="toggleMenu('clproj:' + r.potId, $event)" @keydown.enter.stop @keydown.space.stop>Linked projects <ph-icon name="chevron-down" :size="10"></ph-icon></button>
                     <div v-if="openMenu === 'clproj:' + r.potId" class="pr-listbox" role="listbox" aria-label="Linked projects" @keydown="onListKeydown">
                       <p v-if="!potProjectsOf(r.potId).length" class="pr-cl-menu-empty">No linked projects in {{ state.year }}.</p>
                       <a v-for="pr in potProjectsOf(r.potId)" :key="pr.id" :href="pr.href" target="_blank" rel="noopener" role="option" class="pr-option pr-cl-proj" @click="closeMenu(false)">
@@ -816,7 +816,7 @@
                 <span class="pr-cl-pfig"><span>Total <strong>{{ s.totalText }}</strong></span><span>Target <strong>{{ s.targetText }}</strong></span></span>
               </div>
               <div class="pr-cl-pactions is-special">
-                <button type="button" class="pr-cl-act" @click="openPotDetails(s.potId, $event)">POT details</button>
+                <button type="button" class="pr-cl-act" @click.stop="openPotDetails(s.potId, $event)" @keydown.enter.stop @keydown.space.stop>POT details</button>
               </div>
             </li>
             <li v-if="clientsModel.noPot.dealCount > 0" class="pr-cl-pcard" :class="{ 'is-open': isClOpen('nopot') }">
@@ -860,7 +860,7 @@
             No deals match the filters.
             <button type="button" class="pr-link" @click="clearClFilters">Clear filters</button>
           </div>
-          <div v-else class="pr-cl-scroll" :class="{ 'has-menu': !!openMenu && openMenu.startsWith('clproj:') }">
+          <div v-else class="pr-cl-scroll">
             <table class="pr-cl-table" :aria-label="'Pipeline ' + state.year + ' by client'">
               <thead>
                 <tr>
@@ -901,12 +901,12 @@
                       </template>
                       <span v-else class="pr-muted">No target</span>
                     </td>
-                    <td class="pr-cl-actions" @click.stop @keydown.enter.stop @keydown.space.stop>
+                    <td class="pr-cl-actions">
                       <div class="pr-cl-acts">
-                        <button type="button" class="pr-cl-act" @click="openPotDetails(r.potId, $event)">POT details</button>
+                        <button type="button" class="pr-cl-act" @click.stop="openPotDetails(r.potId, $event)" @keydown.enter.stop @keydown.space.stop>POT details</button>
                         <div class="pr-menu pr-menu-clproj">
-                          <button type="button" class="pr-cl-act" :id="'clProjBtn-' + r.potId" aria-haspopup="listbox" :aria-expanded="openMenu === 'clproj:' + r.potId" @click="toggleMenu('clproj:' + r.potId, $event)">Linked projects <ph-icon name="chevron-down" :size="10"></ph-icon></button>
-                          <div v-if="openMenu === 'clproj:' + r.potId" class="pr-listbox" role="listbox" aria-label="Linked projects" @keydown="onListKeydown">
+                          <button type="button" class="pr-cl-act" :id="'clProjBtn-' + r.potId" aria-haspopup="listbox" :aria-expanded="openMenu === 'clproj:' + r.potId" @click.stop="toggleMenu('clproj:' + r.potId, $event)" @keydown.enter.stop @keydown.space.stop>Linked projects <ph-icon name="chevron-down" :size="10"></ph-icon></button>
+                          <div v-if="openMenu === 'clproj:' + r.potId" class="pr-listbox" :style="clMenuStyle" role="listbox" aria-label="Linked projects" @keydown="onListKeydown">
                             <p v-if="!potProjectsOf(r.potId).length" class="pr-cl-menu-empty">No linked projects in {{ state.year }}.</p>
                             <a v-for="pr in potProjectsOf(r.potId)" :key="pr.id" :href="pr.href" target="_blank" rel="noopener" role="option" class="pr-option pr-cl-proj" @click="closeMenu(false)">
                               <span class="pr-option-main">{{ pr.label }}</span>
@@ -961,8 +961,8 @@
                   <td class="pr-cl-anticipated">{{ s.anticipatedText }}</td>
                   <td class="pr-cl-total">{{ s.totalText }}</td>
                   <td class="pr-cl-ach"><span class="pr-muted">—</span></td>
-                  <td class="pr-cl-actions" @click.stop @keydown.enter.stop @keydown.space.stop>
-                    <div class="pr-cl-acts"><button type="button" class="pr-cl-act" @click="openPotDetails(s.potId, $event)">POT details</button></div>
+                  <td class="pr-cl-actions">
+                    <div class="pr-cl-acts"><button type="button" class="pr-cl-act" @click.stop="openPotDetails(s.potId, $event)" @keydown.enter.stop @keydown.space.stop>POT details</button></div>
                   </td>
                 </tr>
 

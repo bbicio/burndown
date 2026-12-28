@@ -985,7 +985,7 @@ describe('pipeline-reporting page script behaviour', () => {
     it('observes the chart card with a ResizeObserver and disconnects it on unmount, with no resize listener', () => {
       expect(src).toContain('new ResizeObserver(');
       expect(src).toContain('this._chartObserver.disconnect()');
-      expect(src).not.toContain("addEventListener('resize'");
+      expect(src).not.toMatch(/addEventListener\('resize', this\._(onResize|chart)/);
       expect(page).toContain('ref="evoCard"');
     });
   });
@@ -2448,19 +2448,20 @@ describe('pipeline-reporting.html Clients tab, POT actions, Linked projects, Day
   });
 
   it('gives a client or group POT row POT details and Linked projects in a cell that does not open the row', () => {
-    const cell = /<td[^>]*class="pr-cl-actions"[^>]*>/.exec(potRow);
-    expect(cell).not.toBeNull();
-    expect(cell[0]).toContain('@click.stop');
-    expect(cell[0]).toContain('@keydown.enter.stop');
-    expect(cell[0]).toContain('@keydown.space.stop');
+    expect(/<td[^>]*class="pr-cl-actions"[^>]*>/.exec(potRow)).not.toBeNull();
     // the row toggle is a different element: the cell is a sibling of the th that holds it
     expect(potRow.indexOf('class="pr-cl-actions"')).toBeGreaterThan(potRow.indexOf('</th>'));
-    expect(potRow).toMatch(/<button[^>]*@click="openPotDetails\(r\.potId, \$event\)"[^>]*>\s*POT details\s*<\/button>/);
+    const det = /<button[^>]*@click\.stop="openPotDetails\(r\.potId, \$event\)"[^>]*>\s*POT details\s*<\/button>/.exec(potRow);
+    expect(det).not.toBeNull();
+    expect(det[0]).toContain('@keydown.enter.stop');
+    expect(det[0]).toContain('@keydown.space.stop');
     const btn = /<button[^>]*:id="'clProjBtn-' \+ r\.potId"[^>]*>/.exec(potRow);
     expect(btn).not.toBeNull();
     expect(btn[0]).toContain('aria-haspopup="listbox"');
     expect(btn[0]).toContain(":aria-expanded=\"openMenu === 'clproj:' + r.potId\"");
-    expect(btn[0]).toContain("@click=\"toggleMenu('clproj:' + r.potId, $event)\"");
+    expect(btn[0]).toContain("@click.stop=\"toggleMenu('clproj:' + r.potId, $event)\"");
+    expect(btn[0]).toContain('@keydown.enter.stop');
+    expect(btn[0]).toContain('@keydown.space.stop');
   });
 
   it('draws the Linked projects menu as a listbox of links to the project reporting, text only', () => {
@@ -2477,7 +2478,7 @@ describe('pipeline-reporting.html Clients tab, POT actions, Linked projects, Day
 
   it('gives a special POT only POT details, and No POT and the total row no action', () => {
     expect(specialRow).toMatch(/class="pr-cl-actions"/);
-    expect(specialRow).toContain('openPotDetails(s.potId, $event)');
+    expect(specialRow).toContain('@click.stop="openPotDetails(s.potId, $event)"');
     expect(specialRow).not.toContain('clProjBtn-');
     expect(specialRow).not.toContain('role="listbox"');
     expect(noPotRow).toMatch(/<td class="pr-cl-actions"><\/td>/);
@@ -2495,6 +2496,7 @@ describe('pipeline-reporting.html Clients tab, POT actions, Linked projects, Day
   it('shows the open phone card the two buttons and Owner and days in stage per proposal', () => {
     expect(phoneCards).toContain('openPotDetails(r.potId, $event)');
     expect(phoneCards).toContain("toggleMenu('clproj:' + r.potId, $event)");
+    expect(phoneCards).not.toContain(':style="clMenuStyle"');
     expect(phoneCards).toMatch(/class="pr-cl-pactions"/);
     expect(phoneCards).toContain('{{ phoneDays(p) }}');
     expect(phoneCards).toMatch(/<a :href="p\.href"[^>]*title="Open in the cost grid"[^>]*>\{\{ p\.name \}\}<\/a>/);
@@ -2503,6 +2505,11 @@ describe('pipeline-reporting.html Clients tab, POT actions, Linked projects, Day
 
   it('pins the new column and action classes in the stylesheet, on tokens, with 44px phone buttons', () => {
     for (const col of ['days', 'actions']) expect(css, col).toContain('.pr-cl-table .pr-cl-' + col);
+    expect(css).toMatch(/\.pr-cl-acts \.pr-listbox\s*\{[^}]*position: fixed/);
+    expect(css).not.toContain('has-menu');
+    expect(page).toContain('<div v-if="openMenu === \'clproj:\' + r.potId" class="pr-listbox" :style="clMenuStyle" role="listbox"');
+    expect(page).not.toContain('has-menu');
+    expect(css).toMatch(/not\(\.pr-cl-owners-table\)\s*\{\s*min-width: 1100px/);
     for (const c of ['.pr-cl-act', '.pr-cl-acts', '.pr-cl-pactions', '.pr-cl-status', '.pr-cl-proj', '.pr-cl-menu-empty']) expect(css, c).toContain(c);
     expect(css).toMatch(/\.pr-cl-pactions \.pr-cl-act\s*\{[^}]*min-height: 44px/);
     expect(css).toMatch(/\.pr-cl-status\.is-at-risk\s*\{[^}]*var\(--status-at-risk-bg\)/);
@@ -2568,14 +2575,42 @@ describe('pipeline-reporting Clients tab, POT actions behaviour', () => {
     expect(ctx.phoneDays({ daysText: '—' })).toBe('Days in stage not recorded');
   });
 
-  it('opening the menu or POT details never changes an opened row (Review Focus 4)', () => {
-    const ctx = instance({ clExpanded: { 'pot:p1': true } });
+  function placed(rect, boxH) {
+    const ctx = instance();
     const btn = document.createElement('button');
-    document.body.appendChild(btn);
-    ctx.toggleMenu('clproj:p1', { currentTarget: btn });
-    expect(ctx.openMenu).toBe('clproj:p1');
-    expect(ctx.clExpanded).toEqual({ 'pot:p1': true });
-    ctx.openPotDetails('p1', { currentTarget: btn });
+    btn.id = 'clProjBtn-p9';
+    btn.getBoundingClientRect = () => rect;
+    const box = document.createElement('div');
+    box.className = 'pr-listbox';
+    Object.defineProperty(box, 'offsetHeight', { value: boxH });
+    Object.defineProperty(box, 'offsetWidth', { value: 320 });
+    document.body.append(btn, box);
+    ctx.toggleMenu('clproj:p9', { currentTarget: btn });
+    return ctx.clMenuStyle;
+  }
+
+  it('places the Linked projects menu under its opener, right edges aligned, when there is room below', () => {
+    const s = placed({ top: 100, bottom: 130, right: 900, left: 800 }, 200);
+    expect(s.top).toBe('136px');
+    expect(s.left).toBe('580px');
+  });
+
+  it('flips the menu above the opener when it does not fit below and there is more room above', () => {
+    const s = placed({ top: 600, bottom: 630, right: 900, left: 800 }, 200);
+    expect(s.top).toBe('394px');
+  });
+
+  it('keeps the menu inside the window and starts hidden until placed', () => {
+    expect(placed({ top: 100, bottom: 130, right: 100, left: 20 }, 100).left).toBe('8px');
+    const ctx = instance();
+    ctx.$nextTick = () => {};
+    ctx.toggleMenu('clproj:p9', { currentTarget: document.createElement('button') });
+    expect(ctx.clMenuStyle.opacity).toBe(0);
+  });
+
+  it('a click that starts an action leaves the opened row alone (Review Focus 4)', () => {
+    const ctx = instance({ clExpanded: { 'pot:p1': true } });
+    ctx.openPotDetails('p1', { currentTarget: document.createElement('button') });
     expect(ctx.openMenu).toBeNull();
     expect(ctx.clExpanded).toEqual({ 'pot:p1': true });
   });

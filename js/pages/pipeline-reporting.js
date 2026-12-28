@@ -69,6 +69,7 @@
         nowDeals: null,          // deals at state.asOf
         thenDeals: null,         // deals at state.compare, or null
         todayIso: null,          // the date of the live reading, once one has been loaded
+        clMenuStyle: null,       // the fixed position of the open Linked projects menu of the table (placeClMenu)
         openMenu: null,          // 'year' | 'asof' | 'compare' | 'gsort' | 'gclient' | null
         expanded: {},            // Movements rows opened, by row key
         clientsPots: null,       // Clients tab: the answer of Api.pipelineReporting.pots for clientsKey, or null
@@ -402,6 +403,14 @@
       };
       document.addEventListener('click', this._onDocClick);
       document.addEventListener('keydown', this._onKeydown);
+      // A fixed Linked projects menu is placed from its opener once: a scroll elsewhere or a resize closes it.
+      this._onClMenuMove = e => {
+        if (!this.openMenu || !this.openMenu.startsWith('clproj:')) return;
+        if (e && e.target && e.target.closest && e.target.closest('.pr-listbox')) return;
+        this.closeMenu(false);
+      };
+      window.addEventListener('resize', this._onClMenuMove);
+      document.addEventListener('scroll', this._onClMenuMove, true);
 
       await this.load(this._lastUrl);
     },
@@ -409,6 +418,8 @@
     beforeUnmount() {
       document.removeEventListener('click', this._onDocClick);
       document.removeEventListener('keydown', this._onKeydown);
+      window.removeEventListener('resize', this._onClMenuMove);
+      document.removeEventListener('scroll', this._onClMenuMove, true);
       if (this._phoneQuery) this._phoneQuery.removeEventListener('change', this._onPhoneChange);
       document.body.classList.remove('pr-sheet-open');
       if (this._chartObserver) this._chartObserver.disconnect();
@@ -1075,11 +1086,29 @@
         if (this.openMenu === name) { this.closeMenu(true); return; }
         this.openMenu = name;
         this._menuOpener = ev && ev.currentTarget ? ev.currentTarget : null;
+        if (name.startsWith('clproj:')) this.clMenuStyle = { top: '0px', left: '0px', opacity: 0 };
         this.$nextTick(() => {
+          if (name.startsWith('clproj:')) this.placeClMenu(this._menuOpener);
           const box = this.$el.querySelector('.pr-listbox');
           const target = box && (box.querySelector('.pr-option.is-selected') || box.querySelector('.pr-option'));
           if (target) target.focus();
         });
+      },
+      // The Linked projects menu of the table is position: fixed (the card and its scroll area would clip an absolute one):
+      // under the opener, right edges aligned, above it when there is no room below, kept inside the window.
+      placeClMenu(opener) {
+        const box = this.$el.querySelector('.pr-listbox');
+        if (!box || !opener) return;
+        const r = opener.getBoundingClientRect();
+        const w = box.offsetWidth || 320;
+        const h = box.offsetHeight;
+        const below = window.innerHeight - r.bottom - 14;
+        const above = r.top - 14;
+        const flip = h > below && above > below;
+        const maxH = Math.max(120, flip ? above : below);
+        const top = flip ? r.top - Math.min(h, maxH) - 6 : r.bottom + 6;
+        const left = Math.min(Math.max(8, r.right - w), Math.max(8, window.innerWidth - w - 8));
+        this.clMenuStyle = { top: top + 'px', left: left + 'px', maxHeight: maxH + 'px' };
       },
       closeMenu(focusButton) {
         const name = this.openMenu;
