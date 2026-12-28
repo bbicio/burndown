@@ -1324,7 +1324,7 @@ async function testDealHistory() {
           ok(mine.length === 1 && mine[0].code === 'ZZ-SNP-1' && mine[0].clientId === clientId && typeof mine[0].name === 'string' && 'status' in mine[0]
             && p0?.clientGroups?.[clientId] === gA.data.id,
             `SNP-29 the project appears once with its client, and the client has the group of today (got ${JSON.stringify(mine)})`);
-          const pr0 = await generateIn(cgId, vId, { name: `__test_snp_p0_${Date.now()}__`, code: 'AA-SNP-0', clientId });
+          const pr0 = await generateIn(cgId, vId, { name: `__test_snp_p9_${Date.now()}__`, code: 'AA-SNP-0', clientId });
           if (pr0.data?.id) later('DELETE', `/api/projects/${pr0.data.id}`);
           const ids = ((await q(potsPath('today'))).data?.projects || []).map(p => p.id);
           ok(pr0.status === 201 && ids.indexOf(pr0.data?.id) >= 0 && ids.indexOf(pr0.data?.id) < ids.indexOf(prId),
@@ -1336,6 +1336,19 @@ async function testDealHistory() {
           const pg = (p0?.pots || []).find(p => p.id === potG.data.id);
           ok(JSON.stringify(pg?.memberNames) === JSON.stringify([c2.data?.name]),
             `SNP-30 group A has both clients, its POT lists the one without its own POT (got ${JSON.stringify(pg?.memberNames)})`);
+
+          // SNP-30 (second part) the exclusion counts the POTs present at the date: a client POT created after the
+          // snapshot date does not exclude its client from the group's members in that reading.
+          const keepCreated = (await sql('SELECT created_at FROM pots WHERE id = $1', [potC.data.id]))?.[0]?.created_at;
+          if (keepCreated) {
+            await sql('UPDATE pots SET created_at = now() WHERE id = $1', [potC.data.id]);
+            const sLate = (await q(potsPath(snapP.data.id))).data;
+            const gLate = (sLate?.pots || []).find(p => p.id === potG.data.id);
+            ok(!(sLate?.pots || []).some(p => p.id === potC.data.id)
+              && JSON.stringify(gLate?.memberNames) === JSON.stringify([c2.data?.name, rc.data?.name].sort()),
+              `SNP-30 a client POT created after the snapshot date does not exclude its client in that reading (got ${JSON.stringify(gLate?.memberNames)})`);
+            await sql('UPDATE pots SET created_at = $2 WHERE id = $1', [potC.data.id, keepCreated]);
+          }
 
           // SNP-31 another pipeline year: its project is not in the first year, and appears in its own (clientGroups too).
           const y2 = 2088;
