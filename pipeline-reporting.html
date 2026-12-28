@@ -1264,6 +1264,96 @@
       </div>
     </aside>
   </template><!-- /drawer -->
+
+  <!-- POT details drawer -->
+  <template v-if="potDrawer.open && potDrawerModel">
+    <div class="pr-drawer-scrim" @mousedown.self="closePotDetails(true)"></div>
+    <aside class="pr-drawer pr-pot-drawer" role="dialog" aria-modal="true" aria-labelledby="pr-pot-title" @keydown="onPotKeydown">
+      <div class="pr-drawer-bar">
+        <button type="button" class="pr-drawer-back" ref="potBack" @click="closePotDetails(true)">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"></path></svg>
+          <span>Clients</span>
+        </button>
+      </div>
+      <div class="pr-drawer-head">
+        <div class="pr-drawer-titles">
+          <span class="pr-lbl pr-drawer-kicker">POT · Pipeline {{ state.year }}</span>
+          <h2 id="pr-pot-title" class="pr-drawer-name">{{ potDrawerModel.name }}</h2>
+          <span class="pr-pot-sub">
+            <span class="pr-cl-kind" :class="'is-' + potDrawerModel.kind">{{ potDrawerModel.kind === 'group' ? 'Group' : potDrawerModel.kind === 'client' ? 'Client' : 'Special' }}</span>
+            <span v-if="potDrawerModel.kind === 'group'" class="pr-drawer-meta">{{ potDrawerModel.memberText }}</span>
+          </span>
+        </div>
+        <button type="button" class="pr-drawer-close" ref="potClose" aria-label="Close" @click="closePotDetails(true)">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+        </button>
+      </div>
+
+      <div class="pr-drawer-body">
+        <p v-if="clFiltered" class="pr-pot-note">Filters are not applied here.</p>
+
+        <section class="pr-pot-ach" aria-label="Achievement">
+          <p v-if="potDrawerModel.achievementPct !== null" class="pr-pot-ach-line"><strong class="pr-pot-pct">{{ potDrawerModel.achievementPct }}%</strong> of {{ potDrawerModel.targetText }} target reached by Committed + Anticipated</p>
+          <p v-else-if="potHasTarget" class="pr-pot-ach-line">Target <strong class="pr-pot-pct">{{ potDrawerModel.targetText }}</strong></p>
+          <p v-else class="pr-pot-ach-line pr-muted">No target</p>
+          <template v-if="potDrawerModel.kind !== 'special'">
+            <div v-if="potHasTarget" class="pr-pot-bar" aria-hidden="true">
+              <span class="pr-pot-bar-c" :style="{ width: potDrawerModel.bar.c + '%' }"></span>
+              <span class="pr-pot-bar-a" :style="{ width: potDrawerModel.bar.a + '%' }"></span>
+              <span class="pr-pot-bar-e" :style="{ width: potDrawerModel.bar.e + '%' }"></span>
+              <span class="pr-pot-bar-s" :style="{ width: potDrawerModel.bar.s + '%' }"></span>
+            </div>
+            <div class="pr-dh-tiles">
+              <div class="pr-dh-tile">
+                <span class="pr-lbl is-committed">Committed</span>
+                <span class="pr-dh-value">{{ potDrawerModel.committedText }}</span>
+              </div>
+              <div class="pr-dh-tile">
+                <span class="pr-lbl">Anticipated</span>
+                <span class="pr-dh-value">{{ potDrawerModel.anticipatedText }}</span>
+              </div>
+              <div v-if="potHasTarget && potDrawerModel.over > 0" class="pr-dh-tile">
+                <span class="pr-lbl">Over target</span>
+                <span class="pr-dh-value">{{ potDrawerModel.gapText }}</span>
+              </div>
+              <div v-else class="pr-dh-tile">
+                <span class="pr-lbl">Gap to target</span>
+                <span class="pr-dh-value">{{ potHasTarget ? potDrawerModel.gapText : '—' }}</span>
+              </div>
+            </div>
+            <p class="pr-pot-also">Expected {{ potDrawerModel.expectedText }} · SIP {{ potDrawerModel.sipText }}</p>
+          </template>
+        </section>
+
+        <section class="pr-pot-props" aria-label="Proposals">
+          <span class="pr-lbl pr-dh-tl-head">Proposals · {{ potDrawerModel.proposals.length }}</span>
+          <p v-if="potDrawerModel.proposals.length === 0" class="pr-dh-empty">No proposals in this POT.</p>
+          <ul v-else class="pr-pot-list">
+            <li v-for="p in potDrawerModel.proposals" :key="p.costGridId" class="pr-pot-prop">
+              <span class="pr-pot-prop-main">
+                <a :href="p.href" target="_blank" rel="noopener" title="Open in the cost grid">{{ p.name }}</a>
+                <span class="pr-dh-itemsub">{{ p.clientName ? p.clientName + ' · ' : '' }}{{ p.ownerName }}</span>
+              </span>
+              <span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span>
+              <span class="pr-dh-fee" :title="p.title">{{ p.feeText }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="pr-pot-hist" aria-label="Target history">
+          <span class="pr-lbl pr-dh-tl-head">Target history</span>
+          <p v-if="potDrawerModel.history.length === 0" class="pr-dh-empty">No target changes recorded.</p>
+          <ol v-else class="pr-pot-list">
+            <li v-for="(h, i) in potDrawerModel.history" :key="i" class="pr-pot-h">
+              <span class="pr-dh-title">{{ h.dateText }} <span class="pr-dh-kind">· {{ h.fromText }} → {{ h.toText }}</span></span>
+              <span v-if="h.by" class="pr-dh-itemsub">{{ h.by }}</span>
+              <span v-if="h.note" class="pr-dh-itemsub">{{ h.note }}</span>
+            </li>
+          </ol>
+        </section>
+      </div>
+    </aside>
+  </template><!-- /pot drawer -->
 </div><!-- #app -->
 
 </div><!-- /#app-main -->

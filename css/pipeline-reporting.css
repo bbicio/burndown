@@ -503,6 +503,27 @@
 .pr-dh-fee { flex-shrink: 0; width: 84px; text-align: right; font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--text-primary); }
 .pr-dh-recorded { margin: 4px 0 0; font-size: 11.5px; color: var(--text-muted); }
 
+/* ── POT details drawer (Clients tab): the Deal history drawer's frame with its own body ── */
+.pr-pot-drawer .pr-pot-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.pr-pot-note { margin: 0; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-subtle); font-size: 12px; color: var(--text-secondary); }
+.pr-pot-ach { display: flex; flex-direction: column; gap: 10px; }
+.pr-pot-ach-line { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.pr-pot-pct { font-size: 20px; font-weight: var(--weight-bold); color: var(--brand-navy); }
+.pr-pot-bar { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: var(--radius-full); background: var(--surface-subtle); }
+.pr-pot-bar-c { height: 100%; background: var(--pipeline-committed-color); }
+.pr-pot-bar-a { height: 100%; background: var(--pipeline-anticipated-color); }
+.pr-pot-bar-e { height: 100%; background: var(--pipeline-expected-color); }
+.pr-pot-bar-s { height: 100%; background: var(--pipeline-sip-color); }
+.pr-pot-also { margin: 0; font-size: 11.5px; color: var(--text-muted); }
+.pr-pot-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.pr-pot-prop { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--surface-subtle); }
+.pr-pot-prop-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-pot-prop-main > a { font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--brand-navy); overflow-wrap: anywhere; text-decoration: none; }
+.pr-pot-prop-main > a:hover { color: var(--brand-magenta); text-decoration: underline; }
+.pr-pot-prop-main > a:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
+.pr-pot-prop > .pr-stagepill { flex-shrink: 0; }
+.pr-pot-h { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--surface-subtle); }
+
 /* ── Tablet (1024px and below): the same rows, a little tighter ── */
 @media (min-width: 1024px) and (max-width: 1279.98px) {
   .pr-take-text { display: none; }
@@ -636,6 +657,7 @@
   .pr-dh-fee { width: 72px; font-size: 12px; }
   .pr-drawer-foot { padding: 10px 16px 18px; }
   .pr-drawer-open { height: 46px; font-size: 14px; }
+  .pr-pot-prop-main > a { display: inline-flex; align-items: center; min-height: 44px; }
   .pr-modal-backdrop { align-items: flex-end; padding: 0; }
   .pr-modal { width: 100%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   .pr-modal .pr-btn, .pr-primary, .pr-input { min-height: 44px; }

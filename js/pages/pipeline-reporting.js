@@ -86,6 +86,7 @@
         chartWidth: 0,           // the evolution chart's measured width (0: not measured yet), see box()
         snapModal: { open: false, label: '', sending: false, error: '', unknown: false },   // Take snapshot (PR-14)
         drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
+        potDrawer: { open: false, potId: null },   // POT details (Clients tab); one drawer is open at a time
       };
     },
 
@@ -347,6 +348,19 @@
       },
       dealLinePoints() { return this.dealModel ? this.dealModel.line.points.map(p => p.x + ',' + p.y).join(' ') : ''; },
 
+      // ── POT details drawer ──
+      // The whole POT at the date of the loaded selection: always the unfiltered deals, so the page filters never reach it.
+      // Null while closed, while the POTs belong to another selection and while a load is running.
+      potDrawerModel() {
+        if (!this.potDrawer.open || !this.clientsPots || this.clientsKey !== this.clientsKeyNow || !this.nowDeals || this.loading) return null;
+        return window.potDetails({
+          potId: this.potDrawer.potId, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+          stageSince: this.clientsPots.stageSince, currencies: this.currencies,
+        });
+      },
+      // Only a target above zero is a target: a zero or missing one is drawn as no target, never as "Over target".
+      potHasTarget() { const m = this.potDrawerModel; return !!m && m.target > 0; },
+
       // ── Take snapshot ──
       todayDayText() { return this.todayIso ? window.formatDayText(this.todayIso) : ''; },
       // The last day of the current month: when the first month-end snapshot is taken automatically.
@@ -607,6 +621,7 @@
         this.closeMenu(true);
         this.statusMessage = ''; this.retryMessage = '';
         this.pinnedDetail = null; this.hoverDetail = null;
+        this.closePotDetails(false);
         if (year === this.state.year) return;
         window.storePipelineYear(year);
         this.targets = {};   // a reload asks the server again, so a Master Data edit made elsewhere shows
@@ -621,6 +636,7 @@
         this.closeMenu(true);
         this.pinnedDetail = null;   // selectEvo pins its own detail after this call
         this.statusMessage = ''; this.retryMessage = '';
+        this.closePotDetails(false);
         if (asOf === this.state.asOf) return;
         this.state = { ...this.state, asOf, compare: null };
         return this.load({ ...this.currentUrl(), asOf: asOf === 'today' ? null : asOf, compare: null });
@@ -682,11 +698,34 @@
       },
       // "Owner · N days in stage" of a phone card: the part after the owner.
       phoneDays(p) { return p.daysText === '—' ? 'Days in stage not recorded' : p.daysText + ' in stage'; },
-      // POT details: the button that opens the drawer; the drawer itself is filled by the next task.
+      // POT details drawer: opened from the row button; the Deal history drawer closes first (one drawer at a time).
       openPotDetails(potId, ev) {
         this.closeMenu(false);
+        if (this.drawer.open) {
+          this._dealToken++;
+          this.drawer = { open: false, loading: false, error: '', costGridId: null, answer: null };
+        }
         this._potOrigin = ev && ev.currentTarget ? ev.currentTarget : null;
-        this._potDetailsId = potId;
+        this.potDrawer = { open: true, potId };
+        this.$nextTick(() => this.focusPotDrawer());
+      },
+      // `focus`: the focus goes back to the POT details button; a selection change closes it without, the control used keeps it.
+      closePotDetails(focus) {
+        if (!this.potDrawer.open) return;
+        this.potDrawer = { open: false, potId: null };
+        if (!focus) return;
+        this.$nextTick(() => {
+          const el = this._potOrigin;
+          if (el && el.isConnected && el.focus) el.focus();
+        });
+      },
+      focusPotDrawer() {
+        const btn = [this.$refs.potClose, this.$refs.potBack].find(b => b && getComputedStyle(b).display !== 'none');
+        if (btn) btn.focus();
+      },
+      onPotKeydown(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closePotDetails(true); return; }
+        this.onDrawerKeydown(e, true);
       },
       // By client | By owner: the view and the URL (cview=owner only for By owner).
       setClView(view) {
@@ -992,6 +1031,7 @@
 
       // ── Deal history drawer (Spec 5.2): opened from a deal name in Movements ──
       async openDeal(costGridId, ev) {
+        this.closePotDetails(false);
         this._drawerOrigin = (ev && ev.currentTarget) || null;
         this.drawer = { open: true, loading: false, error: '', costGridId, answer: null };
         this.$nextTick(() => this.focusDrawer());
@@ -1031,8 +1071,8 @@
         const btn = [this.$refs.drawerClose, this.$refs.drawerBack].find(b => b && getComputedStyle(b).display !== 'none');
         if (btn) btn.focus();
       },
-      onDrawerKeydown(e) {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeDeal(); return; }
+      onDrawerKeydown(e, trapOnly) {
+        if (!trapOnly && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeDeal(); return; }
         if (e.key !== 'Tab') return;
         const items = [...e.currentTarget.querySelectorAll('button, a[href]')]
           .filter(x => !x.disabled && getComputedStyle(x).display !== 'none');

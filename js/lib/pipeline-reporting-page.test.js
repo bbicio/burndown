@@ -745,7 +745,7 @@ describe('pipeline-reporting Evolution column detail behaviour', () => {
     return o;
   };
   function instance(extra = {}) {
-    const ctx = { hoverDetail: null, pinnedDetail: null, phone: false, $refs: {}, $nextTick: (f) => f() };
+    const ctx = { hoverDetail: null, pinnedDetail: null, phone: false, potDrawer: { open: false, potId: null }, $refs: {}, $nextTick: (f) => f() };
     for (const [k, f] of Object.entries(opts.methods)) ctx[k] = f.bind(ctx);
     return Object.assign(ctx, extra);   // the test's own stubs replace the page's methods
   }
@@ -970,7 +970,7 @@ describe('pipeline-reporting page script behaviour', () => {
       const ctx = {
         _snapshotCache: new Map(), _readingCache: new Map(), _historyCache: new Map(), _yearGrids: new Map(), targets: { 2026: [{ x: 1 }] },
         state: { year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'overview' },
-        closeMenu() {}, load: vi.fn(), statusMessage: '', retryMessage: '', snapshots: [], failedMonthEnd: null,
+        closeMenu() {}, closePotDetails() {}, load: vi.fn(), statusMessage: '', retryMessage: '', snapshots: [], failedMonthEnd: null,
       };
       ctx.currentUrl = opts.methods.currentUrl.bind(ctx);
       opts.methods.invalidateAfterWrite.call(ctx);
@@ -1178,7 +1178,7 @@ describe('pipeline-reporting deal history drawer behaviour', () => {
   // a minimal instance whose methods are the page's own, bound to it
   function instance(extra = {}) {
     const ctx = {
-      drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },
+      drawer: { open: false, loading: false, error: '', costGridId: null, answer: null }, potDrawer: { open: false, potId: null }, 
       _historyCache: new Map(), _dealToken: 0, $refs: {}, $nextTick: (f) => f(),
       ...extra,
     };
@@ -1438,7 +1438,7 @@ describe('pipeline-reporting Movements over the year behaviour', () => {
   const state = (over = {}) => ({ year: 2026, asOf: 'today', compare: null, reading: 'total', tab: 'overview', mov: 'between', evo: { view: 'stacked', mix: false, onRequest: false, lost: false }, ...over });
   function instance(extra = {}) {
     const ctx = {
-      state: state(), syncUrl: vi.fn(), _lastUrl: { year: 2026 }, currencies: [],
+      state: state(), syncUrl: vi.fn(), _lastUrl: { year: 2026 }, currencies: [], potDrawer: { open: false, potId: null }, 
       yearGrid: { year: null, loading: false, error: null, data: null },
       _yearGrids: new Map(), _yearToken: 0, gridSort: 'stage', gridStages: [], gridClient: null,
       drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },
@@ -1882,7 +1882,7 @@ describe('pipeline-reporting Clients tab behaviour', () => {
   });
   function instance(extra = {}) {
     const ctx = {
-      state: state(), syncUrl: vi.fn(), _lastUrl: { year: 2027 }, currencies: [], loading: false, now: null, nowDeals: null,
+      state: state(), syncUrl: vi.fn(), _lastUrl: { year: 2027 }, currencies: [], potDrawer: { open: false, potId: null }, loading: false, now: null, nowDeals: null,
       clientsPots: null, clientsKey: null, clientsLoading: false, clientsError: null,
       clientFilters: { stages: [], ownerId: null, currency: null }, clExpanded: {},
       _clientsCounter: window.createRequestCounter(), $refs: {}, $nextTick: (f) => f(),
@@ -2534,7 +2534,7 @@ describe('pipeline-reporting Clients tab, POT actions behaviour', () => {
   };
   function instance(extra = {}) {
     const ctx = {
-      state: { year: 2027, asOf: 'today', tab: 'clients', cview: 'pot' }, openMenu: null, clExpanded: {}, loading: false, currencies: [],
+      state: { year: 2027, asOf: 'today', tab: 'clients', cview: 'pot' }, openMenu: null, clExpanded: {}, loading: false, currencies: [], potDrawer: { open: false, potId: null }, drawer: { open: false },
       clientsPots: null, clientsKey: null, nowDeals: null, now: null, clientFilters: { stages: [], ownerId: null, currency: null },
       $refs: {}, $nextTick: (f) => f(), $el: document.body, ...extra,
     };
@@ -2660,5 +2660,212 @@ describe('pipeline-reporting Clients tab, POT actions behaviour', () => {
     ctx.toggleMenu('clproj:p2', { currentTarget: btn });
     expect(ctx.openMenu).toBeNull();
     expect(document.activeElement).toBe(btn);
+  });
+});
+
+describe('pipeline-reporting.html POT details drawer source', () => {
+  const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+  const at = page.indexOf('<!-- POT details drawer -->');
+  const drawer = at < 0 ? '' : page.slice(at, page.indexOf('<!-- /pot drawer -->'));
+
+  it('is a modal dialog labelled by the POT name, on its own scrim, closed by the scrim, Esc and the X', () => {
+    expect(at).toBeGreaterThan(-1);
+    const dlg = /<aside[^>]*class="pr-drawer pr-pot-drawer"[^>]*>/.exec(drawer);
+    expect(dlg).not.toBeNull();
+    expect(dlg[0]).toContain('role="dialog"');
+    expect(dlg[0]).toContain('aria-modal="true"');
+    expect(dlg[0]).toContain('aria-labelledby="pr-pot-title"');
+    expect(dlg[0]).toContain('@keydown="onPotKeydown"');
+    expect(drawer).toMatch(/class="pr-drawer-scrim"[^>]*@mousedown\.self="closePotDetails\(true\)"/);
+    expect(drawer).toMatch(/id="pr-pot-title"[^>]*>\{\{ potDrawerModel\.name \}\}/);
+    expect(drawer).toMatch(/class="pr-drawer-back"[^>]*ref="potBack"[^>]*>[\s\S]*?<span>Clients<\/span>/);
+    expect(drawer).toMatch(/class="pr-drawer-close"[^>]*ref="potClose"[^>]*aria-label="Close"/);
+  });
+
+  it('heads it with the year, the name, the kind pill and the members, and has no Edit or Delete', () => {
+    expect(drawer).toContain('POT · Pipeline {{ state.year }}');
+    expect(drawer).toMatch(/<span class="pr-cl-kind" :class="'is-' \+ potDrawerModel\.kind">/);
+    expect(drawer).toContain('{{ potDrawerModel.memberText }}');
+    expect(drawer).not.toMatch(/Edit|Delete/);
+  });
+
+  it('shows the achievement, the C/A/E/SIP bar, the three boxes, the proposals and the target history', () => {
+    expect(drawer).toContain('of {{ potDrawerModel.targetText }} target reached by Committed + Anticipated');
+    for (const s of ['c', 'a', 'e', 's']) expect(drawer, s).toContain(`potDrawerModel.bar.${s}`);
+    for (const [k, stage] of [['c', 'committed'], ['a', 'anticipated'], ['e', 'expected'], ['s', 'sip']]) expect(css, stage).toContain('.pr-pot-bar-' + k + ' { height: 100%; background: var(--pipeline-' + stage + '-color); }');
+    expect(drawer).toContain('Gap to target');
+    expect(drawer).toContain('Over target');
+    expect(drawer).toContain('Proposals · {{ potDrawerModel.proposals.length }}');
+    expect(drawer).toMatch(/<a :href="p\.href" target="_blank" rel="noopener" title="Open in the cost grid">\{\{ p\.name \}\}<\/a>/);
+    expect(drawer).toContain('Target history');
+    expect(drawer).toContain('{{ h.fromText }} → {{ h.toText }}');
+    expect(drawer).toContain('{{ h.note }}');
+    expect(drawer).toContain('{{ h.by }}');
+  });
+
+  it('says that filters are not applied only with a filter active, and shows no Over target without a target', () => {
+    expect(drawer).toMatch(/<p v-if="clFiltered"[^>]*>Filters are not applied here\.<\/p>/);
+    expect(drawer).toContain('potHasTarget');
+    expect(drawer).toMatch(/v-if="potHasTarget && potDrawerModel\.over > 0"/);
+  });
+
+  it('binds every datum as text, and takes the model from the unfiltered deals', () => {
+    expect(page).not.toContain('v-html');
+    expect(script).not.toMatch(/innerHTML/);
+    expect(script).toMatch(/window\.potDetails\(\{[\s\S]*deals: this\.nowDeals\.deals/);
+    expect(script).not.toMatch(/potDetails\(\{[^}]*filters/);
+  });
+
+  it('keeps the CSS on tokens', () => {
+    expect(css).toContain('.pr-pot-drawer');
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+describe('pipeline-reporting POT details drawer behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, {});
+    return o;
+  };
+  const deal = (id, clientId, stage, fee, extra = {}) => ({
+    costGridId: id, versionId: 'v' + id, clientId, clientName: 'Client ' + clientId, stage, feeEur: fee, currency: 'EUR', feeOriginal: fee,
+    proposalName: 'P' + id, ownerId: 'o1', ownerName: 'Ann', ...extra,
+  });
+  const POTS = [
+    { id: 'pot1', kind: 'client', name: 'Acme POT', clientId: 'c1', target: 1000, history: [], memberNames: [] },
+    { id: 'pot0', kind: 'client', name: 'Zero POT', clientId: 'c2', target: 0, history: [], memberNames: [] },
+    { id: 'potn', kind: 'client', name: 'Open POT', clientId: 'c3', target: null, history: [], memberNames: [] },
+  ];
+  const DEALS = [deal('a', 'c1', 'Committed', 300), deal('b', 'c1', 'Anticipated', 200), deal('c', 'c1', 'Expected', 100, { ownerId: 'o2', ownerName: 'Bob' }),
+    deal('z', 'c2', 'Committed', 400), deal('n', 'c3', 'Committed', 50)];
+  function instance(extra = {}) {
+    const ctx = {
+      state: { year: 2027, asOf: 'today', compare: null, tab: 'clients', cview: 'pot' }, openMenu: null, clExpanded: {}, loading: false, currencies: [],
+      clientsPots: { pots: POTS, clientGroups: {}, stageSince: {}, projects: [] }, clientsKey: '2027|today', nowDeals: { deals: DEALS }, now: null,
+      clientFilters: { stages: [], ownerId: null, currency: null }, potDrawer: { open: false, potId: null },
+      drawer: { open: false, loading: false, error: '', costGridId: null, answer: null }, pinnedDetail: null, hoverDetail: null,
+      statusMessage: '', retryMessage: '', targets: {}, snapshots: [], years: [], failedMonthEnd: null,
+      _dealToken: 0, $refs: {}, $nextTick: (f) => f(), $el: document.body, ...extra,
+    };
+    for (const [k, f] of Object.entries(opts.methods)) if (!(k in ctx)) ctx[k] = f.bind(ctx);
+    for (const [k, f] of Object.entries(opts.computed)) if (!(k in ctx)) Object.defineProperty(ctx, k, { get: () => f.call(ctx), configurable: true });
+    return ctx;
+  }
+  beforeEach(async () => {
+    await import('./pipeline-reporting-view.js');
+    await import('./pipeline-year.js');
+    await import('./pipeline-clients.js');
+    opts = loadOpts();
+    document.body.innerHTML = '';
+  });
+
+  it('opens on the POT, stores the button, and has no model until it is open', () => {
+    const ctx = instance();
+    expect(ctx.potDrawerModel).toBeNull();
+    const btn = document.createElement('button');
+    ctx.openPotDetails('pot1', { currentTarget: btn });
+    expect(ctx.potDrawer).toEqual({ open: true, potId: 'pot1' });
+    expect(ctx._potOrigin).toBe(btn);
+    expect(ctx.potDrawerModel.name).toBe('Acme POT');
+  });
+
+  it('builds the figures from the unfiltered deals: a filter that hides a deal does not change the drawer (T3-R1)', () => {
+    const ctx = instance({ clientFilters: { stages: [], ownerId: 'o1', currency: null } });
+    ctx.openPotDetails('pot1', { currentTarget: document.createElement('button') });
+    expect(ctx.clFiltered).toBe(true);
+    // Bob's Expected deal is outside the filter and inside the drawer
+    expect(ctx.potDrawerModel.expected).toBe(100);
+    expect(ctx.potDrawerModel.proposals).toHaveLength(3);
+    expect(ctx.potDrawerModel.committed).toBe(300);
+    const plain = instance();
+    plain.openPotDetails('pot1', { currentTarget: document.createElement('button') });
+    expect(plain.clFiltered).toBe(false);
+    expect(plain.potDrawerModel.expected).toBe(100);
+  });
+
+  it('has no target to be over with a target of 0 or none, and an Over target with a real one', () => {
+    const z = instance();
+    z.openPotDetails('pot0', { currentTarget: document.createElement('button') });
+    expect(z.potDrawerModel.target).toBe(0);
+    expect(z.potHasTarget).toBe(false);
+    const n = instance();
+    n.openPotDetails('potn', { currentTarget: document.createElement('button') });
+    expect(n.potHasTarget).toBe(false);
+    const ok = instance();
+    ok.openPotDetails('pot1', { currentTarget: document.createElement('button') });
+    expect(ok.potHasTarget).toBe(true);
+  });
+
+  it('Esc or the X closes it and the focus goes back to the POT details button; Tab stays inside', () => {
+    document.body.innerHTML = '<button id="origin">POT details</button><div id="dlg"><button id="a">x</button><a id="b" href="#x">l</a></div>';
+    const origin = document.getElementById('origin');
+    const ctx = instance();
+    ctx.openPotDetails('pot1', { currentTarget: origin });
+    const dlg = document.getElementById('dlg');
+    const press = (key, shiftKey = false) => {
+      const e = { key, shiftKey, currentTarget: dlg, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      ctx.onPotKeydown(e);
+      return e;
+    };
+    document.getElementById('b').focus();
+    expect(press('Tab').preventDefault).toHaveBeenCalled();
+    expect(document.activeElement.id).toBe('a');
+    expect(press('Tab', true).preventDefault).toHaveBeenCalled();
+    expect(document.activeElement.id).toBe('b');
+    press('Escape');
+    expect(ctx.potDrawer.open).toBe(false);
+    expect(document.activeElement).toBe(origin);
+    ctx.openPotDetails('pot1', { currentTarget: origin });
+    ctx.closePotDetails(true);
+    expect(ctx.potDrawer.open).toBe(false);
+    expect(document.activeElement).toBe(origin);
+  });
+
+  it('opening one drawer closes the other', async () => {
+    const ctx = instance({ drawer: { open: true, loading: false, error: '', costGridId: 'x', answer: null } });
+    ctx.openPotDetails('pot1', { currentTarget: document.createElement('button') });
+    expect(ctx.drawer.open).toBe(false);
+    expect(ctx.potDrawer.open).toBe(true);
+    const ctx2 = instance();
+    ctx2._historyCache = new Map();
+    ctx2.openPotDetails('pot1', { currentTarget: document.createElement('button') });
+    ctx2.loadDeal = vi.fn(async () => {});
+    await ctx2.openDeal('cg-1', { currentTarget: document.createElement('button') });
+    expect(ctx2.potDrawer.open).toBe(false);
+    expect(ctx2.drawer.open).toBe(true);
+  });
+
+  it('a year or As of change closes it, the control used keeps the focus, no figure stays (Review Focus 5)', () => {
+    document.body.innerHTML = '<button id="origin">POT details</button><button id="yearBtn">2027</button><button id="asOfBtn">Today</button>';
+    const yearBtn = document.getElementById('yearBtn');
+    const asOfBtn = document.getElementById('asOfBtn');
+    const ctx = instance({ years: [{ year: 2027 }, { year: 2026 }], $refs: { yearBtn, asOfBtn } });
+    ctx.load = vi.fn(async () => {});
+    ctx.openMenu = 'year';
+    ctx.openPotDetails('pot1', { currentTarget: document.getElementById('origin') });
+    expect(ctx.potDrawerModel).not.toBeNull();
+    ctx.openMenu = 'year';
+    ctx.selectYear(2026);
+    expect(ctx.potDrawer.open).toBe(false);
+    expect(ctx.potDrawerModel).toBeNull();
+    expect(document.activeElement).toBe(yearBtn);
+    ctx.openPotDetails('pot1', { currentTarget: document.getElementById('origin') });
+    ctx.openMenu = 'asof';
+    ctx.selectAsOf('snap-1');
+    expect(ctx.potDrawer.open).toBe(false);
+    expect(ctx.potDrawerModel).toBeNull();
+    expect(document.activeElement).toBe(asOfBtn);
+  });
+
+  it('shows no figure while the selection it belongs to is not the one loaded', () => {
+    const ctx = instance();
+    ctx.openPotDetails('pot1', { currentTarget: document.createElement('button') });
+    expect(ctx.potDrawerModel).not.toBeNull();
+    ctx.clientsKey = '2026|today';
+    expect(ctx.potDrawerModel).toBeNull();
   });
 });
