@@ -937,3 +937,39 @@ body.pr-sheet-open { overflow: hidden; }
   .pr-cl-phone .pr-cl-control { padding: 12px 16px; }
   .pr-cl-phone .pr-cl-plist li { padding: 10px 0; }
 }
+
+/* Clients tab, cycle 6b: the actions column, the Linked projects menu, Days in stage, the phone actions. Tokens only. */
+.pr-cl-card .pr-cl-table:not(.pr-cl-owners-table) { min-width: 1180px; }
+.pr-cl-scroll.has-menu { min-height: 300px; }
+.pr-cl-table .pr-cl-actions { width: 190px; padding: 0 12px 0 0; text-align: right; white-space: nowrap; }
+.pr-cl-table .pr-cl-days { width: 120px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.pr-cl-table .pr-cl-inner thead .pr-cl-days { font-weight: var(--weight-bold); color: var(--text-muted); }
+.pr-cl-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.pr-cl-act {
+  display: inline-flex; align-items: center; gap: 4px; padding: 6px 8px; border: 0; border-radius: var(--radius-xs); background: none;
+  font-family: inherit; font-size: 12px; font-weight: var(--weight-semibold); color: var(--brand-navy); cursor: pointer; white-space: nowrap;
+}
+.pr-cl-act:hover { background: var(--surface-subtle); }
+.pr-cl-act:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
+.pr-cl-acts .pr-listbox { left: auto; right: 0; width: 320px; text-align: left; white-space: normal; }
+.pr-cl-proj { text-decoration: none; }
+.pr-cl-proj:hover { color: var(--brand-navy); }
+.pr-cl-proj .pr-option-main { flex: 1 1 auto; }
+.pr-cl-status {
+  display: inline-flex; flex: 0 0 auto; padding: 1px 7px; border-radius: var(--radius-xs); font-size: 10.5px; font-weight: var(--weight-bold);
+  background: var(--status-not-started-bg); color: var(--status-text);
+}
+.pr-cl-status.is-started { background: var(--status-started-bg); }
+.pr-cl-status.is-at-risk { background: var(--status-at-risk-bg); }
+.pr-cl-status.is-on-hold { background: var(--status-on-hold-bg); }
+.pr-cl-status.is-completed { background: var(--status-completed-bg); }
+.pr-cl-menu-empty { margin: 0; padding: 9px 10px; font-size: 12.5px; color: var(--text-secondary); }
+.pr-cl-table .pr-cl-prop a, .pr-cl-pname a { color: inherit; text-underline-offset: 3px; }
+.pr-cl-table .pr-cl-prop a:hover, .pr-cl-pname a:hover { color: var(--brand-magenta); }
+.pr-cl-pactions { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0 4px; }
+.pr-cl-pactions .pr-menu { flex: 1 1 0; min-width: 0; }
+.pr-cl-pactions .pr-cl-act { flex: 1 1 0; justify-content: center; min-height: 44px; border: 1px solid var(--border-light); background: var(--surface-white); }
+.pr-cl-pactions .pr-menu .pr-cl-act { width: 100%; }
+.pr-cl-pactions.is-special { padding: 0 16px 10px; }
+.pr-cl-pactions.is-special .pr-cl-act { flex: 0 0 auto; padding: 0 16px; }
+.pr-cl-pactions .pr-listbox { position: static; width: auto; max-height: none; margin-top: 6px; box-shadow: none; }

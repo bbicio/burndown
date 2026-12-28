@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=13">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=14">
 </head>
 <body>
 <div id="app-shell">
@@ -786,11 +786,25 @@
                 <span class="pr-cl-sub-line">C {{ r.committedText }} · A {{ r.anticipatedText }} · {{ r.sub }}</span>
               </button>
               <div v-if="isClOpen('pot:' + r.potId)" :id="clId('pot:' + r.potId)" class="pr-cl-pdetail">
+                <div class="pr-cl-pactions" @click.stop @keydown.enter.stop @keydown.space.stop>
+                  <button type="button" class="pr-cl-act" @click="openPotDetails(r.potId, $event)">POT details</button>
+                  <div class="pr-menu pr-menu-clproj">
+                    <button type="button" class="pr-cl-act" :id="'clProjBtn-' + r.potId" aria-haspopup="listbox" :aria-expanded="openMenu === 'clproj:' + r.potId" @click="toggleMenu('clproj:' + r.potId, $event)">Linked projects <ph-icon name="chevron-down" :size="10"></ph-icon></button>
+                    <div v-if="openMenu === 'clproj:' + r.potId" class="pr-listbox" role="listbox" aria-label="Linked projects" @keydown="onListKeydown">
+                      <p v-if="!potProjectsOf(r.potId).length" class="pr-cl-menu-empty">No linked projects in {{ state.year }}.</p>
+                      <a v-for="pr in potProjectsOf(r.potId)" :key="pr.id" :href="pr.href" target="_blank" rel="noopener" role="option" class="pr-option pr-cl-proj" @click="closeMenu(false)">
+                        <span class="pr-option-main">{{ pr.label }}</span>
+                        <span class="pr-cl-status" :class="projectStatusClass(pr.status)">{{ pr.status }}</span>
+                        <span class="pr-option-meta">Reporting ↗</span>
+                      </a>
+                    </div>
+                  </div>
+                </div>
                 <p v-if="!r.proposals.length" class="pr-cl-none">No open proposals.</p>
                 <ul v-else class="pr-cl-plist">
                   <li v-for="p in r.proposals" :key="p.costGridId">
-                    <span class="pr-cl-pname">{{ p.name }}</span>
-                    <span class="pr-cl-pmeta">{{ p.ownerName }} <span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span></span>
+                    <span class="pr-cl-pname"><a :href="p.href" target="_blank" rel="noopener" title="Open in the cost grid">{{ p.name }}</a></span>
+                    <span class="pr-cl-pmeta">{{ p.ownerName }} · <span :title="p.daysTitle">{{ phoneDays(p) }}</span> <span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span></span>
                     <span class="pr-cl-pfee" :title="p.title">{{ p.feeText }}</span>
                   </li>
                 </ul>
@@ -800,6 +814,9 @@
               <div class="pr-cl-card-static">
                 <span class="pr-cl-line"><span class="pr-cl-title">{{ s.name }}</span><span class="pr-cl-kind is-special">Special</span></span>
                 <span class="pr-cl-pfig"><span>Total <strong>{{ s.totalText }}</strong></span><span>Target <strong>{{ s.targetText }}</strong></span></span>
+              </div>
+              <div class="pr-cl-pactions is-special">
+                <button type="button" class="pr-cl-act" @click="openPotDetails(s.potId, $event)">POT details</button>
               </div>
             </li>
             <li v-if="clientsModel.noPot.dealCount > 0" class="pr-cl-pcard" :class="{ 'is-open': isClOpen('nopot') }">
@@ -814,8 +831,8 @@
                   <div class="pr-cl-pclient-head"><span class="pr-cl-pname">{{ c.name }}</span><span class="pr-cl-pfee">{{ c.totalText }}</span></div>
                   <ul class="pr-cl-plist">
                     <li v-for="p in c.proposals" :key="p.costGridId">
-                      <span class="pr-cl-pname">{{ p.name }}</span>
-                      <span class="pr-cl-pmeta">{{ p.ownerName }} <span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span></span>
+                      <span class="pr-cl-pname"><a :href="p.href" target="_blank" rel="noopener" title="Open in the cost grid">{{ p.name }}</a></span>
+                      <span class="pr-cl-pmeta">{{ p.ownerName }} · <span :title="p.daysTitle">{{ phoneDays(p) }}</span> <span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span></span>
                       <span class="pr-cl-pfee" :title="p.title">{{ p.feeText }}</span>
                     </li>
                   </ul>
@@ -843,7 +860,7 @@
             No deals match the filters.
             <button type="button" class="pr-link" @click="clearClFilters">Clear filters</button>
           </div>
-          <div v-else class="pr-cl-scroll">
+          <div v-else class="pr-cl-scroll" :class="{ 'has-menu': !!openMenu && openMenu.startsWith('clproj:') }">
             <table class="pr-cl-table" :aria-label="'Pipeline ' + state.year + ' by client'">
               <thead>
                 <tr>
@@ -853,6 +870,7 @@
                   <th scope="col" class="pr-cl-anticipated">Anticipated</th>
                   <th scope="col" class="pr-cl-total">Total amount</th>
                   <th scope="col" class="pr-cl-ach">POT achievement · C + A</th>
+                  <th scope="col" class="pr-cl-actions"><span class="visually-hidden">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -883,9 +901,25 @@
                       </template>
                       <span v-else class="pr-muted">No target</span>
                     </td>
+                    <td class="pr-cl-actions" @click.stop @keydown.enter.stop @keydown.space.stop>
+                      <div class="pr-cl-acts">
+                        <button type="button" class="pr-cl-act" @click="openPotDetails(r.potId, $event)">POT details</button>
+                        <div class="pr-menu pr-menu-clproj">
+                          <button type="button" class="pr-cl-act" :id="'clProjBtn-' + r.potId" aria-haspopup="listbox" :aria-expanded="openMenu === 'clproj:' + r.potId" @click="toggleMenu('clproj:' + r.potId, $event)">Linked projects <ph-icon name="chevron-down" :size="10"></ph-icon></button>
+                          <div v-if="openMenu === 'clproj:' + r.potId" class="pr-listbox" role="listbox" aria-label="Linked projects" @keydown="onListKeydown">
+                            <p v-if="!potProjectsOf(r.potId).length" class="pr-cl-menu-empty">No linked projects in {{ state.year }}.</p>
+                            <a v-for="pr in potProjectsOf(r.potId)" :key="pr.id" :href="pr.href" target="_blank" rel="noopener" role="option" class="pr-option pr-cl-proj" @click="closeMenu(false)">
+                              <span class="pr-option-main">{{ pr.label }}</span>
+                              <span class="pr-cl-status" :class="projectStatusClass(pr.status)">{{ pr.status }}</span>
+                              <span class="pr-option-meta">Reporting ↗</span>
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
                   </tr>
                   <tr v-if="isClOpen('pot:' + r.potId)" :id="clId('pot:' + r.potId)" class="pr-cl-detail">
-                    <td colspan="6">
+                    <td colspan="7">
                       <p v-if="!r.proposals.length" class="pr-cl-none">No open proposals.</p>
                       <table v-else class="pr-cl-inner" :aria-label="'Proposals of ' + r.name">
                         <thead>
@@ -894,14 +928,16 @@
                             <th scope="col" class="pr-cl-owner">Owner</th>
                             <th scope="col" class="pr-cl-stage">Stage</th>
                             <th scope="col" class="pr-cl-fee">Fee</th>
+                            <th scope="col" class="pr-cl-days">Days in stage</th>
                           </tr>
                         </thead>
                         <tbody>
                           <tr v-for="p in r.proposals" :key="p.costGridId">
-                            <th scope="row" class="pr-cl-prop">{{ p.name }}</th>
+                            <th scope="row" class="pr-cl-prop"><a :href="p.href" target="_blank" rel="noopener" title="Open in the cost grid">{{ p.name }}</a></th>
                             <td class="pr-cl-owner">{{ p.ownerName }}</td>
                             <td class="pr-cl-stage"><span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span></td>
                             <td class="pr-cl-fee" :title="p.title">{{ p.feeText }}</td>
+                            <td class="pr-cl-days" :title="p.daysTitle">{{ p.daysText }}</td>
                           </tr>
                         </tbody>
                       </table>
@@ -925,6 +961,9 @@
                   <td class="pr-cl-anticipated">{{ s.anticipatedText }}</td>
                   <td class="pr-cl-total">{{ s.totalText }}</td>
                   <td class="pr-cl-ach"><span class="pr-muted">—</span></td>
+                  <td class="pr-cl-actions" @click.stop @keydown.enter.stop @keydown.space.stop>
+                    <div class="pr-cl-acts"><button type="button" class="pr-cl-act" @click="openPotDetails(s.potId, $event)">POT details</button></div>
+                  </td>
                 </tr>
 
                 <!-- deals whose client and group have no POT -->
@@ -944,9 +983,10 @@
                     <td class="pr-cl-anticipated">{{ clientsModel.noPot.anticipatedText }}</td>
                     <td class="pr-cl-total">{{ clientsModel.noPot.totalText }}</td>
                     <td class="pr-cl-ach"><span class="pr-muted">No target</span></td>
+                    <td class="pr-cl-actions"></td>
                   </tr>
                   <tr v-if="isClOpen('nopot')" :id="clId('nopot')" class="pr-cl-detail">
-                    <td colspan="6">
+                    <td colspan="7">
                       <table class="pr-cl-inner" aria-label="Clients without a POT">
                         <thead>
                           <tr>
@@ -980,14 +1020,16 @@
                                       <th scope="col" class="pr-cl-owner">Owner</th>
                                       <th scope="col" class="pr-cl-stage">Stage</th>
                                       <th scope="col" class="pr-cl-fee">Fee</th>
+                                      <th scope="col" class="pr-cl-days">Days in stage</th>
                                     </tr>
                                   </thead>
                                   <tbody>
                                     <tr v-for="p in c.proposals" :key="p.costGridId">
-                                      <th scope="row" class="pr-cl-prop">{{ p.name }}</th>
+                                      <th scope="row" class="pr-cl-prop"><a :href="p.href" target="_blank" rel="noopener" title="Open in the cost grid">{{ p.name }}</a></th>
                                       <td class="pr-cl-owner">{{ p.ownerName }}</td>
                                       <td class="pr-cl-stage"><span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span></td>
                                       <td class="pr-cl-fee" :title="p.title">{{ p.feeText }}</td>
+                                      <td class="pr-cl-days" :title="p.daysTitle">{{ p.daysText }}</td>
                                     </tr>
                                   </tbody>
                                 </table>
@@ -1008,6 +1050,7 @@
                   <td class="pr-cl-anticipated">{{ clientsModel.total.anticipatedText }}</td>
                   <td class="pr-cl-total">{{ clientsModel.total.totalText }}</td>
                   <td class="pr-cl-ach"><span v-if="clientsModel.total.equalsPipeline" class="pr-cl-equals">Equals the pipeline's Total amount</span></td>
+                  <td class="pr-cl-actions"></td>
                 </tr>
               </tfoot>
             </table>
@@ -1247,6 +1290,6 @@
 <script type="module" src="js/lib/pipeline-year-grid.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-upcoming.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-clients.js?v=2"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=16"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=17"></script>
 </body>
 </html>

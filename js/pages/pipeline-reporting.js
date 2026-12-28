@@ -180,8 +180,13 @@
         return window.clientsByPot({
           deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
           filters: this.clientFilters, pipelineTarget: this.now && this.now.target ? this.now.target.amount : null,
-          currencies: this.currencies,
+          currencies: this.currencies, stageSince: this.clientsPots.stageSince,
         });
+      },
+      // The linked projects of each POT of the answer (Map of potId to projects, js/lib/pipeline-clients.js); empty until the POTs are in.
+      potProjects() {
+        if (!this.clientsPots) return new Map();
+        return window.projectsByPot(this.clientsPots.projects || [], this.clientsPots.pots || [], this.clientsPots.clientGroups || {});
       },
       // By owner, from the same deals and filters; null with the POT read (the tab shows both views from one load).
       ownerModel() {
@@ -662,6 +667,20 @@
       toggleClRow(key) { this.clExpanded = { ...this.clExpanded, [key]: !this.clExpanded[key] }; },
       // A phone card: one open at a time, a second tap closes it.
       toggleClCard(key) { this.clExpanded = this.clExpanded[key] ? {} : { [key]: true }; },
+      // The row actions (POT details, Linked projects). Neither touches clExpanded: the buttons sit outside the row toggle.
+      potProjectsOf(potId) { return this.potProjects.get(potId) || []; },
+      projectStatusClass(status) {
+        const map = { 'Not started yet': 'is-not-started', Started: 'is-started', 'Started At Risk': 'is-at-risk', 'Put on hold': 'is-on-hold', Completed: 'is-completed' };
+        return map[status] || 'is-not-started';
+      },
+      // "Owner · N days in stage" of a phone card: the part after the owner.
+      phoneDays(p) { return p.daysText === '—' ? 'Days in stage not recorded' : p.daysText + ' in stage'; },
+      // POT details: the button that opens the drawer; the drawer itself is filled by the next task.
+      openPotDetails(potId, ev) {
+        this.closeMenu(false);
+        this._potOrigin = ev && ev.currentTarget ? ev.currentTarget : null;
+        this._potDetailsId = potId;
+      },
       // By client | By owner: the view and the URL (cview=owner only for By owner).
       setClView(view) {
         if (!['pot', 'owner'].includes(view) || view === this.state.cview) return;
@@ -1052,9 +1071,10 @@
       },
 
       // ── header menus ──
-      toggleMenu(name) {
+      toggleMenu(name, ev) {
         if (this.openMenu === name) { this.closeMenu(true); return; }
         this.openMenu = name;
+        this._menuOpener = ev && ev.currentTarget ? ev.currentTarget : null;
         this.$nextTick(() => {
           const box = this.$el.querySelector('.pr-listbox');
           const target = box && (box.querySelector('.pr-option.is-selected') || box.querySelector('.pr-option'));
@@ -1066,6 +1086,11 @@
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
+            if (name.startsWith('clproj:')) {
+              const opener = document.getElementById('clProjBtn-' + name.slice('clproj:'.length)) || this._menuOpener;
+              if (opener) opener.focus();
+              return;
+            }
             const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn', clstage: 'clStageBtn', clowner: 'clOwnerBtn', clcur: 'clCurBtn' };
             const btn = this.$refs[refs[name] || 'asOfBtn'];
             if (btn) btn.focus();

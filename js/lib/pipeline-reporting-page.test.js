@@ -1758,12 +1758,12 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
 
   it('loads pipeline-clients.js as a versioned module before the page script, and bumps the versions', () => {
     const clients = raw.indexOf('<script type="module" src="js/lib/pipeline-clients.js?v=2"></script>');
-    const pageScript = raw.indexOf('<script type="module" src="js/pages/pipeline-reporting.js?v=16"></script>');
+    const pageScript = raw.indexOf('<script type="module" src="js/pages/pipeline-reporting.js?v=17"></script>');
     expect(clients).toBeGreaterThan(-1);
     expect(pageScript).toBeGreaterThan(clients);
     expect(raw).toContain('<script type="module" src="js/lib/pipeline-reporting-view.js?v=8"></script>');
-    expect(raw).toContain('<link rel="stylesheet" href="css/pipeline-reporting.css?v=13">');
-    expect(raw).not.toMatch(/pipeline-reporting-view\.js\?v=7|pipeline-reporting\.js\?v=15|pipeline-reporting\.css\?v=12/);
+    expect(raw).toContain('<link rel="stylesheet" href="css/pipeline-reporting.css?v=14">');
+    expect(raw).not.toMatch(/pipeline-reporting-view\.js\?v=7|pipeline-reporting\.js\?v=16|pipeline-reporting\.css\?v=13/);
   });
 
   it('draws the By client table with the columns of PR-15', () => {
@@ -1810,7 +1810,7 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
     const i = panel.indexOf('v-for="s in clientsModel.specials"', table);
     expect(i).toBeGreaterThan(panel.indexOf('v-for="r in clientsModel.rows"', table));
     const row = panel.slice(i, panel.indexOf('</tr>', i));
-    expect(row).not.toContain('<button');
+    expect(row).not.toContain('pr-cl-toggle');
     expect(row).not.toContain('aria-expanded');
     expect(row).toContain('{{ s.name }}');
     expect(row).toContain('{{ s.targetText }}');
@@ -1850,7 +1850,7 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
   });
 
   it('pins the column classes at two-class specificity and keeps the stylesheet on tokens', () => {
-    for (const col of ['name', 'target', 'committed', 'anticipated', 'total', 'ach', 'deals', 'client', 'prop', 'owner', 'stage', 'fee']) {
+    for (const col of ['name', 'target', 'committed', 'anticipated', 'total', 'ach', 'deals', 'client', 'prop', 'owner', 'stage', 'fee', 'days', 'actions']) {
       expect(css, col).toContain('.pr-cl-table .pr-cl-' + col);
     }
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
@@ -2196,7 +2196,7 @@ describe('pipeline-reporting.html Clients tab, By owner, filters and phone cards
       expect(panel, name).toContain("openMenu === '" + name + "'");
     }
     expect(panel).toMatch(/role="listbox" aria-multiselectable="true" aria-label="Stage"/);
-    expect(panel.match(/role="listbox"/g).length).toBe(3);
+    expect(panel.slice(0, panel.indexOf('<!-- By owner -->')).match(/role="listbox"/g).length).toBe(3);
     expect(panel).toContain('@click="toggleClStage(s)"');
     expect(panel).toContain('@click="setClOwner(o.id)"');
     expect(panel).toContain('@click="setClCurrency(c)"');
@@ -2427,5 +2427,180 @@ describe('createRequestCounter', () => {
     // the first selection answers after the second one
     await Promise.all([select('first', 30), select('second', 5)]);
     expect(view.shown).toBe('second');
+  });
+});
+
+describe('pipeline-reporting.html Clients tab, POT actions, Linked projects, Days in stage source', () => {
+  const at = page.indexOf('id="pr-panel-clients"');
+  const panel = page.slice(at, page.indexOf('id="pr-panel-snapshots"'));
+  const table = panel.slice(panel.indexOf('<!-- By client -->'));
+  const phoneCards = panel.slice(panel.indexOf('pr-cl-card pr-cl-phone"'), panel.indexOf('<!-- By client -->'));
+  const potRow = table.slice(table.indexOf('v-for="r in clientsModel.rows"'), table.indexOf('<!-- special POTs'));
+  const specialRow = table.slice(table.indexOf('v-for="s in clientsModel.specials"'), table.indexOf('<!-- deals whose client'));
+  const noPotRow = table.slice(table.indexOf('<!-- deals whose client'), table.indexOf('<tfoot>'));
+
+  it('heads the table with an Actions column and a Days in stage column in both proposal tables', () => {
+    const head = table.slice(table.indexOf('<thead>'), table.indexOf('</thead>'));
+    expect(head).toMatch(/<th[^>]*class="pr-cl-actions"[^>]*>\s*<span class="visually-hidden">Actions<\/span>\s*<\/th>/);
+    expect(table.match(/<th scope="col" class="pr-cl-days">Days in stage<\/th>/g)).toHaveLength(2);
+    expect(table.match(/<td class="pr-cl-days" :title="p\.daysTitle">\{\{ p\.daysText \}\}<\/td>/g)).toHaveLength(2);
+    expect(table).not.toContain('<td colspan="6">');
+  });
+
+  it('gives a client or group POT row POT details and Linked projects in a cell that does not open the row', () => {
+    const cell = /<td[^>]*class="pr-cl-actions"[^>]*>/.exec(potRow);
+    expect(cell).not.toBeNull();
+    expect(cell[0]).toContain('@click.stop');
+    expect(cell[0]).toContain('@keydown.enter.stop');
+    expect(cell[0]).toContain('@keydown.space.stop');
+    // the row toggle is a different element: the cell is a sibling of the th that holds it
+    expect(potRow.indexOf('class="pr-cl-actions"')).toBeGreaterThan(potRow.indexOf('</th>'));
+    expect(potRow).toMatch(/<button[^>]*@click="openPotDetails\(r\.potId, \$event\)"[^>]*>\s*POT details\s*<\/button>/);
+    const btn = /<button[^>]*:id="'clProjBtn-' \+ r\.potId"[^>]*>/.exec(potRow);
+    expect(btn).not.toBeNull();
+    expect(btn[0]).toContain('aria-haspopup="listbox"');
+    expect(btn[0]).toContain(":aria-expanded=\"openMenu === 'clproj:' + r.potId\"");
+    expect(btn[0]).toContain("@click=\"toggleMenu('clproj:' + r.potId, $event)\"");
+  });
+
+  it('draws the Linked projects menu as a listbox of links to the project reporting, text only', () => {
+    const menu = potRow.slice(potRow.indexOf('role="listbox"'));
+    expect(potRow).toContain("<div v-if=\"openMenu === 'clproj:' + r.potId\" class=\"pr-listbox\"");
+    expect(potRow).toMatch(/<div[^>]*class="pr-listbox"[^>]*role="listbox"[^>]*aria-label="Linked projects"[^>]*@keydown="onListKeydown"/);
+    expect(menu).toMatch(/<a v-for="pr in potProjectsOf\(r\.potId\)"[^>]*:href="pr\.href"[^>]*target="_blank"[^>]*rel="noopener"/);
+    expect(menu).toContain('{{ pr.label }}');
+    expect(menu).toMatch(/<span class="pr-cl-status" :class="projectStatusClass\(pr\.status\)">\{\{ pr\.status \}\}<\/span>/);
+    expect(menu).toContain('Reporting ↗');
+    expect(menu).toContain('No linked projects in {{ state.year }}.');
+    expect(panel).not.toMatch(/v-html|innerHTML/);
+  });
+
+  it('gives a special POT only POT details, and No POT and the total row no action', () => {
+    expect(specialRow).toMatch(/class="pr-cl-actions"/);
+    expect(specialRow).toContain('openPotDetails(s.potId, $event)');
+    expect(specialRow).not.toContain('clProjBtn-');
+    expect(specialRow).not.toContain('role="listbox"');
+    expect(noPotRow).toMatch(/<td class="pr-cl-actions"><\/td>/);
+    expect(noPotRow).not.toContain('openPotDetails');
+    const foot = table.slice(table.indexOf('<tfoot>'), table.indexOf('</tfoot>'));
+    expect(foot).toMatch(/<td class="pr-cl-actions"><\/td>/);
+    expect(foot).not.toContain('openPotDetails');
+  });
+
+  it('makes the proposal name a link to its cost grid, also under No POT', () => {
+    const links = table.match(/<th scope="row" class="pr-cl-prop"><a :href="p\.href" target="_blank" rel="noopener" title="Open in the cost grid">\{\{ p\.name \}\}<\/a><\/th>/g);
+    expect(links).toHaveLength(2);
+  });
+
+  it('shows the open phone card the two buttons and Owner and days in stage per proposal', () => {
+    expect(phoneCards).toContain('openPotDetails(r.potId, $event)');
+    expect(phoneCards).toContain("toggleMenu('clproj:' + r.potId, $event)");
+    expect(phoneCards).toMatch(/class="pr-cl-pactions"/);
+    expect(phoneCards).toContain('{{ phoneDays(p) }}');
+    expect(phoneCards).toMatch(/<a :href="p\.href"[^>]*title="Open in the cost grid"[^>]*>\{\{ p\.name \}\}<\/a>/);
+    expect(phoneCards).not.toMatch(/v-html|innerHTML/);
+  });
+
+  it('pins the new column and action classes in the stylesheet, on tokens, with 44px phone buttons', () => {
+    for (const col of ['days', 'actions']) expect(css, col).toContain('.pr-cl-table .pr-cl-' + col);
+    for (const c of ['.pr-cl-act', '.pr-cl-acts', '.pr-cl-pactions', '.pr-cl-status', '.pr-cl-proj', '.pr-cl-menu-empty']) expect(css, c).toContain(c);
+    expect(css).toMatch(/\.pr-cl-pactions \.pr-cl-act\s*\{[^}]*min-height: 44px/);
+    expect(css).toMatch(/\.pr-cl-status\.is-at-risk\s*\{[^}]*var\(--status-at-risk-bg\)/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it('passes stageSince to clientsByPot and keeps the opener of the menu out of the row toggle', () => {
+    const script = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+    expect(script).toContain('stageSince: this.clientsPots.stageSince');
+    expect(script).toContain('window.projectsByPot(');
+  });
+});
+
+describe('pipeline-reporting Clients tab, POT actions behaviour', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, {});
+    return o;
+  };
+  function instance(extra = {}) {
+    const ctx = {
+      state: { year: 2027, asOf: 'today', tab: 'clients', cview: 'pot' }, openMenu: null, clExpanded: {}, loading: false, currencies: [],
+      clientsPots: null, clientsKey: null, nowDeals: null, now: null, clientFilters: { stages: [], ownerId: null, currency: null },
+      $refs: {}, $nextTick: (f) => f(), $el: document.body, ...extra,
+    };
+    for (const [k, f] of Object.entries(opts.methods)) if (!(k in ctx)) ctx[k] = f.bind(ctx);
+    for (const [k, f] of Object.entries(opts.computed)) if (!(k in ctx)) Object.defineProperty(ctx, k, { get: () => f.call(ctx), configurable: true });
+    return ctx;
+  }
+  beforeEach(async () => {
+    await import('./pipeline-reporting-view.js');
+    await import('./pipeline-year.js');
+    await import('./pipeline-clients.js');
+    opts = loadOpts();
+    document.body.innerHTML = '';
+  });
+
+  it('potProjects is the projects of each POT from the answer, empty before it', () => {
+    expect(instance().potProjects.size).toBe(0);
+    const ctx = instance({
+      clientsPots: {
+        pots: [{ id: 'p1', kind: 'client', clientId: 'c1' }], clientGroups: {}, stageSince: {},
+        projects: [{ id: 'pr1', code: 'ACM-1', name: 'Alpha', status: 'Started', clientId: 'c1' }, { id: 'pr2', code: 'XXX-1', name: 'Other', status: 'Started', clientId: 'c2' }],
+      },
+    });
+    expect(ctx.potProjectsOf('p1')).toEqual([{ id: 'pr1', label: 'ACM-1 Alpha', status: 'Started', href: '/portfolio.html?projectId=pr1' }]);
+    expect(ctx.potProjectsOf('nope')).toEqual([]);
+  });
+
+  it('maps a project status to a class and writes the days of a phone proposal', () => {
+    const ctx = instance();
+    expect(ctx.projectStatusClass('Started At Risk')).toBe('is-at-risk');
+    expect(ctx.projectStatusClass('Put on hold')).toBe('is-on-hold');
+    expect(ctx.projectStatusClass('Completed')).toBe('is-completed');
+    expect(ctx.projectStatusClass('Started')).toBe('is-started');
+    expect(ctx.projectStatusClass('Not started yet')).toBe('is-not-started');
+    expect(ctx.projectStatusClass(undefined)).toBe('is-not-started');
+    expect(ctx.phoneDays({ daysText: '47 days' })).toBe('47 days in stage');
+    expect(ctx.phoneDays({ daysText: '1 day' })).toBe('1 day in stage');
+    expect(ctx.phoneDays({ daysText: '—' })).toBe('Days in stage not recorded');
+  });
+
+  it('opening the menu or POT details never changes an opened row (Review Focus 4)', () => {
+    const ctx = instance({ clExpanded: { 'pot:p1': true } });
+    const btn = document.createElement('button');
+    document.body.appendChild(btn);
+    ctx.toggleMenu('clproj:p1', { currentTarget: btn });
+    expect(ctx.openMenu).toBe('clproj:p1');
+    expect(ctx.clExpanded).toEqual({ 'pot:p1': true });
+    ctx.openPotDetails('p1', { currentTarget: btn });
+    expect(ctx.openMenu).toBeNull();
+    expect(ctx.clExpanded).toEqual({ 'pot:p1': true });
+  });
+
+  it('Esc closes the Linked projects menu and puts the focus back on its button (Review Focus 4)', () => {
+    const ctx = instance();
+    const btn = document.createElement('button');
+    btn.id = 'clProjBtn-p1';
+    document.body.appendChild(btn);
+    ctx.toggleMenu('clproj:p1', { currentTarget: btn });
+    expect(ctx.openMenu).toBe('clproj:p1');
+    expect(document.activeElement).not.toBe(btn);
+    ctx.closeMenu(true);
+    expect(ctx.openMenu).toBeNull();
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('a second click on the button closes the menu and keeps the focus there', () => {
+    const ctx = instance();
+    const btn = document.createElement('button');
+    btn.id = 'clProjBtn-p2';
+    document.body.appendChild(btn);
+    ctx.toggleMenu('clproj:p2', { currentTarget: btn });
+    ctx.toggleMenu('clproj:p2', { currentTarget: btn });
+    expect(ctx.openMenu).toBeNull();
+    expect(document.activeElement).toBe(btn);
   });
 });
