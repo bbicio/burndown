@@ -455,7 +455,7 @@ describe('Pipelines & POTs responsive styles', () => {
     const apply = html.slice(html.indexOf('async applyState('), html.indexOf('} else if (!this.loadOk)'));
     expect(apply).toContain('this.pyf.show = false');
     expect(html).toContain('window.mdpDrawerDismiss(');
-    expect(html).toContain('js/lib/master-pipelines.js?v=2');
+    expect(html).toContain('js/lib/master-pipelines.js?v=3');
     expect(html).not.toContain('master-pipelines.js?v=1');
   });
 

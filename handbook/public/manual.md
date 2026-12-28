@@ -609,7 +609,7 @@ Each client's **Rate card** holds the rate for each role: the agency default, sh
 
 ### Pipelines and POT targets
 
-The page lists the pipeline years. A new year starts Hidden; the Visible switch decides whether the year appears on the Pipeline board, and a year can only be deleted while it has no offers or targets. From a year you can open its POT targets, its Proposal Phasing and its Project Phasing, each with an XLS export for the proposals.
+The page lists the pipeline years. A new year starts Hidden; the Visible switch decides whether the year appears on the Pipeline board, and a year can only be deleted while it has no offers or targets. From a year you can open its POT targets. The monthly phasing of proposals and projects is read in the Phasing tab of Pipeline reporting; the POT targets page links to it with "Open in Pipeline reporting".
 
 Each year also has a **pipeline target**: the orders expected for the year, in EUR. It is required when a year is created and shown in the list with the date since which it is in force. To change it, use the pencil on the year's row: enter the new amount, the reason and the effective date (today or later). A date in the future is saved as scheduled and the current target stays in force until then. The calendar icon shows the history of the target: every change with its reason and who made it. A year created before targets existed shows "Set a target to see the gap" until you set one.
 

@@ -358,7 +358,7 @@
   </div>
   <div class="md-card-head" v-else-if="!ready">
     <h2 class="md-card-title">Pipelines &amp; POTs</h2>
-    <p class="md-card-desc">Manage pipeline years, POT targets and phasing.</p>
+    <p class="md-card-desc">Manage pipeline years and POT targets.</p>
   </div>
   <div class="md-card-body">
 
@@ -453,8 +453,10 @@
                       <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
                       <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
                       <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</span></a></li>
-                      <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
-                      <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
+                      <template v-if="phasingEntries">
+                        <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
+                        <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
+                      </template>
                       <li><hr class="dropdown-divider"></li>
                       <li><button type="button" class="dropdown-item mdp-menu-item" :disabled="!!deleteBlock(py) || py._loading" @click="deletePipelineYear(py)">
                         <span>Delete pipeline
@@ -543,9 +545,11 @@
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
                 <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</span></a></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
-                <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
+                <template v-if="phasingEntries">
+                  <li><hr class="dropdown-divider"></li>
+                  <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
+                  <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
+                </template>
                 <li><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" :disabled="!!deleteBlock(py) || py._loading" @click="deletePipelineYear(py)"><span>Delete pipeline <span class="mdp-menu-hint">{{ deleteBlock(py) || 'Removes the pipeline year.' }}</span></span></button></li>
               </ul>
@@ -688,16 +692,16 @@
         <h2 class="mdp-title">Pipeline {{ activePipeline.year }}</h2>
         <span class="mdp-pill" :class="activePipeline.active ? 'is-visible' : 'is-hidden'">{{ activePipeline.active ? 'Visible' : 'Hidden' }}</span>
         <span class="mdp-spacer"></span>
-        <a class="btn btn-outline-secondary btn-sm mdp-open-pr" :href="'/pipeline-reporting.html?year=' + year"><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</a>
-        <span class="dropdown mdp-phasing-menu">
+        <a class="btn btn-outline-secondary btn-sm mdp-open-pr" :href="'/pipeline-reporting.html?year=' + year + '&tab=phasing'"><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</a>
+        <span class="dropdown mdp-phasing-menu" v-if="phasingEntries">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false">Phasing <ph-icon name="chevron-down" :size="12"></ph-icon></button>
           <ul class="dropdown-menu dropdown-menu-end">
             <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: year, phasing: 'proposal' })">Proposal phasing</button></li>
             <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: year, phasing: 'project' })">Project phasing</button></li>
           </ul>
         </span>
-        <button type="button" class="btn btn-outline-secondary btn-sm mdp-phasing-btn" @click="go({ year: year, phasing: 'proposal' })"><ph-icon name="pipeline" :size="14"></ph-icon> Proposal phasing</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm mdp-phasing-btn" @click="go({ year: year, phasing: 'project' })"><ph-icon name="pipeline" :size="14"></ph-icon> Project phasing</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm mdp-phasing-btn" v-if="phasingEntries" @click="go({ year: year, phasing: 'proposal' })"><ph-icon name="pipeline" :size="14"></ph-icon> Proposal phasing</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm mdp-phasing-btn" v-if="phasingEntries" @click="go({ year: year, phasing: 'project' })"><ph-icon name="pipeline" :size="14"></ph-icon> Project phasing</button>
       </div>
 
       <!-- Summary card -->
@@ -1153,7 +1157,7 @@
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
 <script type="module" src="js/lib/money.js?v=8"></script>
-<script type="module" src="js/lib/master-pipelines.js?v=2"></script>
+<script type="module" src="js/lib/master-pipelines.js?v=3"></script>
 <script type="module" src="js/lib/pipeline-targets.js?v=3"></script>
 <script type="module" src="js/lib/dates.js?v=9"></script>
 <script type="module" src="js/lib/cg-controls-calc.js?v=2"></script>
@@ -1164,6 +1168,6 @@
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=26"></script>
 
-<script type="module" src="js/pages/master-pipelines.js?v=4"></script>
+<script type="module" src="js/pages/master-pipelines.js?v=5"></script>
 </body>
 </html>

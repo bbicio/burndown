@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   parseMdpUrl, buildMdpUrl, resolvePot, potCountByYear, achievement, gapToTarget, outsidePotCommitted,
   potClientIds, availableTargets, ACTIVE_STAGES, rowMonthAmount, rowCurrency, filterPhasingRows,
-  phasingTotals, stageCounts, mdpDrawerDismiss,
+  phasingTotals, stageCounts, mdpDrawerDismiss, MD_PHASING_ENTRIES_ENABLED,
 } from './master-pipelines.js';
 
 const MONTHS = ['2026-01', '2026-02'];
@@ -216,5 +216,12 @@ describe('mdpDrawerDismiss', () => {
   });
   it('does nothing when nothing is open', () => {
     expect(mdpDrawerDismiss({})).toBe('none');
+  });
+});
+
+describe('MD_PHASING_ENTRIES_ENABLED', () => {
+  it('is off, while the phasing URL level still parses', () => {
+    expect(MD_PHASING_ENTRIES_ENABLED).toBe(false);
+    expect(parseMdpUrl('?year=2026&phasing=proposal')).toEqual({ year: 2026, pot: null, phasing: 'proposal' });
   });
 });

@@ -2,6 +2,7 @@
 window.__cfgApp = Vue.createApp({
   data() {
     return {
+      phasingEntries: window.MD_PHASING_ENTRIES_ENABLED === true, // see js/lib/master-pipelines.js
       ready:        false,
       accessDenied: false,
       globalError:  null,
