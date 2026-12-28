@@ -12,7 +12,7 @@ const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const {
   targetInForce, coverage, toBeIdentified, lastMonthEnd, isLate, aggregateDeals,
 } = require('../lib/pipeline-reporting');
-const { stageEvents, inStageSince, eventInstant } = require('../lib/deal-history');
+const { stageEvents, inStageSince, daysInStage, romeDayEnd, eventInstant } = require('../lib/deal-history');
 const { phasingByVersion, projectMonths, roundMonth, phasingReading } = require('../lib/phasing');
 const { versionPhasingRows, projectPhasingRows } = require('./phasing');
 
@@ -215,8 +215,44 @@ async function readDeals({ year, snapshotId }, db = pool) {
   return rows.map(dealOf);
 }
 
-// The POTs of a year with the target in force at asOfIso (a snapshot's date; Today reads the amount), and the
-// group of today of every client among the deals of that date (spec 2026-12-23-pipeline-reporting-c6a-clients §3).
+// The projects of a pipeline year, as they are today: with a client, linked (projects.cg_version_id or a
+// cg_version_projects row) to a version of that year, any status, once each, by code then name.
+async function readYearProjects(year) {
+  const { rows } = await query(
+    `SELECT p.id, p.code, p.name, p.status, p.client_id FROM projects p
+     WHERE p.client_id IS NOT NULL AND (
+       EXISTS (SELECT 1 FROM cost_grid_versions v WHERE v.id = p.cg_version_id AND v.pipeline_year = $1)
+       OR EXISTS (SELECT 1 FROM cg_version_projects l JOIN cost_grid_versions v ON v.id = l.cost_grid_version_id
+                  WHERE l.project_id = p.id AND v.pipeline_year = $1))
+     ORDER BY p.code NULLS LAST, p.name, p.id`, [year]);
+  return rows.map((r) => ({ id: r.id, code: r.code, name: r.name, status: r.status, clientId: r.client_id }));
+}
+
+// How long each deal has been in its stage at asOfIso: one change-log query for the versions of the deals, the
+// stage events read with deal-history.js, the day count by daysInStage. A snapshot counts the events up to the end of its day.
+async function readStageSince(deals, asOfIso, snapshotId) {
+  const versionIds = deals.map((d) => d.versionId);
+  const out = {};
+  if (!versionIds.length) return out;
+  const params = [versionIds];
+  if (snapshotId) params.push(new Date(romeDayEnd(asOfIso)));
+  const { rows } = await query(
+    `SELECT l.entity_id, l.version, l.id, l.action, l.at, u.first_name, u.last_name,
+            jsonb_build_object('pipeline', l.snapshot->'pipeline') AS snapshot
+     FROM change_log l LEFT JOIN users u ON u.id = l.user_id
+     WHERE l.entity_type = 'cost_grid_version' AND l.entity_id = ANY($1::text[])${snapshotId ? ' AND l.at <= $2' : ''}`, params);
+  const events = stageEvents(rows.map((r) => ({
+    entityId: r.entity_id, version: r.version, id: r.id, action: r.action, at: iso(r.at),
+    userName: fullName(r), snapshot: r.snapshot,
+  })));
+  for (const d of deals) out[d.costGridId] = daysInStage(inStageSince(events, d.versionId, d.stage).date, asOfIso);
+  return out;
+}
+
+// The POTs of a year with the target in force at asOfIso (a snapshot's date; Today reads the amount) and their
+// target history up to that date, the group of today of every client among the deals and projects of that date,
+// the year's projects and the days each deal has been in its stage (specs 2026-12-23-pipeline-reporting-c6a-clients
+// §3 and 2026-12-28-pipeline-reporting-c6b-pot-actions §3).
 async function readPotsAt({ year, snapshotId, asOfIso }) {
   const { rows: potRows } = await query(
     `SELECT p.id, p.amount, p.created_at, p.special_label, p.client_group_id, cg.name AS group_name,
@@ -225,7 +261,9 @@ async function readPotsAt({ year, snapshotId, asOfIso }) {
      WHERE p.year = $1`, [year]);
   const ids = potRows.map((p) => p.id);
   const { rows: histRows } = ids.length
-    ? await query('SELECT pot_id, old_value, new_value, changed_at FROM pot_history WHERE pot_id = ANY($1::uuid[])', [ids])
+    ? await query(
+      `SELECT h.pot_id, h.old_value, h.new_value, h.changed_at, h.note, u.first_name, u.last_name
+       FROM pot_history h LEFT JOIN users u ON u.id = h.changed_by WHERE h.pot_id = ANY($1::uuid[])`, [ids])
     : { rows: [] };
   const historyOf = new Map();
   for (const h of histRows) {
@@ -234,34 +272,50 @@ async function readPotsAt({ year, snapshotId, asOfIso }) {
   }
   const groupIds = [...new Set(potRows.map((p) => p.client_group_id).filter(Boolean))];
   const { rows: memberRows } = groupIds.length
-    ? await query('SELECT name, group_id FROM clients WHERE group_id = ANY($1::uuid[]) ORDER BY name', [groupIds])
+    ? await query('SELECT id, name, group_id FROM clients WHERE group_id = ANY($1::uuid[]) ORDER BY name', [groupIds])
     : { rows: [] };
   const membersOf = new Map();
   for (const m of memberRows) {
     if (!membersOf.has(m.group_id)) membersOf.set(m.group_id, []);
-    membersOf.get(m.group_id).push(m.name);
+    membersOf.get(m.group_id).push(m);
   }
   const dateIso = snapshotId ? asOfIso : null;
-  const pots = [];
+  const dayEnd = snapshotId ? romeDayEnd(asOfIso) : null;
+  const present = [];
   for (const p of potRows) {
-    const target = potTargetAt(p, historyOf.get(p.id) || [], dateIso);
+    const rows = historyOf.get(p.id) || [];
+    const target = potTargetAt(p, rows, dateIso);
     if (target === null) continue;
+    const history = rows.filter((h) => dayEnd === null || new Date(h.changed_at).getTime() <= dayEnd)
+      .sort((a, b) => new Date(b.changed_at) - new Date(a.changed_at))
+      .map((h) => ({
+        changedAt: iso(h.changed_at), oldValue: h.old_value, newValue: h.new_value, note: h.note || null,
+        changedByName: h.first_name || h.last_name ? fullName(h) : null,
+      }));
+    present.push({ p, target, history });
+  }
+  // A client with a POT of its own is not a member of its group's POT.
+  const ownPot = new Set(present.filter((x) => x.p.client_id).map((x) => x.p.client_id));
+  const pots = present.map(({ p, target, history }) => {
     const kind = p.client_id ? 'client' : p.client_group_id ? 'group' : 'special';
-    pots.push({
+    return {
       id: p.id, kind, name: p.client_name || p.group_name || p.special_label, clientId: p.client_id || null,
       groupId: p.client_group_id || null, specialLabel: p.special_label || null, target,
-      memberNames: kind === 'group' ? (membersOf.get(p.client_group_id) || []) : [],
-    });
-  }
+      memberNames: kind === 'group' ? (membersOf.get(p.client_group_id) || []).filter((m) => !ownPot.has(m.id)).map((m) => m.name) : [],
+      history,
+    };
+  });
   pots.sort((a, b) => a.name.localeCompare(b.name));
   const deals = await readDeals({ year, snapshotId });
-  const clientIds = [...new Set(deals.map((d) => d.clientId).filter(Boolean))];
+  const projects = await readYearProjects(year);
+  const clientIds = [...new Set([...deals.map((d) => d.clientId), ...projects.map((p) => p.clientId)].filter(Boolean))];
   const clientGroups = {};
   if (clientIds.length) {
     const { rows } = await query('SELECT id, group_id FROM clients WHERE id = ANY($1::uuid[])', [clientIds]);
     for (const r of rows) clientGroups[r.id] = r.group_id || null;
   }
-  return { pots, clientGroups };
+  const stageSince = await readStageSince(deals, asOfIso, snapshotId);
+  return { pots, clientGroups, projects, stageSince };
 }
 
 // The data behind "Movements over the year" (spec 2026-12-22-pipeline-reporting-e2-year-grid §3): the month-end

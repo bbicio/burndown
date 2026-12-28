@@ -1307,6 +1307,7 @@ async function testDealHistory() {
           `SNP-28 stageSince: Today recorded with 0 days since today, the snapshot of yesterday not recorded (got ${JSON.stringify(ssToday)} | ${JSON.stringify(ssSnap)})`);
 
         // SNP-29 projects: one generated from a version of the year (both links), with the client's group of today.
+        await api('DELETE', `/api/client-groups/${gB.data.id}/clients/${clientId}`, null, adminCookie);
         await api('PUT', `/api/client-groups/${gA.data.id}/clients/${clientId}`, null, adminCookie);
         const generateIn = (cg, v, body) => api('POST', `/api/cost-grids/${cg}/versions/${v}/projects`, {
           startDate: '208301', endDate: '208312', description: '', ptc: [], taskIds: [], taskNames: [],
