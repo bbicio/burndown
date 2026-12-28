@@ -1253,6 +1253,12 @@ async function testDealHistory() {
       `SNP-25 today: client, group and special POTs with their targets, the client in group A (got ${t0.status} ${JSON.stringify(t0.data)})`);
     const names = (t0.data?.pots || []).map(p => p.name);
     ok(names.every((n, i) => i === 0 || names[i - 1].localeCompare(n) <= 0), 'SNP-25 pots are ordered by name');
+    // SNP-26 characterization of the 6a answer (cycle 6b Task 2, before the reading is extended).
+    const keysOf = (o) => Object.keys(o || {}).sort().join(',');
+    ok(keysOf(t0.data) === 'asOf,clientGroups,pots,snapshotId'
+      && keysOf(byId0.get(potC.data.id)) === 'clientId,groupId,id,kind,memberNames,name,specialLabel,target'
+      && JSON.stringify(byId0.get(potG.data.id)?.memberNames) === JSON.stringify([rc.data.name]),
+      `SNP-26 characterization: answer keys, POT keys, and a group's members include a client that has its own POT (got ${keysOf(t0.data)} | ${keysOf(byId0.get(potC.data.id))} | ${JSON.stringify(byId0.get(potG.data.id)?.memberNames)})`);
     const snapP = await api('POST', '/api/pipeline-snapshots', { label: 'pots' }, adminCookie);
     if (ok(snapP.status === 201 && !!snapP.data?.id, `SNP-25 an on-request snapshot (got ${snapP.status})`)) {
       // The edit and the group change happen after the snapshot; the snapshot and the POTs' first rows are moved
