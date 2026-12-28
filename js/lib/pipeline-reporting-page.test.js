@@ -1757,7 +1757,7 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
   });
 
   it('loads pipeline-clients.js as a versioned module before the page script, and bumps the versions', () => {
-    const clients = raw.indexOf('<script type="module" src="js/lib/pipeline-clients.js?v=1"></script>');
+    const clients = raw.indexOf('<script type="module" src="js/lib/pipeline-clients.js?v=2"></script>');
     const pageScript = raw.indexOf('<script type="module" src="js/pages/pipeline-reporting.js?v=16"></script>');
     expect(clients).toBeGreaterThan(-1);
     expect(pageScript).toBeGreaterThan(clients);

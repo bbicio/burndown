@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  applyFilters, assignDeals, clientsByPot, clientsByOwner, clientFilterOptions,
+  applyFilters, assignDeals, clientsByPot, clientsByOwner, clientFilterOptions, projectsByPot, potDetails,
 } from './pipeline-clients.js';
 import { formatMoney } from './money.js';
 
@@ -41,7 +41,7 @@ const specialPot = (id, label, target) => ({
 
 const NO_FILTERS = { stages: [], ownerId: null, currency: null };
 const run = (over) => clientsByPot({
-  deals: [], pots: [], clientGroups: {}, filters: NO_FILTERS, pipelineTarget: null, currencies: C, ...over,
+  deals: [], pots: [], clientGroups: {}, filters: NO_FILTERS, pipelineTarget: null, currencies: C, stageSince: {}, ...over,
 });
 
 describe('applyFilters', () => {
@@ -348,5 +348,191 @@ describe('names with markup', () => {
     expect(r.noPot.clients[0].name).toBe('<u>k</u>');
     expect(r.noPot.clients[0].proposals[0].name).toBe('<i>p</i>');
     expect(r.noPot.clients[0].proposals[0].ownerName).toBe('<s>o</s>');
+  });
+});
+
+describe('proposal links and days in stage', () => {
+  it('builds the cost grid link with encoded ids', () => {
+    const d = deal('a', 'Committed', 100, { costGridId: 'cg a/1', versionId: 'v&2' });
+    const r = run({ deals: [d], pots: [clientPot('pc', 'c1', 'Acme', 1)] });
+    expect(r.rows[0].proposals[0].versionId).toBe('v&2');
+    expect(r.rows[0].proposals[0].href).toBe('/costgrid.html?cgId=cg%20a%2F1&verId=v%262');
+  });
+
+  it('words the days, with the not recorded fallback', () => {
+    const d0 = deal('a', 'Committed', 400, { costGridId: 'g0' });
+    const d1 = deal('b', 'Committed', 300, { costGridId: 'g1' });
+    const d12 = deal('c', 'Committed', 200, { costGridId: 'g12' });
+    const dn = deal('d', 'Committed', 100, { costGridId: 'gn' });
+    const stageSince = {
+      g0: { day: '2026-12-01', days: 0, recorded: true },
+      g1: { day: '2026-11-30', days: 1, recorded: true },
+      g12: { day: '2026-11-19', days: 12, recorded: true },
+    };
+    const r = run({ deals: [d0, d1, d12, dn], pots: [clientPot('pc', 'c1', 'Acme', 1)], stageSince });
+    const p = r.rows[0].proposals;
+    expect(p.map((x) => x.daysText)).toEqual(['0 days', '1 day', '12 days', '—']);
+    expect(p[0].daysTitle).toBe('In Committed since Dec 1, 2026');
+    expect(p[3].daysTitle).toBe('Not recorded');
+  });
+
+  it('also applies to the proposals of a No POT client', () => {
+    const d = deal('a', 'Anticipated', 50, { costGridId: 'gx', clientId: 'c9', clientName: 'Zed' });
+    const r = run({ deals: [d], stageSince: { gx: { day: '2026-12-01', days: 5, recorded: true } } });
+    const p = r.noPot.clients[0].proposals[0];
+    expect(p.daysText).toBe('5 days');
+    expect(p.daysTitle).toBe('In Anticipated since Dec 1, 2026');
+    expect(p.href).toBe('/costgrid.html?cgId=gx&verId=' + encodeURIComponent(d.versionId));
+  });
+
+  it('shows not recorded when stageSince is absent', () => {
+    const r = run({ deals: [deal('a', 'SIP', 1)], pots: [clientPot('pc', 'c1', 'Acme', 1)] });
+    expect(r.rows[0].proposals[0].daysText).toBe('—');
+  });
+
+  it('uses the member names received for the group sub', () => {
+    const r = run({
+      deals: [deal('a', 'SIP', 1, { clientId: 'c2' })],
+      pots: [groupPot('pg', 'g1', 'Grp', 1, ['Beta', 'Gamma'])],
+      clientGroups: { c2: 'g1' },
+    });
+    expect(r.rows[0].sub).toBe('Group · Beta, Gamma · 1 deal');
+  });
+});
+
+describe('projectsByPot', () => {
+  const pots = [
+    clientPot('pc1', 'c1', 'Acme', 1),
+    groupPot('pg', 'g1', 'Grp', 1, []),
+    specialPot('ps', 'Misc', 1),
+  ];
+  const clientGroups = { c1: 'g1', c2: 'g1', c3: 'g1', c9: null };
+  const prj = (id, code, name, clientId, status = 'Started') => ({ id, code, name, status, clientId });
+  const projects = [
+    prj('p1', 'B-2', 'Zeta', 'c1'),
+    prj('p2', 'B-1', 'Alpha', 'c1'),
+    prj('p3', 'G-1', 'Grp one', 'c2'),
+    prj('p4', 'G-2', 'Grp two', 'c3'),
+    prj('p5', 'B-1', 'Aardvark', 'c1'),
+    prj('p6', 'X-1', 'Loose', 'c9'),
+  ];
+  const m = projectsByPot(projects, pots, clientGroups);
+
+  it('gives a client POT its own projects, ordered by code then name', () => {
+    expect(m.get('pc1').map((p) => p.id)).toEqual(['p5', 'p2', 'p1']);
+  });
+
+  it('gives a group POT the projects of the clients of the group, not those with their own POT', () => {
+    expect(m.get('pg').map((p) => p.id)).toEqual(['p3', 'p4']);
+  });
+
+  it('gives a special POT an empty list', () => {
+    expect(m.get('ps')).toEqual([]);
+  });
+
+  it('builds label, status and the portfolio link', () => {
+    const odd = projectsByPot([prj('a b/1', 'C', 'N', 'c1', 'Completed')], pots, clientGroups).get('pc1')[0];
+    expect(odd).toEqual({ id: 'a b/1', label: 'C N', status: 'Completed', href: '/portfolio.html?projectId=a%20b%2F1' });
+  });
+});
+
+describe('potDetails', () => {
+  const pots = [
+    { ...clientPot('pc1', 'c1', 'Acme', 4000000), history: [] },
+    { ...groupPot('pg', 'g1', 'Grp', 1000, ['Beta', 'Gamma']), history: [] },
+    {
+      ...specialPot('ps', 'Misc', 500),
+      history: [
+        { changedAt: '2026-11-30T23:30:00Z', oldValue: null, newValue: 500, note: '<b>x</b>', changedByName: '<i>Ann</i>' },
+      ],
+    },
+  ];
+  const base = (over) => potDetails({
+    potId: 'pc1', deals: [], pots, clientGroups: { c2: 'g1' }, stageSince: {}, currencies: C, ...over,
+  });
+
+  it('returns null for an unknown POT', () => {
+    expect(base({ potId: 'nope' })).toBeNull();
+  });
+
+  it('computes the whole POT, gap and bar', () => {
+    const d = base({
+      deals: [
+        deal('a', 'Committed', 900000),
+        deal('b', 'Anticipated', 1100000),
+        deal('c', 'Expected', 400000),
+        deal('d', 'SIP', 200000),
+        deal('e', 'Canceled', 777),
+      ],
+    });
+    expect(d.name).toBe('Acme');
+    expect(d.kind).toBe('client');
+    expect(d.memberText).toBe('Client');
+    expect([d.committed, d.anticipated, d.expected, d.sip]).toEqual([900000, 1100000, 400000, 200000]);
+    expect(d.committedText).toBe(eur(900000));
+    expect(d.achievementPct).toBe(50);
+    expect(d.gap).toBe(2000000);
+    expect(d.over).toBe(0);
+    expect(d.gapText).toBe(eur(2000000));
+    expect(d.bar).toEqual({ c: 22.5, a: 27.5, e: 10, s: 5 });
+    expect(d.proposals).toHaveLength(4);
+  });
+
+  it('is the whole POT whatever the page filters are', () => {
+    const deals = [deal('a', 'Committed', 10, { ownerId: 'o9' }), deal('b', 'SIP', 5)];
+    expect(base({ deals }).proposals).toHaveLength(2);
+  });
+
+  it('reports over target with a bar capped at 100', () => {
+    const d = base({
+      deals: [deal('a', 'Committed', 3000000), deal('b', 'Anticipated', 2000000), deal('c', 'SIP', 1000000)],
+    });
+    expect(d.over).toBe(1000000);
+    expect(d.gap).toBe(0);
+    expect(d.bar.c + d.bar.a + d.bar.e + d.bar.s).toBe(100);
+    expect(d.bar.s).toBe(0);
+  });
+
+  it('has no achievement and an empty bar without target', () => {
+    const d = base({
+      potId: 'pc1',
+      pots: [{ ...clientPot('pc1', 'c1', 'Acme', null), history: [] }],
+      deals: [deal('a', 'Committed', 10)],
+    });
+    expect(d.achievementPct).toBeNull();
+    expect(d.targetText).toBe('—');
+    expect(d.bar).toEqual({ c: 0, a: 0, e: 0, s: 0 });
+    expect(d.gap).toBe(0);
+  });
+
+  it('names the client on the proposals of a group POT and joins the members', () => {
+    const d = base({
+      potId: 'pg',
+      deals: [deal('a', 'Committed', 10, { clientId: 'c2', clientName: 'Beta' })],
+    });
+    expect(d.memberText).toBe('Beta, Gamma');
+    expect(d.proposals[0].clientName).toBe('Beta');
+  });
+
+  it('gives a special POT its history, no proposals and no achievement', () => {
+    const d = base({ potId: 'ps', deals: [deal('a', 'Committed', 10)] });
+    expect(d.memberText).toBe('Special');
+    expect(d.proposals).toEqual([]);
+    expect(d.achievementPct).toBeNull();
+    expect(d.history).toEqual([
+      { dateText: 'Dec 1, 2026', fromText: '—', toText: eur(500), by: '<i>Ann</i>', note: '<b>x</b>' },
+    ]);
+  });
+
+  it('shows the from value when there was one and blanks a missing author', () => {
+    const d = base({
+      potId: 'ps',
+      pots: [{ ...specialPot('ps', 'Misc', 600), history: [
+        { changedAt: '2026-06-10T10:00:00Z', oldValue: 500, newValue: 600, note: null, changedByName: null },
+      ] }],
+    });
+    expect(d.history[0].fromText).toBe(eur(500));
+    expect(d.history[0].by).toBe('');
+    expect(d.history[0].note).toBe('');
   });
 });
