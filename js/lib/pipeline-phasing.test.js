@@ -222,3 +222,25 @@ describe('monthBars and monthProposals', () => {
     expect(monthProposals(rows(), '2027-04')).toEqual([]);
   });
 });
+
+describe('ordering with reversed input', () => {
+  const rev = () => phasingRows({ reading: { ...reading, entities: [...reading.entities].reverse() }, deals, pots, clientGroups });
+  it('currency totals put EUR first then alphabetical', () => {
+    const chf = { ...rev().find((r) => r.name === 'Alpha'), currency: 'CHF', name: 'Swiss' };
+    const jge = [...rev().filter((r) => ['Gamma', 'Beta', 'Alpha'].includes(r.name)), chf];
+    expect(jge.map((r) => r.currency)).toEqual(['JPY', 'GBP', 'EUR', 'CHF']);
+    expect(phasingTotalsByCurrency(jge, MONTHS, 'orig').map((x) => x.currency)).toEqual(['EUR', 'CHF', 'GBP', 'JPY']);
+  });
+  it('month proposals sort by amount then name', () => {
+    expect(monthProposals(rev(), '2027-01').map((r) => r.name)).toEqual(['Alpha', 'Beta']);
+    expect(monthProposals(rev(), '2027-02').map((r) => r.name)).toEqual(['Alpha', 'Gamma']);
+  });
+  it('undated deals sort by name', () => {
+    expect(undatedDeals(rev(), deals).map((u) => u.name)).toEqual(['Epsilon', 'Orphan']);
+  });
+  it('filter options sort by name', () => {
+    const o = phasingFilterOptions(rev(), pots);
+    expect(o.clients.map((c) => c.name)).toEqual(['Acme', 'Birch', 'Cedar']);
+    expect(o.pots.map((p) => p.name)).toEqual(['Acme POT', 'Group POT']);
+  });
+});
