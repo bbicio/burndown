@@ -788,17 +788,6 @@
               <div v-if="isClOpen('pot:' + r.potId)" :id="clId('pot:' + r.potId)" class="pr-cl-pdetail">
                 <div class="pr-cl-pactions">
                   <button type="button" class="pr-cl-act" @click.stop="openPotDetails(r.potId, $event)" @keydown.enter.stop @keydown.space.stop>POT details</button>
-                  <div class="pr-menu pr-menu-clproj">
-                    <button type="button" class="pr-cl-act" :id="'clProjBtn-' + r.potId" aria-haspopup="listbox" :aria-expanded="openMenu === 'clproj:' + r.potId" @click.stop="toggleMenu('clproj:' + r.potId, $event)" @keydown.enter.stop @keydown.space.stop>Linked projects <ph-icon name="chevron-down" :size="10"></ph-icon></button>
-                    <div v-if="openMenu === 'clproj:' + r.potId" class="pr-listbox" role="listbox" aria-label="Linked projects" @keydown="onListKeydown">
-                      <p v-if="!potProjectsOf(r.potId).length" class="pr-cl-menu-empty">No linked projects in {{ state.year }}.</p>
-                      <a v-for="pr in potProjectsOf(r.potId)" :key="pr.id" :href="pr.href" target="_blank" rel="noopener" role="option" class="pr-option pr-cl-proj" @click="closeMenu(false)">
-                        <span class="pr-option-main">{{ pr.label }}</span>
-                        <span class="pr-cl-status" :class="projectStatusClass(pr.status)">{{ pr.status }}</span>
-                        <span class="pr-option-meta">Reporting ↗</span>
-                      </a>
-                    </div>
-                  </div>
                 </div>
                 <p v-if="!r.proposals.length" class="pr-cl-none">No open proposals.</p>
                 <ul v-else class="pr-cl-plist">
@@ -904,17 +893,6 @@
                     <td class="pr-cl-actions">
                       <div class="pr-cl-acts">
                         <button type="button" class="pr-cl-act" @click.stop="openPotDetails(r.potId, $event)" @keydown.enter.stop @keydown.space.stop>POT details</button>
-                        <div class="pr-menu pr-menu-clproj">
-                          <button type="button" class="pr-cl-act" :id="'clProjBtn-' + r.potId" aria-haspopup="listbox" :aria-expanded="openMenu === 'clproj:' + r.potId" @click.stop="toggleMenu('clproj:' + r.potId, $event)" @keydown.enter.stop @keydown.space.stop>Linked projects <ph-icon name="chevron-down" :size="10"></ph-icon></button>
-                          <div v-if="openMenu === 'clproj:' + r.potId" class="pr-listbox" :style="clMenuStyle" role="listbox" aria-label="Linked projects" @keydown="onListKeydown">
-                            <p v-if="!potProjectsOf(r.potId).length" class="pr-cl-menu-empty">No linked projects in {{ state.year }}.</p>
-                            <a v-for="pr in potProjectsOf(r.potId)" :key="pr.id" :href="pr.href" target="_blank" rel="noopener" role="option" class="pr-option pr-cl-proj" @click="closeMenu(false)">
-                              <span class="pr-option-main">{{ pr.label }}</span>
-                              <span class="pr-cl-status" :class="projectStatusClass(pr.status)">{{ pr.status }}</span>
-                              <span class="pr-option-meta">Reporting ↗</span>
-                            </a>
-                          </div>
-                        </div>
                       </div>
                     </td>
                   </tr>
@@ -1336,6 +1314,14 @@
               </span>
               <span class="pr-stagepill" :class="stageClass(p.stage)">{{ p.stage }}</span>
               <span class="pr-dh-fee" :title="p.title">{{ p.feeText }}</span>
+              <ul v-if="p.projects.length" class="pr-pot-projects" :aria-label="'Projects of ' + p.name">
+                <li v-for="pr in p.projects" :key="pr.id" class="pr-pot-project">
+                  <span class="pr-pot-project-name">{{ pr.label }}</span>
+                  <span class="pr-cl-status" :class="projectStatusClass(pr.status)">{{ pr.status }}</span>
+                  <a :href="pr.href" target="_blank" rel="noopener" class="pr-pot-project-link">Reporting ↗</a>
+                  <a v-if="pr.program" :href="pr.program.href" target="_blank" rel="noopener" class="pr-pot-project-link">Programme: {{ pr.program.name }} ↗</a>
+                </li>
+              </ul>
             </li>
           </ul>
         </section>

@@ -219,30 +219,22 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
   return { rows, specials, noPot, total, control };
 }
 
-// potId -> the projects of the POT: a client POT takes its client's, a group POT those of the group's clients that
-// have no POT of their own, a special POT none. Ordered by code, then name.
-export function projectsByPot(projects, pots, clientGroups) {
-  const groups = clientGroups || {};
-  const potList = pots || [];
-  const clientsWithPot = new Set(potList.filter((p) => p.kind === 'client' && p.clientId).map((p) => p.clientId));
-  const entry = (p) => ({
-    id: p.id,
-    label: `${p.code} ${p.name}`,
-    status: p.status,
-    href: `/portfolio.html?projectId=${encodeURIComponent(p.id)}`,
-  });
+// The projects of one version, ordered by code then name, each with its reporting link and, when it belongs to a
+// programme, the programme's name and Program Dashboard link.
+function versionProjects(projects, versionId) {
   const order = (a, b) => cmpName(a.code, b.code) || cmpName(a.name, b.name);
-  const out = new Map();
-  for (const pot of potList) {
-    let own = [];
-    if (pot.kind === 'client') {
-      own = (projects || []).filter((p) => p.clientId === pot.clientId);
-    } else if (pot.kind === 'group') {
-      own = (projects || []).filter((p) => p.clientId && !clientsWithPot.has(p.clientId) && groups[p.clientId] === pot.groupId);
-    }
-    out.set(pot.id, [...own].sort(order).map(entry));
-  }
-  return out;
+  return (projects || [])
+    .filter((p) => (p.versionIds || []).includes(versionId))
+    .sort(order)
+    .map((p) => ({
+      id: p.id,
+      label: [p.code, p.name].filter((s) => s !== null && s !== undefined && String(s).trim() !== '').join(' '),
+      status: p.status,
+      href: `/portfolio.html?projectId=${encodeURIComponent(p.id)}`,
+      program: p.programId
+        ? { id: p.programId, name: p.programName, href: `/program.html?programId=${encodeURIComponent(p.programId)}` }
+        : null,
+    }));
 }
 
 const romeDay = (iso) => new Intl.DateTimeFormat('en-CA', {
@@ -262,7 +254,7 @@ function barParts(c, a, e, s, target) {
 }
 
 // The model of the POT details drawer: the whole POT at the date, no page filter (Canceled out).
-export function potDetails({ potId, deals, pots, clientGroups, stageSince = {}, currencies }) {
+export function potDetails({ potId, deals, pots, clientGroups, stageSince = {}, projects = [], currencies }) {
   const potList = pots || [];
   const pot = potList.find((p) => p.id === potId);
   if (!pot) return null;
@@ -279,6 +271,7 @@ export function potDetails({ potId, deals, pots, clientGroups, stageSince = {}, 
   const gap = t.target !== null ? Math.max(0, round2(t.target - ca)) : 0;
   const over = t.target !== null ? Math.max(0, round2(ca - t.target)) : 0;
   const proposals = proposalRows(own, currencies, stageSince);
+  for (const p of proposals) p.projects = versionProjects(projects, p.versionId);
   if (pot.kind === 'group') {
     const nameOf = new Map(own.map((d) => [d.costGridId, d.clientName || 'No client']));
     for (const p of proposals) p.clientName = nameOf.get(p.costGridId);
@@ -365,7 +358,6 @@ if (typeof window !== 'undefined') {
   window.assignDeals = assignDeals;
   window.clientsByPot = clientsByPot;
   window.clientsByOwner = clientsByOwner;
-  window.projectsByPot = projectsByPot;
   window.potDetails = potDetails;
   window.clientFilterOptions = clientFilterOptions;
 }

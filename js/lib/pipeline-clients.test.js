@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  applyFilters, assignDeals, clientsByPot, clientsByOwner, clientFilterOptions, projectsByPot, potDetails,
+  applyFilters, assignDeals, clientsByPot, clientsByOwner, clientFilterOptions, potDetails,
 } from './pipeline-clients.js';
 import { formatMoney } from './money.js';
 
@@ -400,39 +400,65 @@ describe('proposal links and days in stage', () => {
   });
 });
 
-describe('projectsByPot', () => {
-  const pots = [
-    clientPot('pc1', 'c1', 'Acme', 1),
-    groupPot('pg', 'g1', 'Grp', 1, []),
-    specialPot('ps', 'Misc', 1),
-  ];
-  const clientGroups = { c1: 'g1', c2: 'g1', c3: 'g1', c9: null };
-  const prj = (id, code, name, clientId, status = 'Started') => ({ id, code, name, status, clientId });
-  const projects = [
-    prj('p1', 'B-2', 'Zeta', 'c1'),
-    prj('p2', 'B-1', 'Alpha', 'c1'),
-    prj('p3', 'G-1', 'Grp one', 'c2'),
-    prj('p4', 'G-2', 'Grp two', 'c3'),
-    prj('p5', 'B-1', 'Aardvark', 'c1'),
-    prj('p6', 'X-1', 'Loose', 'c9'),
-  ];
-  const m = projectsByPot(projects, pots, clientGroups);
+describe('potDetails projects under the proposals', () => {
+  const pots = [{ ...clientPot('pc1', 'c1', 'Acme', 1000), history: [] }];
+  const prj = (id, code, name, versionIds, extra = {}) => ({
+    id, code, name, status: 'Started', clientId: 'c1', versionIds, programId: null, programName: null, ...extra,
+  });
+  const da = deal('Prop A', 'Committed', 10);
+  const db = deal('Prop B', 'Committed', 5);
+  const run = (projects) => potDetails({
+    potId: 'pc1', deals: [da, db], pots, clientGroups: {}, stageSince: {}, projects, currencies: C,
+  });
+  const of = (d, deal0) => d.proposals.find((p) => p.costGridId === deal0.costGridId).projects;
 
-  it('gives a client POT its own projects, ordered by code then name', () => {
-    expect(m.get('pc1').map((p) => p.id)).toEqual(['p5', 'p2', 'p1']);
+  it('lists under each proposal the projects of its own version only', () => {
+    const d = run([prj('p1', 'A-1', 'One', [da.versionId]), prj('p2', 'B-1', 'Two', [db.versionId]), prj('p3', 'C-1', 'Three', ['other'])]);
+    expect(of(d, da).map((p) => p.id)).toEqual(['p1']);
+    expect(of(d, db).map((p) => p.id)).toEqual(['p2']);
   });
 
-  it('gives a group POT the projects of the clients of the group, not those with their own POT', () => {
-    expect(m.get('pg').map((p) => p.id)).toEqual(['p3', 'p4']);
+  it('shows a project linked to two versions under both and orders by code then name', () => {
+    const d = run([
+      prj('p1', 'B-2', 'Zeta', [da.versionId, db.versionId]),
+      prj('p2', 'B-1', 'Alpha', [da.versionId]),
+      prj('p3', 'B-1', 'Aardvark', [da.versionId]),
+    ]);
+    expect(of(d, da).map((p) => p.id)).toEqual(['p3', 'p2', 'p1']);
+    expect(of(d, db).map((p) => p.id)).toEqual(['p1']);
   });
 
-  it('gives a special POT an empty list', () => {
-    expect(m.get('ps')).toEqual([]);
+  it('leaves the list empty without projects and tolerates a missing projects argument', () => {
+    expect(of(run([]), da)).toEqual([]);
+    const d = potDetails({ potId: 'pc1', deals: [da], pots, clientGroups: {}, stageSince: {}, currencies: C });
+    expect(d.proposals[0].projects).toEqual([]);
   });
 
-  it('builds label, status and the portfolio link', () => {
-    const odd = projectsByPot([prj('a b/1', 'C', 'N', 'c1', 'Completed')], pots, clientGroups).get('pc1')[0];
-    expect(odd).toEqual({ id: 'a b/1', label: 'C N', status: 'Completed', href: '/portfolio.html?projectId=a%20b%2F1' });
+  it('builds label without a null code, the status and the reporting link', () => {
+    const d = run([
+      prj('a b/1', null, 'No code', [da.versionId], { status: 'Completed' }),
+      prj('p2', '', 'Blank code', [db.versionId]),
+    ]);
+    expect(of(d, da)[0]).toEqual({
+      id: 'a b/1', label: 'No code', status: 'Completed', href: '/portfolio.html?projectId=a%20b%2F1', program: null,
+    });
+    expect(of(d, db)[0].label).toBe('Blank code');
+  });
+
+  it('builds the programme link with an encoded id', () => {
+    const d = run([prj('p1', 'A-1', 'One', [da.versionId], { programId: 'prg 1/x', programName: 'Prog' })]);
+    expect(of(d, da)[0].program).toEqual({ id: 'prg 1/x', name: 'Prog', href: '/program.html?programId=prg%201%2Fx' });
+  });
+
+  it('returns markup in a name as plain text', () => {
+    const d = run([prj('p1', '<i>C</i>', '<b>N</b>', [da.versionId])]);
+    expect(of(d, da)[0].label).toBe('<i>C</i> <b>N</b>');
+  });
+
+  it('gives a special POT no proposals and so no projects', () => {
+    const sp = [{ ...specialPot('ps', 'Misc', 1), history: [] }];
+    const d = potDetails({ potId: 'ps', deals: [da], pots: sp, clientGroups: {}, stageSince: {}, projects: [prj('p1', 'A', 'B', [da.versionId])], currencies: C });
+    expect(d.proposals).toEqual([]);
   });
 });
 

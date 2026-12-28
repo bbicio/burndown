@@ -69,7 +69,6 @@
         nowDeals: null,          // deals at state.asOf
         thenDeals: null,         // deals at state.compare, or null
         todayIso: null,          // the date of the live reading, once one has been loaded
-        clMenuStyle: null,       // the fixed position of the open Linked projects menu of the table (placeClMenu)
         openMenu: null,          // 'year' | 'asof' | 'compare' | 'gsort' | 'gclient' | null
         expanded: {},            // Movements rows opened, by row key
         clientsPots: null,       // Clients tab: the answer of Api.pipelineReporting.pots for clientsKey, or null
@@ -184,11 +183,6 @@
           filters: this.clientFilters, pipelineTarget: this.now && this.now.target ? this.now.target.amount : null,
           currencies: this.currencies, stageSince: this.clientsPots.stageSince,
         });
-      },
-      // The linked projects of each POT of the answer (Map of potId to projects, js/lib/pipeline-clients.js); empty until the POTs are in.
-      potProjects() {
-        if (!this.clientsPots) return new Map();
-        return window.projectsByPot(this.clientsPots.projects || [], this.clientsPots.pots || [], this.clientsPots.clientGroups || {});
       },
       // By owner, from the same deals and filters; null with the POT read (the tab shows both views from one load).
       ownerModel() {
@@ -355,7 +349,7 @@
         if (!this.potDrawer.open || !this.clientsPots || this.clientsKey !== this.clientsKeyNow || !this.nowDeals || this.loading) return null;
         return window.potDetails({
           potId: this.potDrawer.potId, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
-          stageSince: this.clientsPots.stageSince, currencies: this.currencies,
+          stageSince: this.clientsPots.stageSince, projects: this.clientsPots.projects || [], currencies: this.currencies,
         });
       },
       // Only a target above zero is a target: a zero or missing one is drawn as no target, never as "Over target".
@@ -417,10 +411,6 @@
       };
       document.addEventListener('click', this._onDocClick);
       document.addEventListener('keydown', this._onKeydown);
-      // A fixed Linked projects menu is placed from its opener once: a scroll elsewhere or a resize closes it.
-      this._onClMenuMove = e => this.onClMenuMove(e);
-      window.addEventListener('resize', this._onClMenuMove);
-      document.addEventListener('scroll', this._onClMenuMove, true);
 
       await this.load(this._lastUrl);
     },
@@ -428,8 +418,6 @@
     beforeUnmount() {
       document.removeEventListener('click', this._onDocClick);
       document.removeEventListener('keydown', this._onKeydown);
-      window.removeEventListener('resize', this._onClMenuMove);
-      document.removeEventListener('scroll', this._onClMenuMove, true);
       if (this._phoneQuery) this._phoneQuery.removeEventListener('change', this._onPhoneChange);
       document.body.classList.remove('pr-sheet-open');
       if (this._chartObserver) this._chartObserver.disconnect();
@@ -690,8 +678,7 @@
       toggleClRow(key) { this.clExpanded = { ...this.clExpanded, [key]: !this.clExpanded[key] }; },
       // A phone card: one open at a time, a second tap closes it.
       toggleClCard(key) { this.clExpanded = this.clExpanded[key] ? {} : { [key]: true }; },
-      // The row actions (POT details, Linked projects). Neither touches clExpanded: the buttons sit outside the row toggle.
-      potProjectsOf(potId) { return this.potProjects.get(potId) || []; },
+      // The row action (POT details) does not touch clExpanded: the button sits outside the row toggle.
       projectStatusClass(status) {
         const map = { 'Not started yet': 'is-not-started', Started: 'is-started', 'Started At Risk': 'is-at-risk', 'Put on hold': 'is-on-hold', Completed: 'is-completed' };
         return map[status] || 'is-not-started';
@@ -1122,46 +1109,18 @@
         if (this.openMenu === name) { this.closeMenu(true); return; }
         this.openMenu = name;
         this._menuOpener = ev && ev.currentTarget ? ev.currentTarget : null;
-        if (name.startsWith('clproj:')) this.clMenuStyle = { top: '0px', left: '0px', opacity: 0 };
         this.$nextTick(() => {
-          if (name.startsWith('clproj:') && !this.phone) this.placeClMenu(this._menuOpener);
+          // Only one .pr-listbox exists at a time, so a document-wide query finds the open menu.
           const box = document.querySelector('.pr-listbox');
           const target = box && (box.querySelector('.pr-option.is-selected') || box.querySelector('.pr-option'));
           if (target) target.focus({ preventScroll: true });
         });
-      },
-      // The Linked projects menu of the table is position: fixed (the card and its scroll area would clip an absolute one):
-      // under the opener, right edges aligned, above it when there is no room below, kept inside the window.
-      placeClMenu(opener) {
-        const box = document.querySelector('.pr-listbox');
-        if (!box || !opener) return;
-        const r = opener.getBoundingClientRect();
-        const w = box.offsetWidth || 320;
-        const h = box.offsetHeight;
-        const below = window.innerHeight - r.bottom - 14;
-        const above = r.top - 14;
-        const flip = h > below && above > below;
-        const maxH = Math.max(120, flip ? above : below);
-        const top = flip ? r.top - Math.min(h, maxH) - 6 : r.bottom + 6;
-        const left = Math.min(Math.max(8, r.right - w), Math.max(8, window.innerWidth - w - 8));
-        this.clMenuStyle = { top: top + 'px', left: left + 'px', maxHeight: maxH + 'px' };
-      },
-      // A resize or a scroll outside the listbox closes the fixed menu of the table; the phone list is in flow and stays.
-      onClMenuMove(e) {
-        if (this.phone || !this.openMenu || !this.openMenu.startsWith('clproj:')) return;
-        if (e && e.target && e.target.closest && e.target.closest('.pr-listbox')) return;
-        this.closeMenu(false);
       },
       closeMenu(focusButton) {
         const name = this.openMenu;
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
-            if (name.startsWith('clproj:')) {
-              const opener = document.getElementById('clProjBtn-' + name.slice('clproj:'.length)) || this._menuOpener;
-              if (opener) opener.focus();
-              return;
-            }
             const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn', clstage: 'clStageBtn', clowner: 'clOwnerBtn', clcur: 'clCurBtn' };
             const btn = this.$refs[refs[name] || 'asOfBtn'];
             if (btn) btn.focus();
