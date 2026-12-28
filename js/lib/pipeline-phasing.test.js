@@ -234,6 +234,9 @@ describe('ordering with reversed input', () => {
   it('month proposals sort by amount then name', () => {
     expect(monthProposals(rev(), '2027-01').map((r) => r.name)).toEqual(['Alpha', 'Beta']);
     expect(monthProposals(rev(), '2027-02').map((r) => r.name)).toEqual(['Alpha', 'Gamma']);
+    const mk = (name, amountEur) => ({ name, months: { '2027-05': { amountEur } } });
+    const mixed = [mk('Beta', 100), mk('Gamma', 300), mk('Alpha', 100)];
+    expect(monthProposals(mixed, '2027-05').map((r) => r.name)).toEqual(['Gamma', 'Alpha', 'Beta']);
   });
   it('undated deals sort by name', () => {
     expect(undatedDeals(rev(), deals).map((u) => u.name)).toEqual(['Epsilon', 'Orphan']);
