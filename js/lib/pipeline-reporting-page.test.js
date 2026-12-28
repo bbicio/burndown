@@ -2637,9 +2637,11 @@ describe('pipeline-reporting.html POT details drawer source', () => {
     expect(list).toContain('{{ pr.label }}');
     expect(list).toMatch(/<span class="pr-cl-status" :class="projectStatusClass\(pr\.status\)">\{\{ pr\.status \}\}<\/span>/);
     expect(list).toMatch(/<a :href="pr\.href" target="_blank" rel="noopener"[^>]*>Reporting ↗<\/a>/);
-    expect(list).toMatch(/<a v-if="pr\.program" :href="pr\.program\.href" target="_blank" rel="noopener"[^>]*>Programme: \{\{ pr\.program\.name \}\} ↗<\/a>/);
+    expect(list).toMatch(/<a v-if="pr\.program" :href="pr\.program\.href" target="_blank" rel="noopener"[^>]*>Program: \{\{ pr\.program\.name \}\} ↗<\/a>/);
     expect(script).toContain("projects: this.clientsPots.projects || []");
     for (const c of ['.pr-pot-projects', '.pr-pot-project', '.pr-pot-project-link']) expect(css, c).toContain(c);
+    expect(css).toMatch(/\.pr-pot-projects\s*\{[^}]*list-style: disc[^}]*gap: 12px/);
+    expect(css).toMatch(/\.pr-pot-project\s*\{[^}]*display: list-item/);
   });
 
   it('says that filters are not applied only with a filter active, and shows no Over target without a target', () => {

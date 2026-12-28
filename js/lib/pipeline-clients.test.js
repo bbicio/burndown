@@ -434,7 +434,7 @@ describe('potDetails projects under the proposals', () => {
     expect(d.proposals[0].projects).toEqual([]);
   });
 
-  it('builds label without a null code, the status and the reporting link', () => {
+  it('builds label as the name with the code in parentheses, the name alone without a code, the status and the reporting link', () => {
     const d = run([
       prj('a b/1', null, 'No code', [da.versionId], { status: 'Completed' }),
       prj('p2', '', 'Blank code', [db.versionId]),
@@ -443,6 +443,8 @@ describe('potDetails projects under the proposals', () => {
       id: 'a b/1', label: 'No code', status: 'Completed', href: '/portfolio.html?projectId=a%20b%2F1', program: null,
     });
     expect(of(d, db)[0].label).toBe('Blank code');
+    const withCode = run([prj('p3', 'ACM-1', 'Alpha', [da.versionId])]);
+    expect(of(withCode, da)[0].label).toBe('Alpha (ACM-1)');
   });
 
   it('builds the programme link with an encoded id', () => {
@@ -452,7 +454,7 @@ describe('potDetails projects under the proposals', () => {
 
   it('returns markup in a name as plain text', () => {
     const d = run([prj('p1', '<i>C</i>', '<b>N</b>', [da.versionId])]);
-    expect(of(d, da)[0].label).toBe('<i>C</i> <b>N</b>');
+    expect(of(d, da)[0].label).toBe('<b>N</b> (<i>C</i>)');
   });
 
   it('gives a special POT no proposals and so no projects', () => {

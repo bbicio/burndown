@@ -228,7 +228,7 @@ function versionProjects(projects, versionId) {
     .sort(order)
     .map((p) => ({
       id: p.id,
-      label: [p.code, p.name].filter((s) => s !== null && s !== undefined && String(s).trim() !== '').join(' '),
+      label: p.code !== null && p.code !== undefined && String(p.code).trim() !== '' ? `${p.name} (${p.code})` : p.name,
       status: p.status,
       href: `/portfolio.html?projectId=${encodeURIComponent(p.id)}`,
       program: p.programId
