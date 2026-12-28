@@ -1338,7 +1338,7 @@ async function testDealHistory() {
             `SNP-30 group A has both clients, its POT lists the one without its own POT (got ${JSON.stringify(pg?.memberNames)})`);
 
           // SNP-31 another pipeline year: its project is not in the first year, and appears in its own (clientGroups too).
-          const y2 = 2090;
+          const y2 = 2088;
           const py2 = await api('POST', '/api/pipeline-years', { year: y2, target: 1000 }, adminCookie);
           if (py2.data?.id) later('DELETE', `/api/pipeline-years/${py2.data.id}`);
           const g2 = await api('POST', '/api/cost-grids', { name: `__test_dh2_${Date.now()}__` }, adminCookie);
@@ -1363,7 +1363,7 @@ async function testDealHistory() {
 
             // SNP-32 a proposal moved to another year takes its project along. No API route changes an existing
             // version's pipeline_year today, so the test writes it directly (the read rule: the version's current year).
-            const y3 = 2091;
+            const y3 = 2095;
             const py3 = await api('POST', '/api/pipeline-years', { year: y3, target: 1000 }, adminCookie);
             if (py3.data?.id) later('DELETE', `/api/pipeline-years/${py3.data.id}`);
             const mv = await sql('UPDATE cost_grid_versions SET pipeline_year = $2 WHERE id = $1 RETURNING 1', [vId, y3]);
