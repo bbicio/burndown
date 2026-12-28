@@ -982,7 +982,7 @@ describe('pipeline-reporting page script behaviour', () => {
       expect(ctx.load).toHaveBeenCalled();
     });
 
-    it('observes the chart card with a ResizeObserver and disconnects it on unmount, with no resize listener', () => {
+    it('observes the chart card with a ResizeObserver and disconnects it on unmount, with no resize handler of the chart', () => {
       expect(src).toContain('new ResizeObserver(');
       expect(src).toContain('this._chartObserver.disconnect()');
       expect(src).not.toMatch(/addEventListener\('resize', this\._(onResize|chart)/);
@@ -2606,6 +2606,29 @@ describe('pipeline-reporting Clients tab, POT actions behaviour', () => {
     ctx.$nextTick = () => {};
     ctx.toggleMenu('clproj:p9', { currentTarget: document.createElement('button') });
     expect(ctx.clMenuStyle.opacity).toBe(0);
+  });
+
+  it('a scroll or resize outside the listbox closes the fixed menu on desktop and leaves the phone list open', () => {
+    const desktop = instance({ phone: false, openMenu: 'clproj:p1' });
+    desktop.onClMenuMove({ target: document.body });
+    expect(desktop.openMenu).toBeNull();
+    const phone = instance({ phone: true, openMenu: 'clproj:p1' });
+    phone.onClMenuMove({ target: document.body });
+    expect(phone.openMenu).toBe('clproj:p1');
+  });
+
+  it('a scroll inside the listbox and a scroll with another menu open leave the menu alone', () => {
+    const box = document.createElement('div');
+    box.className = 'pr-listbox';
+    const inner = document.createElement('span');
+    box.appendChild(inner);
+    document.body.appendChild(box);
+    const ctx = instance({ phone: false, openMenu: 'clproj:p1' });
+    ctx.onClMenuMove({ target: inner });
+    expect(ctx.openMenu).toBe('clproj:p1');
+    const other = instance({ phone: false, openMenu: 'year' });
+    other.onClMenuMove({ target: document.body });
+    expect(other.openMenu).toBe('year');
   });
 
   it('a click that starts an action leaves the opened row alone (Review Focus 4)', () => {

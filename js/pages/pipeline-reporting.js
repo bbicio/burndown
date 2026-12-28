@@ -404,11 +404,7 @@
       document.addEventListener('click', this._onDocClick);
       document.addEventListener('keydown', this._onKeydown);
       // A fixed Linked projects menu is placed from its opener once: a scroll elsewhere or a resize closes it.
-      this._onClMenuMove = e => {
-        if (!this.openMenu || !this.openMenu.startsWith('clproj:')) return;
-        if (e && e.target && e.target.closest && e.target.closest('.pr-listbox')) return;
-        this.closeMenu(false);
-      };
+      this._onClMenuMove = e => this.onClMenuMove(e);
       window.addEventListener('resize', this._onClMenuMove);
       document.addEventListener('scroll', this._onClMenuMove, true);
 
@@ -1088,10 +1084,10 @@
         this._menuOpener = ev && ev.currentTarget ? ev.currentTarget : null;
         if (name.startsWith('clproj:')) this.clMenuStyle = { top: '0px', left: '0px', opacity: 0 };
         this.$nextTick(() => {
-          if (name.startsWith('clproj:')) this.placeClMenu(this._menuOpener);
+          if (name.startsWith('clproj:') && !this.phone) this.placeClMenu(this._menuOpener);
           const box = this.$el.querySelector('.pr-listbox');
           const target = box && (box.querySelector('.pr-option.is-selected') || box.querySelector('.pr-option'));
-          if (target) target.focus();
+          if (target) target.focus({ preventScroll: true });
         });
       },
       // The Linked projects menu of the table is position: fixed (the card and its scroll area would clip an absolute one):
@@ -1109,6 +1105,12 @@
         const top = flip ? r.top - Math.min(h, maxH) - 6 : r.bottom + 6;
         const left = Math.min(Math.max(8, r.right - w), Math.max(8, window.innerWidth - w - 8));
         this.clMenuStyle = { top: top + 'px', left: left + 'px', maxHeight: maxH + 'px' };
+      },
+      // A resize or a scroll outside the listbox closes the fixed menu of the table; the phone list is in flow and stays.
+      onClMenuMove(e) {
+        if (this.phone || !this.openMenu || !this.openMenu.startsWith('clproj:')) return;
+        if (e && e.target && e.target.closest && e.target.closest('.pr-listbox')) return;
+        this.closeMenu(false);
       },
       closeMenu(focusButton) {
         const name = this.openMenu;
