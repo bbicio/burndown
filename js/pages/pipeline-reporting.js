@@ -6,7 +6,8 @@
   const FALLBACK_CURRENCIES = [{ code: 'EUR', symbol: '€', locale: 'it-IT', name: 'Euro', active: true }];
   const FAILED_ERROR_MAX = 160;   // the banner shows this many characters of the recorded error; the title has all of it
   const TAB_ORDER = ['overview', 'clients', 'phasing', 'snapshots'];
-  const TAB_SELECTABLE = ['overview', 'clients', 'snapshots'];   // Phasing is not built yet
+  const TAB_SELECTABLE = ['overview', 'clients', 'phasing', 'snapshots'];
+  const PH_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];   // the Phasing chips: Canceled never enters the tab
   const NO_CLIENT_FILTERS = () => ({ stages: [], ownerId: null, currency: null });
 
   const POPOVER_WIDTH = 240;       // px, as .pr-evo-pop in the stylesheet
@@ -52,7 +53,7 @@
         currencies: [],
         currentYear,
         state: {
-          year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview',
+          year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview', phk: 'proposal', amt: 'eur',
           cview: 'pot',            // the Clients tab's view: 'pot' (By client) | 'owner' (By owner)
           evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
           mov: url.mov === 'year' ? 'year' : 'between',   // the Movements card's view: 'between' | 'year'
@@ -86,6 +87,10 @@
         snapModal: { open: false, label: '', sending: false, error: '', unknown: false },   // Take snapshot (PR-14)
         drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
         potDrawer: { open: false, potId: null },   // POT details (Clients tab); one drawer is open at a time
+        phasing: { cache: {}, loading: false, error: null },   // Phasing tab: the readings by `year|asOf|kind`, the read in flight, its failure
+        phFilter: { stages: [], clientId: '', potId: '' },     // Phasing filters; never in the URL, reset by a year or As of change
+        phFiltersOpen: false,    // tablet: the filter row of the Phasing toolbar is open
+        phUndatedOpen: false,    // the "deals without dates" popover
       };
     },
 
@@ -220,6 +225,72 @@
         const n = this.clientsModel.noPot;
         return n.clientCount + (n.clientCount === 1 ? ' client' : ' clients') + ' without a POT target · '
           + n.dealCount + (n.dealCount === 1 ? ' deal' : ' deals');
+      },
+
+      // ── Phasing tab (js/lib/pipeline-phasing.js) ──
+      phStages() { return PH_STAGES; },
+      phKind() { return this.state.phk === 'project' ? 'project' : 'proposal'; },
+      phKey() { return this.state.year + '|' + this.state.asOf + '|' + this.phKind; },
+      // The reading of the selection in the cache, or null: a reading of another selection is never drawn.
+      phReading() { return this.phasing.cache[this.phKey] || null; },
+      phNoRecording() {
+        return (!!this.asOfSnapshot && this.asOfSnapshot.phasingRecorded === false)
+          || (!!this.phReading && this.phReading.phasingRecorded === false);
+      },
+      // The reading, the deals (clients) and the POTs of this very selection are all in.
+      phReady() {
+        return !!this.phReading && !!this.nowDeals && !this.loading && !!this.clientsPots && this.clientsKey === this.clientsKeyNow;
+      },
+      phRows() {
+        if (!this.phReady) return [];
+        return window.phasingRows({
+          reading: this.phReading, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+        });
+      },
+      phOptions() { return window.phasingFilterOptions(this.phRows, this.phReady ? this.clientsPots.pots : []); },
+      // The filters in force: a Client or POT the rows no longer have (another kind or date) is not applied.
+      phFilterEff() {
+        const f = this.phFilter;
+        const o = this.phOptions;
+        return {
+          stages: f.stages,
+          clientId: f.clientId && o.clients.some(c => c.id === f.clientId) ? f.clientId : '',
+          potId: f.potId && o.pots.some(p => p.id === f.potId) ? f.potId : '',
+        };
+      },
+      phFilterCount() {
+        const f = this.phFilterEff;
+        return (f.stages.length ? 1 : 0) + (f.clientId ? 1 : 0) + (f.potId ? 1 : 0);
+      },
+      phFiltered() { return window.filterPhasing(this.phRows, this.phFilterEff); },
+      // Chip counts: the rows of the Client and POT filters, whatever stages are ticked.
+      phCounts() { return window.phasingStageCounts(window.filterPhasing(this.phRows, { ...this.phFilterEff, stages: [] })); },
+      phClientLabel() {
+        const c = this.phOptions.clients.find(x => x.id === this.phFilterEff.clientId);
+        return c ? c.name : 'All';
+      },
+      phPotLabel() {
+        const p = this.phOptions.pots.find(x => x.id === this.phFilterEff.potId);
+        return p ? p.name : 'All';
+      },
+      phMonths() {
+        if (this.phReading && Array.isArray(this.phReading.months) && this.phReading.months.length) return this.phReading.months;
+        return Array.from({ length: 12 }, (_, i) => this.state.year + '-' + String(i + 1).padStart(2, '0'));
+      },
+      phTotals() { return window.phasingTotalsByCurrency(this.phFiltered, this.phMonths, this.state.amt === 'orig' ? 'orig' : 'eur'); },
+      // The currencies other than EUR of the rows shown: what the footer says was converted at the version rate.
+      phForeign() {
+        return [...new Set(this.phFiltered.map(r => String(r.currency || 'EUR').trim() || 'EUR').filter(c => c !== 'EUR'))].sort();
+      },
+      // Proposals with no phasing at all; unfiltered, a data note about the year and not about the table.
+      phUndated() {
+        if (this.phKind !== 'proposal' || !this.phReady) return [];
+        return window.undatedDeals(this.phRows, this.nowDeals.deals);
+      },
+      // The day the reading is as of: the months before its month are past, its own month is current.
+      phAsOfMonth() {
+        const iso = this.asOfSnapshot ? this.asOfSnapshot.asOf : this.todayIso;
+        return iso ? String(iso).slice(0, 7) : '';
       },
 
       // ── Evolution chart (Spec 4) ──
@@ -374,6 +445,8 @@
       // Module-level state that is not reactive: the request counter, the caches, the last URL asked for.
       this._counter = window.createRequestCounter();
       this._clientsCounter = window.createRequestCounter();   // the POT reads of the Clients tab, apart from load()'s
+      this._phasingCounter = window.createRequestCounter();   // the Phasing reads (tab and, later, the Forecast), apart from load()'s
+      this._phasingToken = 0;            // the token of the latest Phasing selection: a read writes the cache only while it is current
       this._snapshotCache = new Map();   // year -> { snapshots, failedMonthEnd }
       this._readingCache = new Map();    // `${year}|${asOf}` -> { reading, deals }
       this._historyCache = new Map();    // costGridId -> deal history (filled by the drawer)
@@ -403,7 +476,10 @@
       if (!user) return;
       if (!['admin', 'sysadmin'].includes(user.role)) { window.location.href = '/pipeline.html'; return; }
 
-      this._onDocClick = e => { if (this.openMenu && !(e.target.closest && e.target.closest('.pr-menu'))) this.openMenu = null; };
+      this._onDocClick = e => {
+        if (this.openMenu && !(e.target.closest && e.target.closest('.pr-menu'))) this.openMenu = null;
+        this.onPhDocClick(e);
+      };
       this._onKeydown = e => {
         if (e.key !== 'Escape') return;
         if (this.openMenu) { e.preventDefault(); this.closeMenu(true); return; }
@@ -504,7 +580,8 @@
         const e = s.evo || {};
         return {
           year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading,
-          tab: s.tab === 'snapshots' || s.tab === 'clients' ? s.tab : null, cview: s.cview === 'owner' ? 'owner' : null,
+          tab: s.tab === 'snapshots' || s.tab === 'clients' || s.tab === 'phasing' ? s.tab : null, cview: s.cview === 'owner' ? 'owner' : null,
+          phk: s.phk === 'project' ? 'project' : null, amt: s.amt === 'orig' ? 'orig' : null,
           evo: e.view === 'lines' || e.view === 'table' ? e.view : null,
           mix: e.mix ? '1' : null, ondemand: e.onRequest ? '1' : null, lost: e.lost ? '1' : null,
           mov: s.mov === 'year' ? 'year' : null,
@@ -536,6 +613,9 @@
         this.clientsPots = null;   // read again below once this selection is in, if the Clients tab is open
         this.clientsError = null;
         this._clientsCounter.next();   // an answer still on its way belongs to the selection being left
+        this._phasingToken = this._phasingCounter.next();   // the same for the Phasing reads; its cache belongs to the selection too
+        this.phasing = { cache: {}, loading: false, error: null };
+        this.phUndatedOpen = false;
         this.clientsLoading = false;
         try {
           const stored = window.readStoredPipelineYear();
@@ -561,7 +641,7 @@
           // the tab and the Clients view are the user's current ones: selectTab/setClView keep `_lastUrl` up to date
           const keep = this._lastUrl || url;
           const state = window.resolveReportingState({
-            url: { ...url, tab: keep.tab, cview: keep.cview, year, reading: this._userReading || url.reading },
+            url: { ...url, tab: keep.tab, cview: keep.cview, phk: keep.phk, amt: keep.amt, year, reading: this._userReading || url.reading },
             years: yearNumbers, snapshots: snapRes.snapshots, storedYear: stored, currentYear: this.currentYear,
           });
           this.years = years;
@@ -595,6 +675,7 @@
           if (state.mov === 'year') this.loadYearGrid(state.year);
           // the POTs of the Clients tab are asked apart too: their failure never hides the Overview figures
           if (this.state.tab === 'clients') this.loadClients();   // the tab as it is now: it may have been opened during this load
+          if (this.state.tab === 'phasing') this.ensurePhasing();   // the same for Phasing (it also asks for the POTs it needs)
         } catch (e) {
           if (!latest()) return;
           this.error = e;
@@ -618,6 +699,7 @@
         this.failedMonthEnd = null;
         this.state = { ...this.state, year, asOf: 'today', compare: null };
         this.clientFilters = { stages: [], ownerId: null, currency: null };   // the filters belong to the year
+        this.phFilter = { stages: [], clientId: '', potId: '' };
         this.clExpanded = {};
         return this.load({ ...this.currentUrl(), year, asOf: null, compare: null });
       },
@@ -627,6 +709,7 @@
         this.statusMessage = ''; this.retryMessage = '';
         this.closePotDetails(false);
         if (asOf === this.state.asOf) return;
+        this.phFilter = { stages: [], clientId: '', potId: '' };   // the clients and POTs offered belong to the date
         this.state = { ...this.state, asOf, compare: null };
         return this.load({ ...this.currentUrl(), asOf: asOf === 'today' ? null : asOf, compare: null });
       },
@@ -639,7 +722,7 @@
       },
 
       // ── tabs (WAI-ARIA tabs, manual activation) ──
-      // Changes the tab and the URL; Clients reads the POTs of the selection when it does not have them yet. Phasing is not selectable.
+      // Changes the tab and the URL; Clients reads the POTs of the selection when it does not have them yet, Phasing its readings.
       selectTab(tab) {
         if (!TAB_SELECTABLE.includes(tab) || tab === this.state.tab) return;
         this.state = { ...this.state, tab };
@@ -649,6 +732,137 @@
         // While load() runs it reads the POTs itself at its end.
         if (tab === 'clients' && !this.loading
           && (!this.clientsPots || this.clientsKey !== this.clientsKeyNow || this.clientsError)) this.loadClients();
+        if (tab === 'phasing' && !this.loading) this.ensurePhasing();
+      },
+
+      // ── Phasing tab ──
+      // The reading of the selected kind, and the POTs the rows need, are asked once per selection (the cache key is
+      // `year|asOf|kind`). Of overlapping calls only the latest one writes, so a slow answer of a selection left
+      // meanwhile (another As of, Proposal | Project) shows neither its figures nor its failure.
+      async ensurePhasing() {
+        if (this.loading) return;   // load() calls it again once its deals are in
+        const token = this._phasingToken = this._phasingCounter.next();
+        const latest = () => this._phasingCounter.isLatest(token);
+        if (this.phNoRecording) {   // nothing to read, and no clients to join it with
+          this.phasing = { ...this.phasing, loading: false, error: null };
+          return;
+        }
+        if ((!this.clientsPots || this.clientsKey !== this.clientsKeyNow || this.clientsError) && !this.clientsLoading) this.loadClients();
+        if (this.phReading) {
+          this.phasing = { ...this.phasing, loading: false, error: null };
+          return;
+        }
+        this.phasing = { ...this.phasing, loading: true, error: null };
+        try {
+          await this.readPhasing(this.state.asOf, this.phKind);
+          if (!latest()) return;
+          this.phasing = { ...this.phasing, loading: false };
+        } catch (e) {
+          if (!latest()) return;
+          this.phasing = { ...this.phasing, loading: false, error: e || new Error('The phasing could not be loaded.') };
+        }
+      },
+      retryPhasing() { return this.ensurePhasing(); },
+      // One reading of the year of the page, from the cache or one request; the cache is written only while the
+      // selection that asked is still the current one. Returns the answer either way: the caller checks it is current.
+      async readPhasing(asOf, kind) {
+        const year = this.state.year;
+        const key = year + '|' + asOf + '|' + kind;
+        const cached = this.phasing.cache[key];
+        if (cached) return cached;
+        const token = this._phasingToken;
+        const answer = await Api.pipelineReporting.phasing(year, asOf, kind);
+        if (this._phasingCounter.isLatest(token)) this.phasing = { ...this.phasing, cache: { ...this.phasing.cache, [key]: answer } };
+        return answer;
+      },
+      // Proposal | Project and All in EUR | Original currency: the state and the URL; only a kind not read yet asks the server.
+      selectPhasingKind(kind) {
+        if (!['proposal', 'project'].includes(kind) || kind === this.state.phk) return;
+        this.closeMenu(false);
+        this.closePhUndated(false);
+        this.state = { ...this.state, phk: kind };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, phk: kind === 'project' ? 'project' : null };
+        this.syncUrl();
+        this.ensurePhasing();
+      },
+      selectPhasingAmounts(amt) {
+        if (!['eur', 'orig'].includes(amt) || amt === this.state.amt) return;
+        this.state = { ...this.state, amt };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, amt: amt === 'orig' ? 'orig' : null };
+        this.syncUrl();
+      },
+      // The filters of the Phasing tab: local to the page, never in the URL.
+      togglePhStage(stage) {
+        if (!PH_STAGES.includes(stage)) return;
+        const on = this.phFilter.stages;
+        this.phFilter = { ...this.phFilter, stages: on.includes(stage) ? on.filter(s => s !== stage) : PH_STAGES.filter(s => s === stage || on.includes(s)) };
+      },
+      setPhClient(id) { this.phFilter = { ...this.phFilter, clientId: id || '' }; this.closeMenu(true); },
+      setPhPot(id) { this.phFilter = { ...this.phFilter, potId: id || '' }; this.closeMenu(true); },
+      clearPhFilters() { this.phFilter = { stages: [], clientId: '', potId: '' }; },
+      // Cells: the row's amount of the month in the chosen mode, as a whole number without the symbol; the full amount is the title.
+      phAmount(r, month) {
+        const m = r.months && r.months[month];
+        if (!m) return 0;
+        return Number(this.state.amt === 'orig' ? m.amountOriginal : m.amountEur) || 0;
+      },
+      phCurrency(r) { return this.state.amt === 'orig' ? (r.currency || 'EUR') : 'EUR'; },
+      phText(v, code) {
+        return Math.abs(v) < 0.5 ? '—' : window.formatMoney(v, code, this.currencies, { rounded: true, symbol: false });
+      },
+      phTitle(v, code) {
+        return Math.abs(v) < 0.5 ? null : window.formatMoney(v, code, this.currencies);
+      },
+      phCell(r, month) { return this.phText(this.phAmount(r, month), this.phCurrency(r)); },
+      phCellTitle(r, month) { return this.phTitle(this.phAmount(r, month), this.phCurrency(r)); },
+      phRowSum(r) {
+        let total = 0;
+        for (const m of this.phMonths) total += this.phAmount(r, m);
+        return total;
+      },
+      phRowTotal(r) { return this.phText(this.phRowSum(r), this.phCurrency(r)); },
+      phRowTotalTitle(r) { return this.phTitle(this.phRowSum(r), this.phCurrency(r)); },
+      // A Total row (js/lib/pipeline-phasing.js, phasingTotalsByCurrency): `key` is a month or 'total'.
+      phTotalValue(t, key) { return key === 'total' ? t.total : t.months[key] || 0; },
+      phTotalCell(t, key) { return this.phText(this.phTotalValue(t, key), t.currency); },
+      phTotalTitle(t, key) { return this.phTitle(this.phTotalValue(t, key), t.currency); },
+      phTotalLabel(t) {
+        return this.state.amt === 'orig' ? t.currency + ' · ' + t.count + (t.count === 1 ? ' row' : ' rows') : 'all in EUR · rows shown';
+      },
+      phMonthLabel(month) {
+        const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return names[Number(month.slice(5, 7)) - 1] + ' ' + month.slice(2, 4);
+      },
+      phMonthClass(month) {
+        const now = this.phAsOfMonth;
+        return now && month < now ? 'is-past' : now && month === now ? 'is-current' : '';
+      },
+      phFee(d) { return window.formatMoney(d.feeEur, 'EUR', this.currencies, { rounded: true }); },
+      // The name links to the proposal's cost grid version or to the project's reporting, in a new tab.
+      phLink(r) {
+        return r.kind === 'project'
+          ? '/portfolio.html?projectId=' + encodeURIComponent(r.entityId)
+          : '/costgrid.html?cgId=' + encodeURIComponent(r.costGridId) + '&verId=' + encodeURIComponent(r.entityId);
+      },
+      phUndatedLink(d) { return '/costgrid.html?cgId=' + encodeURIComponent(d.costGridId) + '&verId=' + encodeURIComponent(d.versionId); },
+      // The "deals without dates" popover: Esc and a click outside close it, the button gets the focus back.
+      togglePhUndated() {
+        if (this.phUndatedOpen) { this.closePhUndated(true); return; }
+        this.closeMenu(false);
+        this.phUndatedOpen = true;
+      },
+      closePhUndated(focus) {
+        if (!this.phUndatedOpen) return;
+        this.phUndatedOpen = false;
+        if (!focus) return;
+        this.$nextTick(() => {
+          const el = this.$refs.phUndatedBtn;
+          if (el && el.isConnected && el.focus) el.focus();
+        });
+      },
+      onPhDocClick(e) {
+        if (!this.phUndatedOpen) return;
+        if (!(e.target && e.target.closest && e.target.closest('.pr-ph-undated'))) this.closePhUndated(false);
       },
 
       // ── Clients tab ──
@@ -866,6 +1080,7 @@
       },
       // Esc: the popover first; on a phone the sheet too (a pinned region on a wide screen is closed by its ✕)
       onEscape(e) {
+        if (this.phUndatedOpen) { e.preventDefault(); this.closePhUndated(true); return; }
         // A drawer closes on Esc even when the focus has left it (a click on plain text puts it on the body).
         if (this.potDrawer.open) { e.preventDefault(); this.closePotDetails(true); return; }
         if (this.drawer.open) { e.preventDefault(); this.closeDeal(); return; }
@@ -1124,7 +1339,7 @@
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
-            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn', clstage: 'clStageBtn', clowner: 'clOwnerBtn', clcur: 'clCurBtn' };
+            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn', clstage: 'clStageBtn', clowner: 'clOwnerBtn', clcur: 'clCurBtn', phclient: 'phClientBtn', phpot: 'phPotBtn' };
             const btn = this.$refs[refs[name] || 'asOfBtn'];
             if (btn) btn.focus();
           });
