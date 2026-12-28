@@ -115,6 +115,7 @@ test('daysInStage: calendar days in Rome, never negative, DST-safe, not recorded
   assert.deepEqual(daysInStage('2026-03-27T12:00:00Z', '2026-03-30'), { day: '2026-03-27', days: 3, recorded: true });
   // 23:30Z on the 1st is already the 2nd in Rome
   assert.deepEqual(daysInStage('2026-12-01T23:30:00Z', '2026-12-02'), { day: '2026-12-02', days: 0, recorded: true });
+  assert.deepEqual(daysInStage('2026-11-30T23:30:00Z', '2026-12-01'), { day: '2026-12-01', days: 0, recorded: true });
   assert.equal(daysInStage('2026-12-05T10:00:00Z', '2026-12-01').days, 0);
   assert.deepEqual(daysInStage(null, '2026-12-01'), { day: null, days: null, recorded: false });
 });
@@ -125,6 +126,8 @@ test('stageEvents: snapshots with only the pipeline (no structure) give events w
     row('v1', 2, 'update', 'Expected', undefined),
   ]);
   assert.equal(ev.length, 2);
-  assert.ok(ev.every((e) => (e.feeBefore === undefined || e.feeBefore === 0) && (e.feeAfter === undefined || e.feeAfter === 0)));
-  assert.equal(ev.find((e) => e.type === 'stage').feeAfter, 0);
+  const stage = ev.find((e) => e.type === 'stage');
+  assert.equal(stage.feeBefore, 0);
+  assert.equal(stage.feeAfter, 0);
+  assert.equal(ev.find((e) => e.type === 'versionCreated').fee, 0);
 });
