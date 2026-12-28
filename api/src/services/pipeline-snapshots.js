@@ -216,16 +216,26 @@ async function readDeals({ year, snapshotId }, db = pool) {
 }
 
 // The projects of a pipeline year, as they are today: with a client, linked (projects.cg_version_id or a
-// cg_version_projects row) to a version of that year, any status, once each, by code then name.
+// cg_version_projects row) to a version of that year, any status, once each, by code then name. Each carries the
+// ids of the versions of that year it is linked to (both links, once each, sorted) and its programme, if any.
 async function readYearProjects(year) {
   const { rows } = await query(
-    `SELECT p.id, p.code, p.name, p.status, p.client_id FROM projects p
+    `SELECT p.id, p.code, p.name, p.status, p.client_id, p.program_id, pg.name AS program_name,
+            ARRAY(SELECT DISTINCT v.id FROM cost_grid_versions v
+                  WHERE v.pipeline_year = $1
+                    AND (v.id = p.cg_version_id
+                         OR EXISTS (SELECT 1 FROM cg_version_projects l WHERE l.project_id = p.id AND l.cost_grid_version_id = v.id))
+                  ORDER BY v.id) AS version_ids
+     FROM projects p LEFT JOIN programs pg ON pg.id = p.program_id
      WHERE p.client_id IS NOT NULL AND (
        EXISTS (SELECT 1 FROM cost_grid_versions v WHERE v.id = p.cg_version_id AND v.pipeline_year = $1)
        OR EXISTS (SELECT 1 FROM cg_version_projects l JOIN cost_grid_versions v ON v.id = l.cost_grid_version_id
                   WHERE l.project_id = p.id AND v.pipeline_year = $1))
      ORDER BY p.code NULLS LAST, p.name, p.id`, [year]);
-  return rows.map((r) => ({ id: r.id, code: r.code, name: r.name, status: r.status, clientId: r.client_id }));
+  return rows.map((r) => ({
+    id: r.id, code: r.code, name: r.name, status: r.status, clientId: r.client_id, versionIds: r.version_ids,
+    programId: r.program_id || null, programName: r.program_id ? r.program_name : null,
+  }));
 }
 
 // How long each deal has been in its stage at asOfIso: one change-log query for the versions of the deals, the

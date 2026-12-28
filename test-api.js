@@ -1324,11 +1324,21 @@ async function testDealHistory() {
           ok(mine.length === 1 && mine[0].code === 'ZZ-SNP-1' && mine[0].clientId === clientId && typeof mine[0].name === 'string' && 'status' in mine[0]
             && p0?.clientGroups?.[clientId] === gA.data.id,
             `SNP-29 the project appears once with its client, and the client has the group of today (got ${JSON.stringify(mine)})`);
-          const pr0 = await generateIn(cgId, vId, { name: `__test_snp_p9_${Date.now()}__`, code: 'AA-SNP-0', clientId });
+          // Both links to the same version: that version is in versionIds once; no programme: both null.
+          ok(JSON.stringify(mine[0]?.versionIds) === JSON.stringify([vId]) && mine[0]?.programId === null && mine[0]?.programName === null,
+            `SNP-29 versionIds holds the version once for a project with both links, and no programme reads null (got ${JSON.stringify(mine[0])})`);
+          const prgId = '__test_snp_prg_' + Date.now();
+          const prgName = '__test snp programme__';
+          const prg = await api('POST', '/api/programs', { id: prgId, name: prgName }, adminCookie);
+          if (prg.status === 201) later('DELETE', `/api/programs/${prgId}`);
+          const pr0 = await generateIn(cgId, vId, { name: `__test_snp_p9_${Date.now()}__`, code: 'AA-SNP-0', clientId, programId: prgId });
           if (pr0.data?.id) later('DELETE', `/api/projects/${pr0.data.id}`);
           const ids = ((await q(potsPath('today'))).data?.projects || []).map(p => p.id);
           ok(pr0.status === 201 && ids.indexOf(pr0.data?.id) >= 0 && ids.indexOf(pr0.data?.id) < ids.indexOf(prId),
             `SNP-29 projects are ordered by code (got ${pr0.status} ${JSON.stringify(ids)})`);
+          const withPrg = ((await q(potsPath('today'))).data?.projects || []).find(p => p.id === pr0.data?.id);
+          ok(prg.status === 201 && withPrg?.programId === prgId && withPrg?.programName === prgName,
+            `SNP-29 a project of a programme carries programId and programName (got ${prg.status} ${JSON.stringify(withPrg)})`);
           const snapProjects = (await q(potsPath(snapP.data.id))).data?.projects || [];
           ok(snapProjects.some(p => p.id === prId), 'SNP-29 a snapshot reading shows the projects as they are today');
 
@@ -1383,7 +1393,8 @@ async function testDealHistory() {
             if (mv?.length) {
               const r83b = (await q(potsPath('today'))).data;
               const r91 = (await q(potsPath('today', y3))).data;
-              ok(!(r83b?.projects || []).some(p => p.id === prId) && (r91?.projects || []).filter(p => p.id === prId).length === 1,
+              ok(!(r83b?.projects || []).some(p => p.id === prId) && (r91?.projects || []).filter(p => p.id === prId).length === 1
+                && JSON.stringify((r91?.projects || []).find(p => p.id === prId)?.versionIds) === JSON.stringify([vId]),
                 `SNP-32 the proposal moved to ${y3}: its project is in the ${y3} reading once, and no longer in ${year} (got ${JSON.stringify(r91?.projects)})`);
               await sql('UPDATE cost_grid_versions SET pipeline_year = $2 WHERE id = $1', [vId, year]);
             }
