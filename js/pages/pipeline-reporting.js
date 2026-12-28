@@ -1125,7 +1125,7 @@
         if (name.startsWith('clproj:')) this.clMenuStyle = { top: '0px', left: '0px', opacity: 0 };
         this.$nextTick(() => {
           if (name.startsWith('clproj:') && !this.phone) this.placeClMenu(this._menuOpener);
-          const box = this.$el.querySelector('.pr-listbox');
+          const box = document.querySelector('.pr-listbox');
           const target = box && (box.querySelector('.pr-option.is-selected') || box.querySelector('.pr-option'));
           if (target) target.focus({ preventScroll: true });
         });
@@ -1133,7 +1133,7 @@
       // The Linked projects menu of the table is position: fixed (the card and its scroll area would clip an absolute one):
       // under the opener, right edges aligned, above it when there is no room below, kept inside the window.
       placeClMenu(opener) {
-        const box = this.$el.querySelector('.pr-listbox');
+        const box = document.querySelector('.pr-listbox');
         if (!box || !opener) return;
         const r = opener.getBoundingClientRect();
         const w = box.offsetWidth || 320;

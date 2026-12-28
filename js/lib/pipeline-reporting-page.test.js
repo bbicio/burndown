@@ -2464,6 +2464,11 @@ describe('pipeline-reporting.html Clients tab, POT actions, Linked projects, Day
     expect(btn[0]).toContain('@keydown.space.stop');
   });
 
+  it('gives the truncated name and sub line of a POT row of the table their full text as title', () => {
+    expect(potRow).toContain('<span class="pr-cl-title" :title="r.name">{{ r.name }}</span>');
+    expect(potRow).toContain('<span class="pr-cl-sub-line" :title="r.sub">{{ r.sub }}</span>');
+  });
+
   it('draws the Linked projects menu as a listbox of links to the project reporting, text only', () => {
     const menu = potRow.slice(potRow.indexOf('role="listbox"'));
     expect(potRow).toContain("<div v-if=\"openMenu === 'clproj:' + r.potId\" class=\"pr-listbox\"");
@@ -2600,6 +2605,21 @@ describe('pipeline-reporting Clients tab, POT actions behaviour', () => {
     expect(s.top).toBe('394px');
   });
 
+  it('places the menu when the app root is not an element, as with the fragment root of the page', () => {
+    const ctx = instance({ $el: document.createComment('') });
+    const btn = document.createElement('button');
+    btn.getBoundingClientRect = () => ({ top: 100, bottom: 130, right: 900, left: 800 });
+    const box = document.createElement('div');
+    box.className = 'pr-listbox';
+    Object.defineProperty(box, 'offsetHeight', { value: 200 });
+    Object.defineProperty(box, 'offsetWidth', { value: 320 });
+    document.body.append(btn, box);
+    ctx.toggleMenu('clproj:p9', { currentTarget: btn });
+    expect(ctx.clMenuStyle.opacity).toBeUndefined();
+    expect(ctx.clMenuStyle.top).toBe('136px');
+    expect(ctx.clMenuStyle.left).toBe('580px');
+  });
+
   it('keeps the menu inside the window and starts hidden until placed', () => {
     expect(placed({ top: 100, bottom: 130, right: 100, left: 20 }, 100).left).toBe('8px');
     const ctx = instance();
@@ -2696,6 +2716,7 @@ describe('pipeline-reporting.html POT details drawer source', () => {
     expect(drawer).toContain('Gap to target');
     expect(drawer).toContain('Over target');
     expect(drawer).toContain('Proposals · {{ potDrawerModel.proposals.length }}');
+    expect(drawer).toContain('<section v-if="potDrawerModel.kind !== \'special\'" class="pr-pot-props" aria-label="Proposals">');
     expect(drawer).toMatch(/<a :href="p\.href" target="_blank" rel="noopener" title="Open in the cost grid">\{\{ p\.name \}\}<\/a>/);
     expect(drawer).toContain('Target history');
     expect(drawer).toContain('{{ h.fromText }} → {{ h.toText }}');

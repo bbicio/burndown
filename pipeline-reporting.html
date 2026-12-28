@@ -882,11 +882,11 @@
                         <span class="pr-cl-chev" aria-hidden="true"><ph-icon name="chevron-right" :size="12"></ph-icon></span>
                         <span class="pr-cl-who">
                           <span class="pr-cl-line">
-                            <span class="pr-cl-title">{{ r.name }}</span>
+                            <span class="pr-cl-title" :title="r.name">{{ r.name }}</span>
                             <span class="pr-cl-kind" :class="r.kind === 'group' ? 'is-group' : 'is-client'">{{ r.kind === 'group' ? 'Group' : 'Client' }}</span>
                             <span v-for="cur in r.currencies" :key="cur" class="pr-cl-cur" title="Proposal currency · converted at the version exchange rate">{{ cur }}</span>
                           </span>
-                          <span class="pr-cl-sub-line">{{ r.sub }}</span>
+                          <span class="pr-cl-sub-line" :title="r.sub">{{ r.sub }}</span>
                         </span>
                       </button>
                     </th>
@@ -1325,7 +1325,7 @@
           </template>
         </section>
 
-        <section class="pr-pot-props" aria-label="Proposals">
+        <section v-if="potDrawerModel.kind !== 'special'" class="pr-pot-props" aria-label="Proposals">
           <span class="pr-lbl pr-dh-tl-head">Proposals · {{ potDrawerModel.proposals.length }}</span>
           <p v-if="potDrawerModel.proposals.length === 0" class="pr-dh-empty">No proposals in this POT.</p>
           <ul v-else class="pr-pot-list">
