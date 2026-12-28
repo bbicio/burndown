@@ -529,6 +529,7 @@
         this._lastUrl = url;
         this.loading = true;
         this.error = null;
+        this.closePotDetails(false);   // a reload of the same selection would otherwise leave the drawer open over new figures
         this.now = this.then = this.nowDeals = this.thenDeals = this.todayReading = null;
         this.expanded = {};
         this.clExpanded = {};
@@ -865,6 +866,9 @@
       },
       // Esc: the popover first; on a phone the sheet too (a pinned region on a wide screen is closed by its ✕)
       onEscape(e) {
+        // A drawer closes on Esc even when the focus has left it (a click on plain text puts it on the body).
+        if (this.potDrawer.open) { e.preventDefault(); this.closePotDetails(true); return; }
+        if (this.drawer.open) { e.preventDefault(); this.closeDeal(); return; }
         if (this.hoverDetail) { this.hideHover(); return; }
         if (this.phone && this.pinnedDetail) { e.preventDefault(); this.closeDetail(); }
       },
@@ -1108,7 +1112,6 @@
       toggleMenu(name, ev) {
         if (this.openMenu === name) { this.closeMenu(true); return; }
         this.openMenu = name;
-        this._menuOpener = ev && ev.currentTarget ? ev.currentTarget : null;
         this.$nextTick(() => {
           // Only one .pr-listbox exists at a time, so a document-wide query finds the open menu.
           const box = document.querySelector('.pr-listbox');

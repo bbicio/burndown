@@ -215,9 +215,10 @@ async function readDeals({ year, snapshotId }, db = pool) {
   return rows.map(dealOf);
 }
 
-// The projects of a pipeline year, as they are today: with a client, linked (projects.cg_version_id or a
-// cg_version_projects row) to a version of that year, any status, once each, by code then name. Each carries the
-// ids of the versions of that year it is linked to (both links, once each, sorted) and its programme, if any.
+// The projects of a pipeline year, as they are today: linked (projects.cg_version_id or a
+// cg_version_projects row) to a version of that year, with or without a client, any status, once each, by code then
+// name. Each carries the ids of the versions of that year it is linked to (both links, once each, sorted) and its
+// program, if any.
 async function readYearProjects(year) {
   const { rows } = await query(
     `SELECT p.id, p.code, p.name, p.status, p.client_id, p.program_id, pg.name AS program_name,
@@ -227,7 +228,7 @@ async function readYearProjects(year) {
                          OR EXISTS (SELECT 1 FROM cg_version_projects l WHERE l.project_id = p.id AND l.cost_grid_version_id = v.id))
                   ORDER BY v.id) AS version_ids
      FROM projects p LEFT JOIN programs pg ON pg.id = p.program_id
-     WHERE p.client_id IS NOT NULL AND (
+     WHERE (
        EXISTS (SELECT 1 FROM cost_grid_versions v WHERE v.id = p.cg_version_id AND v.pipeline_year = $1)
        OR EXISTS (SELECT 1 FROM cg_version_projects l JOIN cost_grid_versions v ON v.id = l.cost_grid_version_id
                   WHERE l.project_id = p.id AND v.pipeline_year = $1))
@@ -260,7 +261,7 @@ async function readStageSince(deals, asOfIso, snapshotId) {
 }
 
 // The POTs of a year with the target in force at asOfIso (a snapshot's date; Today reads the amount) and their
-// target history up to that date, the group of today of every client among the deals and projects of that date,
+// target history up to that date, the group of today of every client among the deals of that date,
 // the year's projects and the days each deal has been in its stage (specs 2026-12-23-pipeline-reporting-c6a-clients
 // §3 and 2026-12-28-pipeline-reporting-c6b-pot-actions §3).
 async function readPotsAt({ year, snapshotId, asOfIso }) {
@@ -318,7 +319,7 @@ async function readPotsAt({ year, snapshotId, asOfIso }) {
   pots.sort((a, b) => a.name.localeCompare(b.name));
   const deals = await readDeals({ year, snapshotId });
   const projects = await readYearProjects(year);
-  const clientIds = [...new Set([...deals.map((d) => d.clientId), ...projects.map((p) => p.clientId)].filter(Boolean))];
+  const clientIds = [...new Set(deals.map((d) => d.clientId).filter(Boolean))];
   const clientGroups = {};
   if (clientIds.length) {
     const { rows } = await query('SELECT id, group_id FROM clients WHERE id = ANY($1::uuid[])', [clientIds]);

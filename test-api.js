@@ -1342,7 +1342,14 @@ async function testDealHistory() {
           const snapProjects = (await q(potsPath(snapP.data.id))).data?.projects || [];
           ok(snapProjects.some(p => p.id === prId), 'SNP-29 a snapshot reading shows the projects as they are today');
 
-          // SNP-30 a group POT leaves out the client that has its own POT; the project of a member without one is in clientGroups.
+          // SNP-29 a project linked to the version but without a client is listed too (clientId null).
+          const prNc = await generateIn(cgId, vId, { name: `__test_snp_nc_${Date.now()}__`, code: 'ZZ-SNP-NC' });
+          if (prNc.data?.id) later('DELETE', `/api/projects/${prNc.data.id}`);
+          const noClient = ((await q(potsPath('today'))).data?.projects || []).find(p => p.id === prNc.data?.id);
+          ok(prNc.status === 201 && !!noClient && noClient.clientId === null && JSON.stringify(noClient.versionIds) === JSON.stringify([vId]),
+            `SNP-29 a project without a client is in the reading with clientId null (got ${prNc.status} ${JSON.stringify(noClient)})`);
+
+          // SNP-30 a group POT leaves out the client that has its own POT.
           const pg = (p0?.pots || []).find(p => p.id === potG.data.id);
           ok(JSON.stringify(pg?.memberNames) === JSON.stringify([c2.data?.name]),
             `SNP-30 group A has both clients, its POT lists the one without its own POT (got ${JSON.stringify(pg?.memberNames)})`);
@@ -1381,8 +1388,8 @@ async function testDealHistory() {
             const r83 = (await q(potsPath('today'))).data;
             const r90 = (await q(potsPath('today', y2))).data;
             ok(!(r83?.projects || []).some(p => p.id === pr2Id) && (r90?.projects || []).some(p => p.id === pr2Id)
-              && !(r90?.projects || []).some(p => p.id === prId) && r90?.clientGroups?.[c2.data?.id] === gA.data.id,
-              `SNP-31 each year reads its own projects, and the client of a project is in clientGroups (got ${JSON.stringify(r90?.projects)} | ${JSON.stringify(r90?.clientGroups)})`);
+              && !(r90?.projects || []).some(p => p.id === prId),
+              `SNP-31 each year reads its own projects (got ${JSON.stringify(r90?.projects)})`);
 
             // SNP-32 a proposal moved to another year takes its project along. No API route changes an existing
             // version's pipeline_year today, so the test writes it directly (the read rule: the version's current year).

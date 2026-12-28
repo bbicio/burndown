@@ -653,7 +653,7 @@ describe('pipeline-reporting deal list of an upcoming year', () => {
         _counter: { next: () => 1, isLatest: () => true }, _clientsCounter: { next: () => 1, isLatest: () => true }, years: [{ year, id: 'y' }], currencies: [{ code: 'EUR' }], snapshots: [], targets: {}, currentYear: 2026,
         getSnapshots: async () => ({ snapshots: [], failedMonthEnd: null }), getTargets: async () => [],
         getReading: async (y, a) => ({ reading: reading(a === 'today' ? '2026-12-22' : '2026-11-30'), deals: { deals: [deal('a', 'Alpha', 'SIP', 1)] } }),
-        syncUrl() {}, loadYearGrid() {}, todayIso: null, expanded: {},
+        syncUrl() {}, loadYearGrid() {}, closePotDetails() {}, todayIso: null, expanded: {},
         get upcoming() { return window.isUpcomingYear(this.state.year, this.todayIso); },
       };
       try { await opts.methods.load.call(ctx, { year, asOf: null, compare: 's1' }); } finally {
@@ -745,7 +745,7 @@ describe('pipeline-reporting Evolution column detail behaviour', () => {
     return o;
   };
   function instance(extra = {}) {
-    const ctx = { hoverDetail: null, pinnedDetail: null, phone: false, potDrawer: { open: false, potId: null }, $refs: {}, $nextTick: (f) => f() };
+    const ctx = { hoverDetail: null, pinnedDetail: null, phone: false, potDrawer: { open: false, potId: null }, drawer: { open: false }, $refs: {}, $nextTick: (f) => f() };
     for (const [k, f] of Object.entries(opts.methods)) ctx[k] = f.bind(ctx);
     return Object.assign(ctx, extra);   // the test's own stubs replace the page's methods
   }
@@ -821,6 +821,20 @@ describe('pipeline-reporting Evolution column detail behaviour', () => {
     ctx.phone = true;
     ctx.onEscape(e);
     expect(ctx.pinnedDetail).toBeNull();
+  });
+
+  it('the document Esc handler closes an open POT drawer or Deal history drawer even with the focus outside it', () => {
+    const origin = document.createElement('button');
+    document.body.appendChild(origin);
+    const pot = instance({ potDrawer: { open: true, potId: 'p1' }, _potOrigin: origin });
+    const e = { key: 'Escape', preventDefault: vi.fn() };
+    pot.onEscape(e);
+    expect(pot.potDrawer.open).toBe(false);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(document.activeElement).toBe(origin);
+    const deal = instance({ drawer: { open: true, loading: false, error: '', costGridId: 'x', answer: null }, _dealToken: 0 });
+    deal.onEscape({ key: 'Escape', preventDefault: vi.fn() });
+    expect(deal.drawer.open).toBe(false);
   });
 
   it('closeDetail clears the pin and returns the focus to the shape that opened it', () => {
@@ -2064,7 +2078,9 @@ describe('pipeline-reporting Clients tab behaviour', () => {
       _counter: window.createRequestCounter(), _snapshotCache: new Map(), _readingCache: new Map(), currentYear: 2026,
       years: [], snapshots: [], targets: {}, expanded: {}, loadYearGrid: vi.fn(), statusMessage: '', retryMessage: '', pinnedDetail: null, hoverDetail: null,
     });
+    ctx.potDrawer = { open: true, potId: 'p1' };
     await ctx.load({ year: 2026, tab: 'clients' });
+    expect(ctx.potDrawer.open).toBe(false);   // a reload closes the POT drawer
     expect(ctx.state.tab).toBe('clients');
     expect(apiStub.pipelineReporting.pots).toHaveBeenCalledTimes(1);
     expect(apiStub.pipelineReporting.pots).toHaveBeenLastCalledWith(2026, 'today');
