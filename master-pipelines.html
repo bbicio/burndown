@@ -95,7 +95,7 @@
     .mdp-tick-label { position: absolute; top: -14px; right: -14px; font-size: 11px; font-weight: var(--weight-bold); color: var(--brand-navy); white-space: nowrap; }
     .mdp-tick-target { background: var(--brand-magenta); }
     .mdp-tick-target .mdp-tick-label { top: auto; bottom: -16px; right: -14px; color: var(--brand-magenta); }
-    .mdp-sum-progress .mdp-track { padding-bottom: 16px; }
+    .mdp-sum-progress .mdp-track { padding-bottom: 16px; margin-bottom: 20px; }
     .mdp-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
     .mdp-legend b { color: var(--brand-navy); margin-left: 4px; }
     .mdp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
@@ -269,12 +269,25 @@
     .mdp-pcard-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-4); border-top: 1px solid var(--border-light); }
     .mdp-pot-card-m { padding: var(--space-3) var(--space-4); }
     .mdp-pot-card-m .mdp-pcard-top, .mdp-pot-card-m .mdp-pcard-body { padding-left: 0; padding-right: 0; }
+    .mdp-pot-table td.is-num { white-space: nowrap; }
+    @media (min-width: 1280px) and (max-width: 1599.98px) {
+      .mdp-list-table th, .mdp-list-table td, .mdp-pot-table th, .mdp-pot-table td { padding-left: var(--space-2); padding-right: var(--space-2); }
+      .mdp-list-table .mdp-ach, .mdp-pot-table .mdp-ach { min-width: 120px; }
+      .mdp-list-table .mdp-bar, .mdp-pot-table .mdp-bar { min-width: 90px; }
+      .mdp-pot-table .mdp-name-cell { max-width: 220px; }
+      .mdp-col-pots, .mdp-col-ca { display: none; }
+    }
     .mdp-act-wide { display: inline-flex; }
     .mdp-wt-inline { display: none; }
     @media (max-width: 1279.98px) {
       .mdp-col-pot, .mdp-col-wt, .mdp-act-wide { display: none; }
       .mdp-wt-inline { display: block; }
       .mdp-pot-inline { display: block; }
+      .mdp-menu-narrow { display: list-item; }
+    }
+    @media (min-width: 1280px) and (max-width: 1439.98px) {
+      .mdp-col-pot, .mdp-col-wt, .mdp-act-wide { display: none; }
+      .mdp-wt-inline, .mdp-pot-inline { display: block; }
       .mdp-menu-narrow { display: list-item; }
     }
     @media (min-width: 1024px) and (max-width: 1279.98px) {
