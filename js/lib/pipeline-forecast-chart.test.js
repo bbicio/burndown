@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildForecastChart, forecastBox } from './pipeline-forecast-chart.js';
+import { buildForecastChart, buildSoldPlannedChart, forecastBox } from './pipeline-forecast-chart.js';
 import { formatMoney, formatMoneyCompact } from './money.js';
 
 const C = [{ code: 'EUR', symbol: '€', locale: 'it-IT' }];
@@ -140,5 +140,68 @@ describe('buildForecastChart box', () => {
     const c = build(series({ lines: [], main: { label: 'As of Dec 29', closedUntil: null, points: flat(0) } }));
     expect(c.yTicks.length).toBeGreaterThan(0);
     for (const p of c.points) expect(Number.isFinite(p.y)).toBe(true);
+  });
+});
+
+describe('buildSoldPlannedChart', () => {
+  const money = (n) => formatMoney(n, 'EUR', C, { rounded: true });
+  const mk = (proposalsMonthly, projectsMonthly, mode = 'cumulative') => {
+    let ap = 0;
+    let aj = 0;
+    return {
+      months: MONTHS.map((month, i) => {
+        const pm = proposalsMonthly[i];
+        const jm = projectsMonthly[i];
+        ap += pm;
+        aj += jm;
+        const proposals = mode === 'monthly' ? pm : ap;
+        const projects = mode === 'monthly' ? jm : aj;
+        return { month, proposals, projects, proposalsMonth: pm, projectsMonth: jm, difference: projects - proposals };
+      }),
+      totals: { proposals: ap, projects: aj, difference: aj - ap },
+    };
+  };
+  const z = Array(12).fill(0);
+  const sold = (s, o = {}) => buildSoldPlannedChart({ series: s, width: 1000, height: 170, currencies: C, asOfMonth: '2027-03', ...o });
+
+  it('scales Y on the larger of the two series and draws two paths', () => {
+    const c = sold(mk([100000, 0, ...z.slice(2)], [0, 0, 900000, ...z.slice(3)]));
+    expect(c.yTicks[c.yTicks.length - 1].label).toBe(compact(1000000));
+    expect(c.yTicks[0].label).toBe(compact(0));
+    expect(c.lines.map((l) => l.key)).toEqual(['proposals', 'projects']);
+    for (const l of c.lines) expect(nums(l.d)).toHaveLength(2 * 12);
+    expect(c.lines[0].d.startsWith('M')).toBe(true);
+  });
+
+  it('marks the months before asOfMonth as past', () => {
+    const c = sold(mk(z, z));
+    expect(c.months.map((m) => m.past)).toEqual([true, true, false, false, false, false, false, false, false, false, false, false]);
+    expect(c.months).toHaveLength(12);
+    expect(sold(mk(z, z), { asOfMonth: null }).months.every((m) => !m.past)).toBe(true);
+  });
+
+  it('writes the aria-label with the month and the cumulative value in Cumulative', () => {
+    const c = sold(mk([10, 20, ...z.slice(2)], [5, 0, ...z.slice(2)]));
+    const feb = c.months[1];
+    expect(feb.ariaLabel).toBe('Feb 2027 · Proposals ' + money(20) + ' (cumulative ' + money(30) + ') · Projects ' + money(0) + ' (cumulative ' + money(5) + ') · Difference ' + money(-20) + ' (cumulative ' + money(-25) + ')');
+    expect(feb.title).toBe(feb.ariaLabel);
+  });
+
+  it('writes the month value only in Monthly', () => {
+    const c = sold(mk([10, 20, ...z.slice(2)], [5, 0, ...z.slice(2)], 'monthly'));
+    expect(c.months[1].ariaLabel).toBe('Feb 2027 · Proposals ' + money(20) + ' · Projects ' + money(0) + ' · Difference ' + money(-20));
+  });
+
+  it('shares the box and margins of the Forecast and stays inside it under 480px', () => {
+    const c = sold(mk(Array(12).fill(1000), Array(12).fill(2000)), { width: 320 });
+    expect(c.box).toEqual(forecastBox(320, 170));
+    expect(c.box.left).toBe(46);
+    const inside = (x, y) => x >= 0 && x <= 320 && y >= 0 && y <= 170;
+    for (const l of c.lines) {
+      const n = nums(l.d);
+      for (let i = 0; i < n.length; i += 2) expect(inside(n[i], n[i + 1])).toBe(true);
+    }
+    for (const m of c.months) { expect(m.x).toBeGreaterThanOrEqual(c.box.left); expect(m.x + m.w).toBeLessThanOrEqual(c.box.right + 0.2); }
+    expect(c.xLabels.map((t) => t.label)[0]).toBe('Jan');
   });
 });

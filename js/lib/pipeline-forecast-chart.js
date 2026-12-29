@@ -71,7 +71,42 @@ export function buildForecastChart({ series, width, height, currencies }) {
   return { width: box.width, height: box.height, box, xTicks, yTicks, lines, mainSolidPath, mainDashedPath, points, note };
 }
 
+// Sold vs planned: two lines (Proposals, Projects) over the year's months, on the Forecast's box and margins. The input
+// is the answer of `soldVsPlannedSeries` (pipeline-phasing.js); months before `asOfMonth` ('YYYY-MM') are `past`.
+// Each month also carries a full-height hover band (x, w) and the text of its aria-label / title: in Cumulative the
+// month's own value is followed by "(cumulative …)", in Monthly the month's value alone.
+export function buildSoldPlannedChart({ series, width, height, currencies, asOfMonth }) {
+  const box = forecastBox(width, height);
+  const months = series.months;
+  const slot = (box.right - box.left) / months.length;
+  const xOf = (i) => round1(box.left + slot * (i + 0.5));
+  const compact = (n) => formatMoneyCompact(n, 'EUR', currencies);
+  const money = (n) => formatMoney(n, 'EUR', currencies, { rounded: true });
+
+  let maxVal = 0;
+  for (const m of months) maxVal = Math.max(maxVal, Number(m.proposals) || 0, Number(m.projects) || 0);
+  const max = niceMax(maxVal * 1.1);
+  const yOf = (v) => round1(Math.min(box.bottom, Math.max(box.top, box.bottom - (v || 0) * (box.bottom - box.top) / max)));
+  const yTicks = scaleTicks({ mix: false, max, box, compact }).map((t) => ({ y: round1(t.y), label: t.label }));
+  const xLabels = months.map((m, i) => ({ x: xOf(i), label: MONTH_NAMES[Number(m.month.slice(5, 7)) - 1] }));
+
+  const line = (key) => ({ key, d: pathOf(months.map((m, i) => ({ x: xOf(i), y: yOf(Number(m[key]) || 0) }))) });
+  const cumulative = months.some((m) => m.proposals !== m.proposalsMonth || m.projects !== m.projectsMonth);
+  const part = (label, monthly, point) => label + ' ' + money(monthly) + (cumulative ? ' (cumulative ' + money(point) + ')' : '');
+
+  const cols = months.map((m, i) => {
+    const text = MONTH_NAMES[Number(m.month.slice(5, 7)) - 1] + ' ' + m.month.slice(0, 4)
+      + ' · ' + part('Proposals', m.proposalsMonth, m.proposals)
+      + ' · ' + part('Projects', m.projectsMonth, m.projects)
+      + ' · ' + part('Difference', m.projectsMonth - m.proposalsMonth, m.difference);
+    return { month: m.month, x: round1(box.left + slot * i), w: round1(slot), past: !!asOfMonth && m.month < asOfMonth, ariaLabel: text, title: text };
+  });
+
+  return { width: box.width, height: box.height, box, yTicks, xLabels, lines: [line('proposals'), line('projects')], months: cols };
+}
+
 if (typeof window !== 'undefined') {
   window.forecastBox = forecastBox;
   window.buildForecastChart = buildForecastChart;
+  window.buildSoldPlannedChart = buildSoldPlannedChart;
 }

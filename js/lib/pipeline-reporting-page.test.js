@@ -3008,7 +3008,7 @@ describe('pipeline-reporting.html Phasing tab source', () => {
   });
 
   it('loads the Forecast module before the page script, without a new bump of the page script or its stylesheet', () => {
-    const mod = raw.indexOf('<script type="module" src="js/lib/pipeline-forecast-chart.js?v=1"></script>');
+    const mod = raw.indexOf('<script type="module" src="js/lib/pipeline-forecast-chart.js?v=2"></script>');
     expect(mod).toBeGreaterThan(-1);
     expect(mod).toBeLessThan(raw.indexOf('js/pages/pipeline-reporting.js?v=18'));
     expect(raw).toContain('css/pipeline-reporting.css?v=15');
