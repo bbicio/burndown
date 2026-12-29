@@ -3017,7 +3017,7 @@ describe('pipeline-reporting.html Phasing tab source', () => {
     expect(card).not.toContain('v-html');
   });
 
-  it('loads the Forecast module before the page script, without a new bump of the page script or its stylesheet', () => {
+  it('loads the Forecast module before the page script, at the page script and stylesheet versions of this cycle', () => {
     const mod = raw.indexOf('<script type="module" src="js/lib/pipeline-forecast-chart.js?v=2"></script>');
     expect(mod).toBeGreaterThan(-1);
     expect(mod).toBeLessThan(raw.indexOf('js/pages/pipeline-reporting.js?v=19'));
@@ -3840,8 +3840,13 @@ describe('pipeline-reporting Total / Weighted across the tabs (behaviour)', () =
     });
     expect(ctx.phNoRecording).toBe(true);
     expect(ctx.phWeights).toBeNull();
-    const html = readFileSync('pipeline-reporting.html', 'utf8');
-    expect(html.indexOf('This snapshot has no phasing recorded.')).toBeLessThan(html.indexOf('{{ phWeightsNote }}'));
+    const html = readFileSync('pipeline-reporting.html', 'utf8').replace(/\r\n/g, '\n');
+    const at = html.indexOf('v-else-if="phNoRecording && !error"');
+    const section = html.slice(at, html.indexOf('<!-- a read failed: no numbers -->', at));
+    expect(at).toBeGreaterThan(-1);
+    expect(section).toContain('This snapshot has no phasing recorded.');
+    expect(section).not.toContain('phWeightsNote');
+    expect(section).not.toContain('phWeights');
   });
 
   it('Forecast: each snapshot line uses the weights of its snapshot, the As of line those of its reading, and a difference is flagged', () => {
