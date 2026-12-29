@@ -564,3 +564,56 @@ describe('potDetails', () => {
     expect(d.history[0].note).toBe('');
   });
 });
+
+describe('weighted totals', () => {
+  const W = { sip: 10, expected: 50, anticipated: 80, committed: 100 };
+  const deals = [
+    deal('a', 'Committed', 100),
+    deal('b', 'Anticipated', 100),
+    deal('c', 'Expected', 100),
+    deal('d', 'SIP', 100),
+  ];
+  const pots = [clientPot('p1', 'c1', 'Acme', 200)];
+
+  it('adds weighted and weightedText to every total and keeps the real figures', () => {
+    const r = run({ deals, pots, weights: W });
+    const row = r.rows[0];
+    expect(row.total).toBe(400);
+    expect(row.weighted).toBe(100 + 80 + 50 + 10);
+    expect(row.weightedText).toBe(eur(240));
+    expect(row.committed).toBe(100);
+    expect(row.anticipated).toBe(100);
+    expect(r.total.weighted).toBe(240);
+    expect(r.total.weightedText).toBe(eur(240));
+  });
+
+  it('leaves the POT achievement on real Committed + Anticipated', () => {
+    const w = run({ deals, pots, weights: W }).rows[0].achievementPct;
+    const real = run({ deals, pots, weights: null }).rows[0].achievementPct;
+    expect(w).toBe(real);
+  });
+
+  it('weighs No POT and owner rows', () => {
+    const r = run({ deals, pots: [], weights: W });
+    expect(r.noPot.weighted).toBe(240);
+    expect(r.noPot.clients[0].weighted).toBe(240);
+    const o = clientsByOwner({ deals, filters: NO_FILTERS, currencies: C, weights: W });
+    expect(o.rows[0].weighted).toBe(240);
+    expect(o.rows[0].weightedText).toBe(eur(240));
+    expect(o.total.weighted).toBe(240);
+    expect(o.rows[0].total).toBe(400);
+  });
+
+  it('weighs the POT drawer and keeps its achievement', () => {
+    const d = potDetails({ potId: 'p1', deals, pots, clientGroups: {}, currencies: C, weights: W });
+    expect(d.weighted).toBe(240);
+    expect(d.weightedText).toBe(eur(240));
+    expect(d.achievementPct).toBe(potDetails({ potId: 'p1', deals, pots, clientGroups: {}, currencies: C }).achievementPct);
+  });
+
+  it('without weights no weighted field exists', () => {
+    const r = run({ deals, pots });
+    expect(r.rows[0]).not.toHaveProperty('weighted');
+    expect(r.total).not.toHaveProperty('weightedText');
+  });
+});

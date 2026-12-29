@@ -205,3 +205,38 @@ describe('order of events by instant', () => {
     expect(dates).toEqual(['Dec 21, 2026', 'Dec 21, 2026', 'Dec 21, 2026', 'Dec 20, 2026']);
   });
 });
+
+describe('weighted', () => {
+  const a = () => answer({
+    current: { versionId: 'v1', versionLabel: 'v1', stage: 'Committed', pipelineYear: 2026, currency: 'EUR', feeOriginal: 120000, feeEur: 120000, weight: 100 },
+    events: [
+      snap('2026-10-31', { stage: 'Expected', feeEur: 100000, weight: 70 }),
+      snap('2026-11-30', { stage: 'Expected', feeEur: 100000, weight: 60 }),
+      published('2026-10-01T08:00:00.000Z', { stage: 'Canceled', fee: 50000, weight: null }),
+    ],
+  });
+  const wb = (x) => buildDealHistory(x, { todayIso: '2026-12-21', currencies: C, weighted: true });
+
+  it('weighs each entry with its own weight; a null weight stays real', () => {
+    const r = wb(a());
+    const fees = r.items.filter((i) => i.kind === 'snapshot').map((i) => i.fee);
+    expect(fees).toContain(eur(70000));
+    expect(fees).toContain(eur(60000));
+    expect(r.items.find((i) => i.kind === 'published').fee).toBe(eur(50000));
+    expect(JSON.stringify(r)).not.toContain('NaN');
+  });
+  it('weighs the tile and the line points, titles carry the real amount', () => {
+    const x = a();
+    x.current.stage = 'Expected'; x.current.weight = 50;
+    const r = wb(x);
+    expect(r.tiles.fee).toBe(eur(60000));
+    expect(r.tiles.feeTitle).toBe(`${eur(60000)} weighted · ${eur(120000)} real`);
+    expect(r.line.points.some((p) => p.title.includes(`${eur(70000)} weighted · ${eur(100000)} real`))).toBe(true);
+  });
+  it('weighted false is the output of today', () => {
+    const x = a();
+    expect(buildDealHistory(x, { todayIso: '2026-12-21', currencies: C, weighted: false }))
+      .toEqual(buildDealHistory(x, { todayIso: '2026-12-21', currencies: C }));
+    expect(build(x).tiles.fee).toBe(eur(120000));
+  });
+});

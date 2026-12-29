@@ -1167,7 +1167,7 @@ describe('pipeline-reporting.html deal history drawer source', () => {
   });
 
   it('loads the history module and binds every name and label as text', () => {
-    expect(page).toMatch(/<script type="module" src="js\/lib\/pipeline-deal-history\.js\?v=3">/);
+    expect(page).toMatch(/<script type="module" src="js\/lib\/pipeline-deal-history\.js\?v=4">/);
     expect(script).toContain('window.buildDealHistory(');
     expect(script).toContain('Api.pipelineReporting.dealHistory(');
     expect(script).not.toMatch(/innerHTML/);
@@ -1278,7 +1278,7 @@ describe('pipeline-reporting.html Movements over the year source', () => {
   const tag = (re, src = card) => { const m = re.exec(src); expect(m, String(re)).not.toBeNull(); return m[0]; };
 
   it('loads the grid model as a module before the page script', () => {
-    const at = raw.indexOf('src="js/lib/pipeline-year-grid.js?v=1"');
+    const at = raw.indexOf('src="js/lib/pipeline-year-grid.js?v=2"');
     expect(at).toBeGreaterThan(-1);
     expect(raw.slice(raw.lastIndexOf('<script', at), at)).toContain('type="module"');
     expect(at).toBeLessThan(raw.indexOf('src="js/pages/pipeline-reporting.js'));

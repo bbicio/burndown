@@ -1,6 +1,7 @@
 // js/lib/pipeline-deal-history.js
 // Pure view model of the deal-history drawer of pipeline-reporting.html, from the answer of
-// GET /api/pipeline-reporting/deal-history. No weighted value is ever produced here.
+// GET /api/pipeline-reporting/deal-history. With `weighted`, each fee is weighed with the weight recorded on its
+// own entry (`fee × weight / 100`); an entry whose weight is null stays real.
 // Native ES module with a window bridge; read the bridge only after DOMContentLoaded.
 import { formatMoney } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
@@ -26,51 +27,64 @@ function romeDayEnd(day) {
 const keyOf = (e) => (e.type === 'snapshot' ? romeDayEnd(e.date) : Date.parse(e.at));
 const dayOfEvent = (e) => (e.type === 'snapshot' ? e.date : dayOf(e.at));
 
-function eventItem(e, labelOf, money) {
+// The fee as shown, and its `title` (weighted · real), from a fee and the weight recorded with it.
+function feeOf(fee, weight, weighted, money) {
+  if (typeof fee !== 'number') return { fee: money(fee), title: null };
+  if (!weighted) return { fee: money(fee), title: null };
+  if (typeof weight !== 'number') return { fee: money(fee), title: money(fee) };
+  const w = fee * weight / 100;
+  return { fee: money(w), title: money(w) + ' weighted · ' + money(fee) + ' real' };
+}
+const withTitle = (f) => (f.title === null ? { fee: f.fee } : { fee: f.fee, feeTitle: f.title });
+
+function eventItem(e, labelOf, money, weighted) {
   const tag = (t) => (labelOf ? t + ' · ' + e.versionLabel : t);
   const base = { dateText: formatDayText(dayOfEvent(e)) };
   if (e.type === 'snapshot') {
+    const f = typeof e.feeEur === 'number' ? withTitle(feeOf(e.feeEur, e.weight, weighted, money)) : { fee: null };
     return {
       ...base, kind: 'snapshot',
       title: e.kind === 'on_request' ? 'on-request snapshot' + (e.label ? ' · ' + e.label : '') : 'month-end snapshot',
       sub: typeof e.weight === 'number' ? 'Weight in force ' + e.weight + '%' : '',
-      stage: e.stage, fee: typeof e.feeEur === 'number' ? money(e.feeEur) : null,
+      stage: e.stage, ...f,
     };
   }
   if (e.type === 'stage') {
     return {
       ...base, kind: 'stage', title: tag('stage change'),
       sub: 'Moved by ' + who(e.by) + ' · fee ' + money(e.feeBefore) + ' → ' + money(e.feeAfter),
-      stage: e.to, fee: money(e.feeAfter),
+      stage: e.to, ...withTitle(feeOf(e.feeAfter, e.weight, weighted, money)),
     };
   }
   if (e.type === 'published') {
-    return { ...base, kind: 'published', title: tag('created'), sub: 'Published by ' + who(e.by), stage: e.stage, fee: money(e.fee) };
+    return { ...base, kind: 'published', title: tag('created'), sub: 'Published by ' + who(e.by), stage: e.stage, ...withTitle(feeOf(e.fee, e.weight, weighted, money)) };
   }
   return {
     ...base, kind: 'versionCreated',
     title: labelOf ? 'version ' + e.versionLabel + ' created' : 'version created',
-    sub: 'by ' + who(e.by), stage: e.stage, fee: money(e.fee),
+    sub: 'by ' + who(e.by), stage: e.stage, ...withTitle(feeOf(e.fee, e.weight, weighted, money)),
   };
 }
 
 // The value a line point takes from an event, or null when the event has no fee.
 function pointOf(e) {
   const day = dayOfEvent(e);
-  if (e.type === 'snapshot') return typeof e.feeEur === 'number' ? { key: keyOf(e), day, stage: e.stage, fee: e.feeEur } : null;
-  if (e.type === 'stage') return { key: keyOf(e), day, stage: e.to, fee: e.feeAfter };
-  return { key: keyOf(e), day, stage: e.stage, fee: e.fee };
+  if (e.type === 'snapshot') return typeof e.feeEur === 'number' ? { key: keyOf(e), day, stage: e.stage, fee: e.feeEur, weight: e.weight } : null;
+  if (e.type === 'stage') return { key: keyOf(e), day, stage: e.to, fee: e.feeAfter, weight: e.weight };
+  return { key: keyOf(e), day, stage: e.stage, fee: e.fee, weight: e.weight };
 }
 
-function buildLine(answer, todayIso, money) {
+function buildLine(answer, todayIso, money, weighted) {
   const raw = answer.events.map(pointOf).filter(p => p && typeof p.fee === 'number');
-  if (answer.current) raw.push({ key: romeDayEnd(todayIso) + 1, day: todayIso, stage: answer.current.stage, fee: answer.current.feeEur });
+  if (answer.current) raw.push({ key: romeDayEnd(todayIso) + 1, day: todayIso, stage: answer.current.stage, fee: answer.current.feeEur, weight: answer.current.weight });
+  // the plotted value: weighed with the point's own weight when asked and recorded, else the real fee
+  for (const p of raw) p.shown = weighted && typeof p.weight === 'number' ? p.fee * p.weight / 100 : p.fee;
   raw.sort((a, b) => a.key - b.key);
 
   const dayNum = (d) => Date.parse(d + 'T00:00:00Z') / 86400000;
   const t0 = raw.length ? dayNum(raw[0].day) : 0;
   const span = raw.length ? dayNum(raw[raw.length - 1].day) - t0 : 0;
-  const fees = raw.map(p => p.fee);
+  const fees = raw.map(p => p.shown);
   const lo = Math.min(...fees);
   const hi = Math.max(...fees);
   const padY = 8;
@@ -78,11 +92,12 @@ function buildLine(answer, todayIso, money) {
     x: span > 0 ? Math.round((dayNum(p.day) - t0) / span * LINE_BOX.width * 100) / 100
       : (raw.length > 1 ? Math.round(i / (raw.length - 1) * LINE_BOX.width) : LINE_BOX.width / 2),
     y: hi > lo
-      ? Math.round((LINE_BOX.height - padY - (p.fee - lo) / (hi - lo) * (LINE_BOX.height - 2 * padY)) * 100) / 100
+      ? Math.round((LINE_BOX.height - padY - (p.shown - lo) / (hi - lo) * (LINE_BOX.height - 2 * padY)) * 100) / 100
       : LINE_BOX.height / 2,
     stage: p.stage,
     dateText: shortDay(p.day),
-    title: shortDay(p.day) + ' · ' + p.stage + ' · ' + money(p.fee),
+    title: shortDay(p.day) + ' · ' + p.stage + ' · '
+      + (weighted && typeof p.weight === 'number' ? money(p.shown) + ' weighted · ' + money(p.fee) + ' real' : money(p.fee)),
   }));
 
   const labels = [];
@@ -99,7 +114,7 @@ function buildLine(answer, todayIso, money) {
   return { enough: points.length >= 2, points, labels };
 }
 
-export function buildDealHistory(answer, { todayIso, currencies }) {
+export function buildDealHistory(answer, { todayIso, currencies, weighted = false }) {
   const money = (n) => (typeof n === 'number' ? formatMoney(n, 'EUR', currencies, { rounded: true }) : '—');
   const cur = answer.current;
   const events = answer.events || [];
@@ -114,11 +129,13 @@ export function buildDealHistory(answer, { todayIso, currencies }) {
       answer.ownerName ? 'owner ' + answer.ownerName : null].filter(Boolean).join(' · '),
   };
 
+  const curFee = cur ? feeOf(cur.feeEur, cur.weight, weighted, money) : null;
   const since = answer.inStageSince;
   const tiles = {
     stage: cur ? cur.stage : null,
     stageText: cur ? cur.stage : 'Not in the pipeline',
-    fee: cur ? money(cur.feeEur) : '—',
+    fee: cur ? curFee.fee : '—',
+    ...(weighted && cur ? { feeTitle: curFee.title } : {}),
     feeOriginal: cur && cur.currency !== 'EUR' ? formatMoney(cur.feeOriginal, cur.currency, currencies) : null,
     since: since && since.recorded ? formatDayText(dayOf(since.date)) : 'Not recorded',
     sinceSub: answer.historyStartsAt ? 'History starts ' + formatDayText(dayOf(answer.historyStartsAt)) : 'No history recorded',
@@ -128,10 +145,10 @@ export function buildDealHistory(answer, { todayIso, currencies }) {
   const items = [];
   if (cur) {
     items.push({
-      kind: 'today', dateText: formatDayText(todayIso), title: 'today', sub: '', stage: cur.stage, fee: money(cur.feeEur),
+      kind: 'today', dateText: formatDayText(todayIso), title: 'today', sub: '', stage: cur.stage, ...withTitle(curFee),
     });
   }
-  for (const e of sorted) items.push(eventItem(e, labelOf, money));
+  for (const e of sorted) items.push(eventItem(e, labelOf, money, weighted));
 
   let recordedFrom = null;
   if (answer.historyStartsAt && events.length) {
@@ -141,7 +158,7 @@ export function buildDealHistory(answer, { todayIso, currencies }) {
   }
 
   return {
-    header, tiles, line: buildLine(a, todayIso, money), items, recordedFrom,
+    header, tiles, line: buildLine(a, todayIso, money, weighted), items, recordedFrom,
     costGridHref: cur ? '/costgrid.html?cgId=' + encodeURIComponent(answer.costGridId) + '&verId=' + encodeURIComponent(cur.versionId) : null,
   };
 }

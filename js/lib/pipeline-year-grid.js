@@ -3,6 +3,7 @@
 // from the answer of GET /api/pipeline-reporting/year-grid. Spec 2026-12-22 pipeline-reporting-e2, sections 4-5.
 // Bridged onto `window` for classic scripts.
 import { formatMoney } from './money.js?v=8';
+import { weighAmount } from './pipeline-reporting-view.js?v=10';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const STAGE_RANK = { Committed: 0, Anticipated: 1, Expected: 2, SIP: 3, Canceled: 4 };
@@ -65,7 +66,7 @@ function buildCell(c, m, label, currency, currencies, before) {
   };
 }
 
-export function yearGridRows(grid, { sort, stages, client, currencies } = {}) {
+export function yearGridRows(grid, { sort, stages, client, currencies, weights = null } = {}) {
   // An upcoming year has a leading baseline column ("Baseline", the live pipeline) before January.
   const baseline = !!(grid && grid.baseline);
   const gm = [
@@ -88,13 +89,18 @@ export function yearGridRows(grid, { sort, stages, client, currencies } = {}) {
     const first = cells.findIndex((c) => !!c);
     const left = last >= 0 && !cells[last];
     const cur = d.current || {};
+    const realText = formatMoney(cur.feeEur, 'EUR', currencies, { rounded: true });
+    // the fee of the deal's current stage, weighed with the current weights when given
+    const shown = weights ? formatMoney(weighAmount(Number(cur.feeEur) || 0, cur.stage, weights), 'EUR', currencies, { rounded: true }) : realText;
     return {
       costGridId: d.costGridId,
       name: d.name,
       clientId: d.clientId == null ? 'none' : d.clientId,
       clientName: d.clientName == null ? '—' : d.clientName,
       feeEur: Number(cur.feeEur) || 0,
-      feeText: formatMoney(cur.feeEur, 'EUR', currencies, { rounded: true }),
+      feeText: realText,
+      feeShown: shown,
+      feeTitle: weights ? `${shown} weighted · ${realText} real` : realText,
       currentStage: cur.stage,
       left,
       monthsInStage: monthsInStage({ current: d.current, cells }, gm),

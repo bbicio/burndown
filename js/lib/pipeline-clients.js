@@ -1,10 +1,12 @@
 // js/lib/pipeline-clients.js
 // Pure rules for the Clients tab of pipeline-reporting.html: filters, the assignment of each deal to one POT,
 // the By client rows (POTs, special POTs, No POT, total, control row) and the By owner rows.
+// With `weights` every total also has `weighted`/`weightedText`; POT achievement stays on the real values.
 // Spec 2026-12-23 pipeline-reporting-c6a-clients, section 4. Bridged onto `window` for classic scripts.
 import { achievement } from './master-pipelines.js?v=3';
 import { formatMoney } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
+import { weighAmount } from './pipeline-reporting-view.js?v=10';
 
 const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const STAGE_RANK = { Committed: 0, Anticipated: 1, Expected: 2, SIP: 3 };
@@ -62,7 +64,9 @@ function daysFields(d, stageSince) {
   };
 }
 
-function proposalRows(deals, currencies, stageSince) {
+const weightedFee = (d, weights) => weighAmount(d.feeEur || 0, d.stage, weights);
+
+function proposalRows(deals, currencies, stageSince, weights = null) {
   return [...deals]
     .sort((a, b) => (STAGE_RANK[a.stage] - STAGE_RANK[b.stage])
       || ((b.feeEur || 0) - (a.feeEur || 0))
@@ -76,17 +80,18 @@ function proposalRows(deals, currencies, stageSince) {
       ownerName: d.ownerName || 'No owner',
       stage: d.stage,
       feeText: money(d.feeEur || 0, currencies),
+      ...(weights ? { weightedText: money(weightedFee(d, weights), currencies) } : {}),
       title: d.currency && d.currency !== 'EUR'
         ? `${formatMoney(d.feeOriginal, d.currency, currencies, { rounded: true })} · ${d.currency}`
         : '',
     }));
 }
 
-function amounts(deals, currencies) {
+function amounts(deals, currencies, weights = null) {
   const committed = sum(deals.filter((d) => d.stage === 'Committed'), (d) => d.feeEur);
   const anticipated = sum(deals.filter((d) => d.stage === 'Anticipated'), (d) => d.feeEur);
   const total = sum(deals, (d) => d.feeEur);
-  return {
+  const out = {
     committed,
     anticipated,
     total,
@@ -94,6 +99,11 @@ function amounts(deals, currencies) {
     anticipatedText: money(anticipated, currencies),
     totalText: money(total, currencies),
   };
+  if (weights) {
+    out.weighted = sum(deals, (d) => weightedFee(d, weights));
+    out.weightedText = money(out.weighted, currencies);
+  }
+  return out;
 }
 
 function targetFields(target, currencies) {
@@ -105,7 +115,7 @@ function dealsLabel(n) {
   return `${n} ${n === 1 ? 'deal' : 'deals'}`;
 }
 
-export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarget, currencies, stageSince = {} }) {
+export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarget, currencies, stageSince = {}, weights = null }) {
   const potList = pots || [];
   const filtered = applyFilters(deals, filters);
   const assignment = assignDeals(filtered, potList, clientGroups);
@@ -125,7 +135,7 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
     const own = dealsOf.get(p.id) || [];
     const hasTarget = p.target !== null && p.target !== undefined && Number(p.target) !== 0;
     if (own.length === 0 && !hasTarget) continue;
-    const a = amounts(own, currencies);
+    const a = amounts(own, currencies, weights);
     const t = targetFields(p.target, currencies);
     const sub = p.kind === 'group'
       ? ['Group', ...(((p.memberNames || []).length) ? [(p.memberNames || []).join(', ')] : []), dealsLabel(own.length)].join(' · ')
@@ -139,7 +149,7 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
       ...t,
       ...a,
       achievementPct: achievement(a.committed + a.anticipated, t.target),
-      proposals: proposalRows(own, currencies, stageSince),
+      proposals: proposalRows(own, currencies, stageSince, weights),
     });
   }
   rows.sort((a, b) => (b.total - a.total) || cmpName(a.name, b.name));
@@ -155,7 +165,7 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
         sub: 'Special POT',
         currencies: [],
         ...t,
-        ...amounts([], currencies),
+        ...amounts([], currencies, weights),
         achievementPct: achievement(0, t.target),
         proposals: [],
       };
@@ -173,19 +183,19 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
       clientId: c.clientId,
       name: c.name,
       deals: c.list.length,
-      ...amounts(c.list, currencies),
-      proposals: proposalRows(c.list, currencies, stageSince),
+      ...amounts(c.list, currencies, weights),
+      proposals: proposalRows(c.list, currencies, stageSince, weights),
     }))
     .sort((a, b) => (b.total - a.total) || cmpName(a.name, b.name));
   const noPot = {
     clientCount: clients.length,
     dealCount: noPotDeals.length,
-    ...amounts(noPotDeals, currencies),
+    ...amounts(noPotDeals, currencies, weights),
     clients,
   };
 
   const totalTarget = sum([...rows, ...specials], (r) => r.target);
-  const all = amounts(filtered, currencies);
+  const all = amounts(filtered, currencies, weights);
   const total = {
     target: totalTarget,
     targetText: money(totalTarget, currencies),
@@ -195,6 +205,7 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
     committedText: all.committedText,
     anticipatedText: all.anticipatedText,
     totalText: all.totalText,
+    ...(weights ? { weighted: all.weighted, weightedText: all.weightedText } : {}),
     equalsPipeline: !hasFilters(filters),
   };
 
@@ -254,7 +265,7 @@ function barParts(c, a, e, s, target) {
 }
 
 // The model of the POT details drawer: the whole POT at the date, no page filter (Canceled out).
-export function potDetails({ potId, deals, pots, clientGroups, stageSince = {}, projects = [], currencies }) {
+export function potDetails({ potId, deals, pots, clientGroups, stageSince = {}, projects = [], currencies, weights = null }) {
   const potList = pots || [];
   const pot = potList.find((p) => p.id === potId);
   if (!pot) return null;
@@ -270,7 +281,8 @@ export function potDetails({ potId, deals, pots, clientGroups, stageSince = {}, 
   const ca = round2(committed + anticipated);
   const gap = t.target !== null ? Math.max(0, round2(t.target - ca)) : 0;
   const over = t.target !== null ? Math.max(0, round2(ca - t.target)) : 0;
-  const proposals = proposalRows(own, currencies, stageSince);
+  const proposals = proposalRows(own, currencies, stageSince, weights);
+  const weighted = weights ? sum(own, (d) => weightedFee(d, weights)) : null;
   for (const p of proposals) p.projects = versionProjects(projects, p.versionId);
   if (pot.kind === 'group') {
     const nameOf = new Map(own.map((d) => [d.costGridId, d.clientName || 'No client']));
@@ -293,6 +305,7 @@ export function potDetails({ potId, deals, pots, clientGroups, stageSince = {}, 
     anticipatedText: money(anticipated, currencies),
     expectedText: money(expected, currencies),
     sipText: money(sip, currencies),
+    ...(weights ? { weighted, weightedText: money(weighted, currencies) } : {}),
     bar: barParts(committed, anticipated, expected, sip, t.target),
     gap,
     over,
@@ -314,7 +327,7 @@ function initialsOf(name) {
   return words.slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 }
 
-export function clientsByOwner({ deals, filters, currencies }) {
+export function clientsByOwner({ deals, filters, currencies, weights = null }) {
   const filtered = applyFilters(deals, filters);
   const groups = new Map();
   for (const d of filtered) {
@@ -325,7 +338,7 @@ export function clientsByOwner({ deals, filters, currencies }) {
   const grand = sum(filtered, (d) => d.feeEur);
   const rows = [...groups.values()]
     .map((g) => {
-      const a = amounts(g.list, currencies);
+      const a = amounts(g.list, currencies, weights);
       return {
         ownerId: g.ownerId,
         ownerName: g.ownerName,
@@ -336,7 +349,7 @@ export function clientsByOwner({ deals, filters, currencies }) {
       };
     })
     .sort((a, b) => (b.total - a.total) || cmpName(a.ownerName, b.ownerName));
-  const a = amounts(filtered, currencies);
+  const a = amounts(filtered, currencies, weights);
   return { rows, total: { deals: filtered.length, ...a, share: grand > 0 ? 100 : 0 } };
 }
 
