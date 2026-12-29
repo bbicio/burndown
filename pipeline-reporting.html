@@ -1467,9 +1467,7 @@
                     <span v-if="rev.status === 'scheduled'" class="pr-pill is-scheduled">Scheduled</span>
                     <span v-else-if="rev.status === 'inForce'" class="pr-pill is-current">In force</span></span>
                   <span class="pr-target-amount">
-                    <span class="pr-muted">{{ previousTarget(rev) === null ? '—' : money(previousTarget(rev)) }}</span> → <strong>{{ money(rev.amount) }}</strong>
-                    <span v-if="previousTarget(rev) === null" class="pr-target-change">initial</span>
-                    <span v-else class="pr-target-change" :class="rev.change > 0 ? 'is-up' : rev.change < 0 ? 'is-down' : ''">{{ signed(rev.change) }}</span>
+                    <span class="pr-muted">{{ previousTarget(rev) === null ? '—' : money(previousTarget(rev)) }}</span> → <strong>{{ money(rev.amount) }}</strong> <span v-if="previousTarget(rev) === null" class="pr-target-change">initial</span><span v-else class="pr-target-change" :class="rev.change > 0 ? 'is-up' : rev.change < 0 ? 'is-down' : ''">{{ signed(rev.change) }}</span>
                   </span>
                   <span v-if="rev.reason" class="pr-target-reason">“{{ rev.reason }}”</span>
                   <span v-else-if="previousTarget(rev) === null" class="pr-target-reason">Initial target · set when the pipeline was created</span>

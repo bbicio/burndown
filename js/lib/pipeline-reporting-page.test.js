@@ -198,6 +198,16 @@ describe('pipeline-reporting.html tabs, Snapshots tab and failed month-end banne
     expect(page).not.toMatch(/innerHTML|insertAdjacentHTML/);
   });
 
+  it('keeps a space between the new target and its change label (Vue drops whitespace that holds a newline)', () => {
+    const amount = '<strong>{{ money(rev.amount) }}</strong>';
+    const i = page.indexOf(amount);
+    expect(i).toBeGreaterThan(-1);
+    const gap = page.slice(i + amount.length, page.indexOf('<span', i + amount.length));
+    expect(gap).toBe(' ');
+    const label = page.indexOf('class="pr-target-change">initial</span>');
+    expect(page.slice(label, page.indexOf('class="pr-target-change" :class', label))).not.toContain('\n');
+  });
+
   it('clears the status line on every selection', () => {
     for (const fn of ['selectYear', 'selectAsOf', 'selectCompare']) {
       const i = script.indexOf(fn + '(');
