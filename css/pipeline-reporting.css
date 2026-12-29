@@ -1061,7 +1061,6 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-ph-pop-name:hover { color: var(--brand-magenta); }
 .pr-ph-pop-client { color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
 .pr-ph-pop-fee { font-weight: var(--weight-semibold); color: var(--text-primary); text-align: right; }
-.pr-ph-reserved { display: inline-block; flex: 0 0 auto; width: 150px; height: 28px; border: 1px dashed var(--border-light); border-radius: var(--radius-md); box-sizing: border-box; }
 
 .pr-ph-card { overflow: visible; }   /* the Client and POT menus of row 2 open over the table */
 .pr-ph-scroll { position: relative; min-width: 0; overflow-x: auto; }
@@ -1099,7 +1098,7 @@ body.pr-sheet-open { overflow: hidden; }
   .pr-ph-long { display: none; }
   .pr-ph-short { display: inline; }
   .pr-ph-undated-btn { height: 40px; }
-  .pr-ph-reserved, .pr-ph-label { display: none; }
+  .pr-ph-label { display: none; }
   .pr-ph-table { min-width: 1060px; }
   .pr-ph-table .pr-ph-name { width: 230px; }
   .pr-ph-table .pr-ph-stage { display: none; }

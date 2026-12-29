@@ -188,13 +188,13 @@
         return window.clientsByPot({
           deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
           filters: this.clientFilters, pipelineTarget: this.now && this.now.target ? this.now.target.amount : null,
-          currencies: this.currencies, stageSince: this.clientsPots.stageSince,
+          currencies: this.currencies, stageSince: this.clientsPots.stageSince, weights: this.clWeights,
         });
       },
       // By owner, from the same deals and filters; null with the POT read (the tab shows both views from one load).
       ownerModel() {
         if (!this.clientsModel) return null;
-        return window.clientsByOwner({ deals: this.nowDeals.deals, filters: this.clientFilters, currencies: this.currencies });
+        return window.clientsByOwner({ deals: this.nowDeals.deals, filters: this.clientFilters, currencies: this.currencies, weights: this.clWeights });
       },
       // What the Stage, Owner and Currency menus offer: the stages, owners and currencies of the open deals.
       clientOptions() {
@@ -223,6 +223,10 @@
       clEmptyFiltered() {
         return this.clFiltered && !!this.nowDeals && window.applyFilters(this.nowDeals.deals, this.clientFilters).length === 0;
       },
+      // The header of the Clients total column and the word before the figure on a phone card.
+      clTotalWord() { return this.clWeights ? 'Weighted' : 'Total'; },
+      clTotalHead() { return this.clWeights ? 'Weighted' : 'Total amount'; },
+      clAchHead() { return this.clWeights ? 'POT achievement · C + A · real values' : 'POT achievement · C + A'; },
       noPotSub() {
         const n = this.clientsModel.noPot;
         return n.clientCount + (n.clientCount === 1 ? ' client' : ' clients') + ' without a POT target · '
@@ -283,7 +287,20 @@
         if (this.phReading && Array.isArray(this.phReading.months) && this.phReading.months.length) return this.phReading.months;
         return Array.from({ length: 12 }, (_, i) => this.state.year + '-' + String(i + 1).padStart(2, '0'));
       },
-      phTotals() { return window.phasingTotalsByCurrency(this.phFiltered, this.phMonths, this.state.amt === 'orig' ? 'orig' : 'eur'); },
+      // The weights of the Phasing figures: those of the reading drawn (a snapshot's own, or the current ones), null in Total.
+      phWeights() { return this.state.reading === 'weighted' && this.phReading && this.phReading.weights ? this.phReading.weights : null; },
+      phWeightsNote() { return this.phWeights ? window.weightsNoteText(this.phWeights) : ''; },
+      // The weights of the Clients figures: those of the As of reading, null in Total.
+      clWeights() { return this.state.reading === 'weighted' && this.now && this.now.weights ? this.now.weights : null; },
+      clWeightsNote() { return this.clWeights ? window.weightsNoteText(this.clWeights) : ''; },
+      // The weights of Over the year: the current ones of the grid's answer, null in Total.
+      gridWeights() {
+        const d = this.yearGrid && this.yearGrid.data;
+        return this.state.reading === 'weighted' && d && d.weights ? d.weights : null;
+      },
+      phTotals() { return window.phasingTotalsByCurrency(this.phFiltered, this.phMonths, this.state.amt === 'orig' ? 'orig' : 'eur', this.phWeights); },
+      // The same rows on real values: the other half of a Total row's title in Weighted.
+      phTotalsReal() { return this.phWeights ? window.phasingTotalsByCurrency(this.phFiltered, this.phMonths, this.state.amt === 'orig' ? 'orig' : 'eur', null) : []; },
       // The currencies other than EUR of the rows shown: what the footer says was converted at the version rate.
       phForeign() {
         return [...new Set(this.phFiltered.map(r => String(r.currency || 'EUR').trim() || 'EUR').filter(c => c !== 'EUR'))].sort();
@@ -326,26 +343,35 @@
         return out;
       },
       phChartHeight() { return this.phChartWidth >= 900 ? 170 : 136; },
-      phForecast() {
-        if (!this.phReady || this.phNoRecording || !this.phAsOfIso || !window.buildForecastChart) return null;
-        const series = window.forecastSeries({
+      // The Forecast lines: in Weighted each snapshot line is read with the weights of its own snapshot (the snapshot list),
+      // the As of line with the weights of its reading.
+      phForecastSeries() {
+        if (!this.phReady || this.phNoRecording || !this.phAsOfIso) return null;
+        const lineWeights = {};
+        if (this.phWeights) for (const s of this.phForecastSnapshots) if (s.weights) lineWeights[s.id] = s.weights;
+        return window.forecastSeries({
           main: this.phReading, others: this.phForecastReadings, asOfIso: this.phAsOfIso, year: this.state.year, filters: this.phFilterEff,
           deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+          weights: this.phWeights, lineWeights,
         });
-        return window.buildForecastChart({ series, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies });
+      },
+      phForecastWeightsDiffer() { return !!this.phWeights && !!this.phForecastSeries && this.phForecastSeries.weightsDiffer === true; },
+      phForecast() {
+        if (!this.phForecastSeries || !window.buildForecastChart) return null;
+        return window.buildForecastChart({ series: this.phForecastSeries, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies });
       },
 
       // ── Phasing tab on a phone (below 768px): the twelve month bars and the bottom sheets ──
       // One bar per month of the rows shown, in EUR whatever Amounts says; months before the As of month are past.
       phBars() {
         if (!this.phReady) return [];
-        return window.monthBars(this.phFiltered, this.phMonths, this.phAsOfIso || '');
+        return window.monthBars(this.phFiltered, this.phMonths, this.phAsOfIso || '', this.phWeights);
       },
       phBarMax() { return Math.max(0, ...this.phBars.map(b => b.amountEur)); },
       // The proposals (projects) of the month the sheet is open on, largest first.
       phMonthRows() {
         const s = this.phSheet;
-        return s && typeof s === 'object' ? window.monthProposals(this.phFiltered, s.month) : [];
+        return s && typeof s === 'object' ? window.monthProposals(this.phFiltered, s.month, this.phWeights) : [];
       },
       phSheetTitle() {
         const s = this.phSheet;
@@ -442,7 +468,7 @@
       gridModel() {
         const g = this.yearGrid;
         if (!g || !g.data || g.year !== this.state.year) return null;
-        return window.yearGridRows(g.data, { sort: this.gridSort, stages: this.gridStages, client: this.gridClient, currencies: this.currencies });
+        return window.yearGridRows(g.data, { sort: this.gridSort, stages: this.gridStages, client: this.gridClient, currencies: this.currencies, weights: this.gridWeights });
       },
 
       gridSortOptions() { return GRID_SORTS; },
@@ -469,7 +495,7 @@
       // ── Deal history drawer ──
       dealModel() {
         if (!this.drawer.answer) return null;
-        return window.buildDealHistory(this.drawer.answer, { todayIso: this.todayIso, currencies: this.currencies });
+        return window.buildDealHistory(this.drawer.answer, { todayIso: this.todayIso, currencies: this.currencies, weighted: this.state.reading === 'weighted' });
       },
       dealLinePoints() { return this.dealModel ? this.dealModel.line.points.map(p => p.x + ',' + p.y).join(' ') : ''; },
 
@@ -481,6 +507,7 @@
         return window.potDetails({
           potId: this.potDrawer.potId, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
           stageSince: this.clientsPots.stageSince, projects: this.clientsPots.projects || [], currencies: this.currencies,
+          weights: this.clWeights,
         });
       },
       // Only a target above zero is a target: a zero or missing one is drawn as no target, never as "Over target".
@@ -897,31 +924,42 @@
       setPhPot(id) { this.phFilter = { ...this.phFilter, potId: id || '' }; this.closeMenu(true); },
       clearPhFilters() { this.phFilter = { stages: [], clientId: '', potId: '' }; },
       // Cells: the row's amount of the month in the chosen mode, as a whole number without the symbol; the full amount is the title.
-      phAmount(r, month) {
-        const m = r.months && r.months[month];
-        if (!m) return 0;
-        return Number(this.state.amt === 'orig' ? m.amountOriginal : m.amountEur) || 0;
-      },
+      // In Weighted a cell is the weighted amount (phWeights) and its title gives both amounts.
+      phAmount(r, month) { return window.phasingCell(r, month, this.state.amt === 'orig' ? 'orig' : 'eur', this.phWeights).amount; },
+      phRealAmount(r, month) { return window.phasingCell(r, month, this.state.amt === 'orig' ? 'orig' : 'eur', null).amount; },
       phCurrency(r) { return this.state.amt === 'orig' ? (r.currency || 'EUR') : 'EUR'; },
       phText(v, code) {
         return Math.abs(v) < 0.5 ? '—' : window.formatMoney(v, code, this.currencies, { rounded: true, symbol: false });
       },
-      phTitle(v, code) {
+      phTitle(v, code, real) {
+        if (this.phWeights && real !== undefined) {
+          return Math.abs(real) < 0.5 ? null
+            : window.formatMoney(v, code, this.currencies) + ' weighted · ' + window.formatMoney(real, code, this.currencies) + ' real';
+        }
         return Math.abs(v) < 0.5 ? null : window.formatMoney(v, code, this.currencies);
       },
       phCell(r, month) { return this.phText(this.phAmount(r, month), this.phCurrency(r)); },
-      phCellTitle(r, month) { return this.phTitle(this.phAmount(r, month), this.phCurrency(r)); },
+      phCellTitle(r, month) { return this.phTitle(this.phAmount(r, month), this.phCurrency(r), this.phRealAmount(r, month)); },
       phRowSum(r) {
         let total = 0;
         for (const m of this.phMonths) total += this.phAmount(r, m);
         return total;
       },
+      phRowRealSum(r) {
+        let total = 0;
+        for (const m of this.phMonths) total += this.phRealAmount(r, m);
+        return total;
+      },
       phRowTotal(r) { return this.phText(this.phRowSum(r), this.phCurrency(r)); },
-      phRowTotalTitle(r) { return this.phTitle(this.phRowSum(r), this.phCurrency(r)); },
+      phRowTotalTitle(r) { return this.phTitle(this.phRowSum(r), this.phCurrency(r), this.phRowRealSum(r)); },
       // A Total row (js/lib/pipeline-phasing.js, phasingTotalsByCurrency): `key` is a month or 'total'.
       phTotalValue(t, key) { return key === 'total' ? t.total : t.months[key] || 0; },
+      phTotalRealValue(t, key) {
+        const real = this.phTotalsReal.find(x => x.currency === t.currency);
+        return real ? this.phTotalValue(real, key) : 0;
+      },
       phTotalCell(t, key) { return this.phText(this.phTotalValue(t, key), t.currency); },
-      phTotalTitle(t, key) { return this.phTitle(this.phTotalValue(t, key), t.currency); },
+      phTotalTitle(t, key) { return this.phTitle(this.phTotalValue(t, key), t.currency, this.phTotalRealValue(t, key)); },
       phTotalLabel(t) {
         return this.state.amt === 'orig' ? t.currency + ' · ' + t.count + (t.count === 1 ? ' row' : ' rows') : 'all in EUR · rows shown';
       },
@@ -979,6 +1017,12 @@
       },
       // A row of the month sheet: its EUR amount in that month, whole units with the symbol.
       phSheetAmount(r) { return window.formatMoney(r.amountEur, 'EUR', this.currencies, { rounded: true }); },
+      // The month sheet's amount in Weighted: both amounts in the title.
+      phSheetRowTitle(r) {
+        return this.phWeights
+          ? window.formatMoney(r.amountEur, 'EUR', this.currencies) + ' weighted · ' + window.formatMoney(r.realEur, 'EUR', this.currencies) + ' real'
+          : null;
+      },
       // `which` is 'filters', 'undated' or { month }; the opener gets the focus back when the sheet closes.
       openPhSheet(which, ev) {
         this.closeMenu(false);
@@ -1116,6 +1160,8 @@
       // The id of the detail row a toggle controls (aria-controls).
       clId(key) { return 'pr-cl-d-' + String(key).replace(/[^A-Za-z0-9_-]/g, '-'); },
       // The achievement bar: the widths of the Committed and Anticipated parts against the POT target, in %, never past 100 together.
+      // The Total column: in Weighted the weighted total of the row (the column is then titled "Weighted"), else the real total.
+      clTot(o) { return this.clWeights && o.weightedText !== undefined ? o.weightedText : o.totalText; },
       achBar(r) {
         if (!(r.target > 0)) return { c: 0, a: 0 };
         const c = Math.min(100, Math.round(r.committed / r.target * 1000) / 10);
@@ -1452,7 +1498,9 @@
       previousTarget(rev) { return rev.change === null || rev.change === undefined ? null : rev.amount - rev.change; },
       backToToday() { return this.selectAsOf('today'); },
       // Total / Weighted changes what is shown, not what is loaded: no request.
+      // On the Snapshots tab the switch is disabled: the table shows both, and the choice stays as it was.
       setReading(reading) {
+        if (this.state.tab === 'snapshots') return;
         this._userReading = reading;
         this.state = { ...this.state, reading };
         this.syncUrl();

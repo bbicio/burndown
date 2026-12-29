@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=15">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=16">
 </head>
 <body>
 <div id="app-shell">
@@ -68,9 +68,9 @@
         <!-- Total / Weighted -->
         <div class="md-seg pr-seg" role="group" aria-label="Amounts">
           <button type="button" class="md-seg-btn" :class="{ active: state.reading === 'total' }" :aria-pressed="state.reading === 'total'"
-                  :disabled="controlsDisabled" @click="setReading('total')">Total</button>
+                  :disabled="controlsDisabled || state.tab === 'snapshots'" :title="state.tab === 'snapshots' ? 'Snapshots show both Total and Weighted' : null" @click="setReading('total')">Total</button>
           <button type="button" class="md-seg-btn" :class="{ active: state.reading === 'weighted' }" :aria-pressed="state.reading === 'weighted'"
-                  :disabled="controlsDisabled" @click="setReading('weighted')">Weighted</button>
+                  :disabled="controlsDisabled || state.tab === 'snapshots'" :title="state.tab === 'snapshots' ? 'Snapshots show both Total and Weighted' : null" @click="setReading('weighted')">Weighted</button>
         </div>
         <!-- Take snapshot (PR-14): text from 1280px, icon only below -->
         <button type="button" class="pr-take" ref="takeBtn" aria-label="Take snapshot" :disabled="readOnly || controlsDisabled"
@@ -451,7 +451,7 @@
           <span v-if="state.mov === 'year'" class="pr-card-sub">Pipeline {{ state.year }} · stage at each month-end snapshot</span>
           <span v-else-if="then" class="pr-card-sub">{{ thenDateText }} → {{ nowDateText }}</span>
           <span class="pr-spacer"></span>
-          <span v-if="state.mov === 'year'" class="pr-card-sub is-small">Real values (fees) · the whole year, whatever As of and Compare with say</span>
+          <span v-if="state.mov === 'year'" class="pr-card-sub is-small">{{ gridWeights ? 'Weighted fees · current weights' : 'Real values (fees)' }} · the whole year, whatever As of and Compare with say</span>
           <span v-else-if="upcomingList" class="pr-card-sub is-small">Real values (fees) · the open deals of {{ state.year }}</span>
           <span v-else class="pr-card-sub is-small">Real values (fees) · each deal counts once, in the first row that applies</span>
         </div>
@@ -588,15 +588,15 @@
                   <tr>
                     <th scope="col" class="pr-yg-deal">Deal</th>
                     <th v-if="!phone" scope="col" class="pr-yg-client">Client</th>
-                    <th v-if="!phone" scope="col" class="pr-yg-fee">Fee</th>
+                    <th v-if="!phone" scope="col" class="pr-yg-fee">{{ gridWeights ? 'Weighted fee' : 'Fee' }}</th>
                     <th v-for="m in gridModel.months" :key="m.month" scope="col" class="pr-yg-month" :class="{ 'is-today': m.isToday }">{{ m.label }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="r in gridModel.rows" :key="r.costGridId" class="pr-yg-row" @click="openGridRow(r.costGridId, $event)">
-                    <th scope="row" class="pr-yg-deal"><button type="button" class="pr-yg-open" :title="phone ? r.name + ' · ' + r.clientName + ' · ' + r.feeText : r.name" @click.stop="openDeal(r.costGridId, $event)">{{ r.name }}</button></th>
+                    <th scope="row" class="pr-yg-deal"><button type="button" class="pr-yg-open" :title="phone ? r.name + ' · ' + r.clientName + ' · ' + r.feeTitle : r.name" @click.stop="openDeal(r.costGridId, $event)">{{ r.name }}</button></th>
                     <td v-if="!phone" class="pr-yg-client">{{ r.clientName }}</td>
-                    <td v-if="!phone" class="pr-yg-fee">{{ r.feeText }}</td>
+                    <td v-if="!phone" class="pr-yg-fee" :title="gridWeights ? r.feeTitle : null">{{ r.feeShown }}</td>
                     <td v-for="(c, i) in r.cells" :key="i" class="pr-yg-cell" :class="{ 'is-today': gridModel.months[i].isToday }" :title="c.title">
                       <span class="pr-yg-sr">{{ c.title }}</span>
                       <span v-if="c.kind === 'stage'" class="pr-yg-pill" :class="stageClass(c.stage)" aria-hidden="true"><span v-if="phone">{{ c.compact }}</span><span v-else>{{ c.short }}</span><span v-if="c.feeChanged" class="pr-yg-dot"></span></span>
@@ -639,7 +639,7 @@
         <div class="pr-cl-head">
           <h2 class="pr-h2">Clients</h2>
           <span class="pr-spacer"></span>
-          <span class="pr-cl-note">Real values · weighting not applied here yet</span>
+          <span v-if="clWeights" class="pr-cl-note">{{ clWeightsNote }}</span>
         </div>
 
         <div v-if="!clOpenDeals" class="pr-card"><div class="pr-movements-empty">No deals in {{ state.year }}.</div></div>
@@ -711,12 +711,12 @@
                 <span class="pr-cl-title">{{ o.ownerName }}</span>
                 <span class="pr-cl-sub-line">C {{ o.committedText }} · A {{ o.anticipatedText }} · {{ o.deals }} {{ o.deals === 1 ? 'deal' : 'deals' }}</span>
               </span>
-              <span class="pr-cl-ocard-total">{{ o.totalText }}<span class="pr-cl-sub-line">{{ o.share }}%</span></span>
+              <span class="pr-cl-ocard-total">{{ clTot(o) }}<span class="pr-cl-sub-line">{{ o.share }}%</span></span>
             </li>
             <li class="pr-cl-ocard is-total">
               <span class="pr-cl-ocard-main"><span class="pr-cl-title">Total · Pipeline {{ state.year }}</span>
                 <span class="pr-cl-sub-line">POT targets are per client, so By owner has no target column</span></span>
-              <span class="pr-cl-ocard-total">{{ ownerModel.total.totalText }}</span>
+              <span class="pr-cl-ocard-total">{{ clTot(ownerModel.total) }}</span>
             </li>
           </ul>
           <div v-else class="pr-cl-scroll">
@@ -727,7 +727,7 @@
                   <th scope="col" class="pr-cl-deals">Deals</th>
                   <th scope="col" class="pr-cl-committed">Committed</th>
                   <th scope="col" class="pr-cl-anticipated">Anticipated</th>
-                  <th scope="col" class="pr-cl-total">Total amount</th>
+                  <th scope="col" class="pr-cl-total">{{ clTotalHead }}</th>
                   <th scope="col" class="pr-cl-share">Share of Total amount</th>
                 </tr>
               </thead>
@@ -742,7 +742,7 @@
                   <td class="pr-cl-deals">{{ o.deals }}</td>
                   <td class="pr-cl-committed">{{ o.committedText }}</td>
                   <td class="pr-cl-anticipated">{{ o.anticipatedText }}</td>
-                  <td class="pr-cl-total">{{ o.totalText }}</td>
+                  <td class="pr-cl-total">{{ clTot(o) }}</td>
                   <td class="pr-cl-share">
                     <span class="pr-cl-bar is-share" aria-hidden="true"><span class="pr-cl-bar-s" :style="{ width: o.share + '%' }"></span></span>
                     <span class="pr-cl-pct">{{ o.share }}%</span>
@@ -755,7 +755,7 @@
                   <td class="pr-cl-deals">{{ ownerModel.total.deals }}</td>
                   <td class="pr-cl-committed">{{ ownerModel.total.committedText }}</td>
                   <td class="pr-cl-anticipated">{{ ownerModel.total.anticipatedText }}</td>
-                  <td class="pr-cl-total">{{ ownerModel.total.totalText }}</td>
+                  <td class="pr-cl-total">{{ clTot(ownerModel.total) }}</td>
                   <td class="pr-cl-share"><span class="pr-cl-equals">POT targets are per client, so By owner has no target column</span></td>
                 </tr>
               </tfoot>
@@ -777,7 +777,7 @@
                   <span class="pr-cl-kind" :class="r.kind === 'group' ? 'is-group' : 'is-client'">{{ r.kind === 'group' ? 'Group' : 'Client' }}</span>
                   <span v-for="cur in r.currencies" :key="cur" class="pr-cl-cur">{{ cur }}</span>
                 </span>
-                <span class="pr-cl-pfig"><span>Total <strong>{{ r.totalText }}</strong></span><span>Target <strong>{{ r.targetText }}</strong></span></span>
+                <span class="pr-cl-pfig"><span>{{ clTotalWord }} <strong>{{ clTot(r) }}</strong></span><span>Target <strong>{{ r.targetText }}</strong></span></span>
                 <span v-if="r.achievementPct !== null" class="pr-cl-pach">
                   <span class="pr-cl-bar" aria-hidden="true"><span class="pr-cl-bar-c" :style="{ width: achBar(r).c + '%' }"></span><span class="pr-cl-bar-a" :style="{ width: achBar(r).a + '%' }"></span></span>
                   <span class="pr-cl-pct">{{ r.achievementPct }}%</span>
@@ -802,7 +802,7 @@
             <li v-for="s in clientsModel.specials" :key="s.potId" class="pr-cl-pcard is-special">
               <div class="pr-cl-card-static">
                 <span class="pr-cl-line"><span class="pr-cl-title">{{ s.name }}</span><span class="pr-cl-kind is-special">Special</span></span>
-                <span class="pr-cl-pfig"><span>Total <strong>{{ s.totalText }}</strong></span><span>Target <strong>{{ s.targetText }}</strong></span></span>
+                <span class="pr-cl-pfig"><span>{{ clTotalWord }} <strong>{{ clTot(s) }}</strong></span><span>Target <strong>{{ s.targetText }}</strong></span></span>
               </div>
               <div class="pr-cl-pactions is-special">
                 <button type="button" class="pr-cl-act" @click.stop="openPotDetails(s.potId, $event)" @keydown.enter.stop @keydown.space.stop>POT details</button>
@@ -811,13 +811,13 @@
             <li v-if="clientsModel.noPot.dealCount > 0" class="pr-cl-pcard" :class="{ 'is-open': isClOpen('nopot') }">
               <button type="button" class="pr-cl-card-toggle" :aria-expanded="isClOpen('nopot')" :aria-controls="clId('nopot')" @click="toggleClCard('nopot')">
                 <span class="pr-cl-line"><span class="pr-cl-title">No POT</span></span>
-                <span class="pr-cl-pfig"><span>Total <strong>{{ clientsModel.noPot.totalText }}</strong></span><span>Target <strong>—</strong></span></span>
+                <span class="pr-cl-pfig"><span>{{ clTotalWord }} <strong>{{ clTot(clientsModel.noPot) }}</strong></span><span>Target <strong>—</strong></span></span>
                 <span class="pr-muted">No target</span>
                 <span class="pr-cl-sub-line">C {{ clientsModel.noPot.committedText }} · A {{ clientsModel.noPot.anticipatedText }} · {{ noPotSub }}</span>
               </button>
               <div v-if="isClOpen('nopot')" :id="clId('nopot')" class="pr-cl-pdetail">
                 <div v-for="c in clientsModel.noPot.clients" :key="clientKey(c)" class="pr-cl-pclient">
-                  <div class="pr-cl-pclient-head"><span class="pr-cl-pname">{{ c.name }}</span><span class="pr-cl-pfee">{{ c.totalText }}</span></div>
+                  <div class="pr-cl-pclient-head"><span class="pr-cl-pname">{{ c.name }}</span><span class="pr-cl-pfee">{{ clTot(c) }}</span></div>
                   <ul class="pr-cl-plist">
                     <li v-for="p in c.proposals" :key="p.costGridId">
                       <span class="pr-cl-pname"><a :href="p.href" target="_blank" rel="noopener" title="Open in the cost grid">{{ p.name }}</a></span>
@@ -831,8 +831,8 @@
             <li class="pr-cl-pcard is-total">
               <div class="pr-cl-card-static">
                 <span class="pr-cl-line"><span class="pr-cl-title">Total · Pipeline {{ state.year }}</span></span>
-                <span class="pr-cl-pfig"><span>Total <strong>{{ clientsModel.total.totalText }}</strong></span><span>Target <strong>{{ clientsModel.total.targetText }}</strong></span></span>
-                <span v-if="clientsModel.total.equalsPipeline" class="pr-cl-equals">Equals the pipeline's Total amount</span>
+                <span class="pr-cl-pfig"><span>{{ clTotalWord }} <strong>{{ clTot(clientsModel.total) }}</strong></span><span>Target <strong>{{ clientsModel.total.targetText }}</strong></span></span>
+                <span v-if="clientsModel.total.equalsPipeline" class="pr-cl-equals">Equals the pipeline's {{ clWeights ? 'Weighted' : 'Total' }} amount</span>
               </div>
             </li>
           </ul>
@@ -857,8 +857,8 @@
                   <th scope="col" class="pr-cl-target">POT target</th>
                   <th scope="col" class="pr-cl-committed">Committed</th>
                   <th scope="col" class="pr-cl-anticipated">Anticipated</th>
-                  <th scope="col" class="pr-cl-total">Total amount</th>
-                  <th scope="col" class="pr-cl-ach">POT achievement · C + A</th>
+                  <th scope="col" class="pr-cl-total">{{ clTotalHead }}</th>
+                  <th scope="col" class="pr-cl-ach">{{ clAchHead }}</th>
                   <th scope="col" class="pr-cl-actions"><span class="visually-hidden">Actions</span></th>
                 </tr>
               </thead>
@@ -882,7 +882,7 @@
                     <td class="pr-cl-target">{{ r.targetText }}</td>
                     <td class="pr-cl-committed">{{ r.committedText }}</td>
                     <td class="pr-cl-anticipated">{{ r.anticipatedText }}</td>
-                    <td class="pr-cl-total">{{ r.totalText }}</td>
+                    <td class="pr-cl-total">{{ clTot(r) }}</td>
                     <td class="pr-cl-ach">
                       <template v-if="r.achievementPct !== null">
                         <span class="pr-cl-bar" aria-hidden="true"><span class="pr-cl-bar-c" :style="{ width: achBar(r).c + '%' }"></span><span class="pr-cl-bar-a" :style="{ width: achBar(r).a + '%' }"></span></span>
@@ -937,7 +937,7 @@
                   <td class="pr-cl-target">{{ s.targetText }}</td>
                   <td class="pr-cl-committed">{{ s.committedText }}</td>
                   <td class="pr-cl-anticipated">{{ s.anticipatedText }}</td>
-                  <td class="pr-cl-total">{{ s.totalText }}</td>
+                  <td class="pr-cl-total">{{ clTot(s) }}</td>
                   <td class="pr-cl-ach"><span class="pr-muted">—</span></td>
                   <td class="pr-cl-actions">
                     <div class="pr-cl-acts"><button type="button" class="pr-cl-act" @click.stop="openPotDetails(s.potId, $event)" @keydown.enter.stop @keydown.space.stop>POT details</button></div>
@@ -959,7 +959,7 @@
                     <td class="pr-cl-target">—</td>
                     <td class="pr-cl-committed">{{ clientsModel.noPot.committedText }}</td>
                     <td class="pr-cl-anticipated">{{ clientsModel.noPot.anticipatedText }}</td>
-                    <td class="pr-cl-total">{{ clientsModel.noPot.totalText }}</td>
+                    <td class="pr-cl-total">{{ clTot(clientsModel.noPot) }}</td>
                     <td class="pr-cl-ach"><span class="pr-muted">No target</span></td>
                     <td class="pr-cl-actions"></td>
                   </tr>
@@ -972,7 +972,7 @@
                             <th scope="col" class="pr-cl-deals">Deals</th>
                             <th scope="col" class="pr-cl-committed">Committed</th>
                             <th scope="col" class="pr-cl-anticipated">Anticipated</th>
-                            <th scope="col" class="pr-cl-total">Total amount</th>
+                            <th scope="col" class="pr-cl-total">{{ clTotalHead }}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -987,7 +987,7 @@
                               <td class="pr-cl-deals">{{ c.deals }}</td>
                               <td class="pr-cl-committed">{{ c.committedText }}</td>
                               <td class="pr-cl-anticipated">{{ c.anticipatedText }}</td>
-                              <td class="pr-cl-total">{{ c.totalText }}</td>
+                              <td class="pr-cl-total">{{ clTot(c) }}</td>
                             </tr>
                             <tr v-if="isClOpen(clientKey(c))" :id="clId(clientKey(c))" class="pr-cl-detail is-client">
                               <td colspan="5">
@@ -1026,8 +1026,8 @@
                   <td class="pr-cl-target">{{ clientsModel.total.targetText }}</td>
                   <td class="pr-cl-committed">{{ clientsModel.total.committedText }}</td>
                   <td class="pr-cl-anticipated">{{ clientsModel.total.anticipatedText }}</td>
-                  <td class="pr-cl-total">{{ clientsModel.total.totalText }}</td>
-                  <td class="pr-cl-ach"><span v-if="clientsModel.total.equalsPipeline" class="pr-cl-equals">Equals the pipeline's Total amount</span></td>
+                  <td class="pr-cl-total">{{ clTot(clientsModel.total) }}</td>
+                  <td class="pr-cl-ach"><span v-if="clientsModel.total.equalsPipeline" class="pr-cl-equals">Equals the pipeline's {{ clWeights ? 'Weighted' : 'Total' }} amount</span></td>
                   <td class="pr-cl-actions"></td>
                 </tr>
               </tfoot>
@@ -1092,7 +1092,7 @@
               </ul>
             </div>
           </div>
-          <span class="pr-cl-note">Real values · weighting not applied here yet</span>
+          <span v-if="phWeights" class="pr-cl-note">{{ phWeightsNote }}</span>
         </div>
 
         <!-- Forecast evolution (PR-18, PR-23): the month-end snapshots and the As of reading by month, always in EUR; not on a phone -->
@@ -1124,6 +1124,7 @@
             <circle v-for="p in phForecast.points" :key="p.lineId + '-' + p.x" class="pr-ph-fc-pt" :class="'is-' + p.kind" :cx="p.x" :cy="p.y" r="4"><title>{{ p.title }}</title></circle>
           </svg>
           <span v-if="phForecast.note" class="pr-ph-fc-note">{{ phForecast.note }}</span>
+          <span v-if="phForecastWeightsDiffer" class="pr-ph-fc-note">Weights differ between these dates · each line is read with its own weights</span>
         </section>
 
         <div v-if="!phRows.length" class="pr-card"><div class="pr-movements-empty">No {{ state.phk === 'project' ? 'projects' : 'proposals' }} in Pipeline {{ state.year }}.</div></div>
@@ -1170,7 +1171,6 @@
             <button type="button" class="pr-link" v-if="phFilterCount > 0" @click="clearPhFilters">Clear</button>
           </div>
           <span class="pr-spacer"></span>
-          <span class="pr-ph-reserved" aria-hidden="true" title="Reserved for the Total / Weighted switch of a later cycle"></span>
           <span class="pr-ph-label">Amounts</span>
           <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Amounts">
             <button type="button" class="md-seg-btn" :class="{ active: state.amt !== 'orig' }" :aria-pressed="state.amt !== 'orig'" @click="selectPhasingAmounts('eur')">All in EUR</button>
@@ -1257,7 +1257,7 @@
                 </li>
               </ul>
             </section>
-            <p class="pr-ph-phone-note">Tap a month to see its proposals. Real values · weighting not applied here yet.</p>
+            <p class="pr-ph-phone-note">Tap a month to see its proposals.<template v-if="phWeights"> {{ phWeightsNote }}</template></p>
           </div>
 
           <div v-if="phSheet" class="pr-sheet-scrim" @mousedown.self="closePhSheet"></div>
@@ -1312,7 +1312,7 @@
                 <a class="pr-ph-pop-name pr-ph-sheet-link" :href="phLink(r)" target="_blank" rel="noopener">{{ r.name }}</a>
                 <span class="pr-ph-pop-client">{{ r.clientName }}</span>
                 <span class="pr-stagepill" :class="stageClass(r.stage)">{{ r.stage }}</span>
-                <span class="pr-ph-pop-fee">{{ phSheetAmount(r) }}</span>
+                <span class="pr-ph-pop-fee" :title="phSheetRowTitle(r)">{{ phSheetAmount(r) }}</span>
               </li>
             </ul>
           </section>
@@ -1473,7 +1473,7 @@
             </div>
             <div class="pr-dh-tile">
               <span class="pr-lbl">Fee</span>
-              <span class="pr-dh-value">{{ dealModel.tiles.fee }}</span>
+              <span class="pr-dh-value" :title="dealModel.tiles.feeTitle">{{ dealModel.tiles.fee }}</span>
               <span v-if="dealModel.tiles.feeOriginal" class="pr-dh-sub">{{ dealModel.tiles.feeOriginal }}</span>
             </div>
             <div class="pr-dh-tile pr-dh-wide">
@@ -1506,7 +1506,7 @@
                   <span class="pr-dh-itemsub">{{ it.sub || '—' }}</span>
                 </span>
                 <span v-if="it.stage" class="pr-stagepill" :class="stageClass(it.stage)">{{ it.stage }}</span>
-                <span v-if="it.fee" class="pr-dh-fee">{{ it.fee }}</span>
+                <span v-if="it.fee" class="pr-dh-fee" :title="it.feeTitle">{{ it.fee }}</span>
               </li>
             </ol>
             <p v-if="dealModel.recordedFrom" class="pr-dh-recorded">{{ dealModel.recordedFrom }}</p>
@@ -1576,7 +1576,7 @@
                 <span class="pr-dh-value">{{ potHasTarget ? potDrawerModel.gapText : '—' }}</span>
               </div>
             </div>
-            <p class="pr-pot-also">Expected {{ potDrawerModel.expectedText }} · SIP {{ potDrawerModel.sipText }}</p>
+            <p class="pr-pot-also">Expected {{ potDrawerModel.expectedText }} · SIP {{ potDrawerModel.sipText }}<template v-if="potDrawerModel.weightedText"> · Weighted {{ potDrawerModel.weightedText }}</template></p>
           </template>
         </section>
 
@@ -1647,6 +1647,6 @@
 <script type="module" src="js/lib/pipeline-clients.js?v=4"></script>
 <script type="module" src="js/lib/pipeline-phasing.js?v=2"></script>
 <script type="module" src="js/lib/pipeline-forecast-chart.js?v=2"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=18"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=19"></script>
 </body>
 </html>
