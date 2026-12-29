@@ -3332,6 +3332,23 @@ describe('pipeline-reporting Phasing tab behaviour', () => {
     expect(ctx.phUndated).toEqual([]);
   });
 
+  it('keeps an unphased proposal out of the rows, the chips, the filters, N of M and the month list, in the popover only', () => {
+    const entities = [
+      entity('A', 'SIP', { phased: false, months: {}, costGridId: 'cg-A' }),
+      entity('B', 'SIP', { months: { '2027-02': mo(900) } }),
+      entity('C', 'Committed', { months: { '2027-02': mo(100) } }),
+    ];
+    const ctx = instance({ nowDeals: { deals: [deal('A', { clientId: 'cx', clientName: 'OnlyUndated' }), deal('B'), deal('C')] } });
+    ctx.phasing = { cache: { '2027|today|proposal': reading(entities) }, loading: false, error: null };
+    expect(ctx.phRows.map((r) => r.name)).toEqual(['B', 'C']);
+    expect(ctx.phFiltered.map((r) => r.name)).toEqual(['B', 'C']);
+    expect(ctx.phCounts.SIP).toBe(1);
+    expect(ctx.phOptions.clients.map((c) => c.name)).not.toContain('OnlyUndated');
+    expect(ctx.phFiltered.length + ' of ' + ctx.phRows.length).toBe('2 of 2');
+    expect(ctx.phUndated.map((d) => d.name)).toEqual(['A']);
+    expect(window.monthProposals(ctx.phFiltered, '2027-02').map((r) => r.name)).toEqual(['B', 'C']);
+  });
+
   it('closes the undated popover on Esc and on a click outside, and returns the focus to its button', () => {
     const btn = document.createElement('button');
     document.body.appendChild(btn);

@@ -244,12 +244,15 @@
         return !!this.phReading && !!this.nowDeals && !this.loading && !!this.clientsPots && this.clientsKey === this.clientsKeyNow
           && !!this.phForecastReadings;
       },
-      phRows() {
+      // Every entity of the reading but Canceled, phased or not: the undated list needs the ones without dates.
+      phAllRows() {
         if (!this.phReady) return [];
         return window.phasingRows({
           reading: this.phReading, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
         });
       },
+      // The rows of the table, the chips, the filters and "N of M": an unphased entity is only in the undated popover/sheet.
+      phRows() { return this.phAllRows.filter(r => r.phased !== false); },
       phOptions() { return window.phasingFilterOptions(this.phRows, this.phReady ? this.clientsPots.pots : []); },
       // The filters in force: a Client or POT the rows no longer have (another kind or date) is not applied.
       phFilterEff() {
@@ -288,7 +291,7 @@
       // Proposals with no phasing at all; unfiltered, a data note about the year and not about the table.
       phUndated() {
         if (this.phKind !== 'proposal' || !this.phReady) return [];
-        return window.undatedDeals(this.phRows, this.nowDeals.deals);
+        return window.undatedDeals(this.phAllRows, this.nowDeals.deals);
       },
       // The day the reading is as of: the months before its month are past, its own month is current.
       phAsOfMonth() {

@@ -1065,13 +1065,13 @@ body.pr-sheet-open { overflow: hidden; }
 
 .pr-ph-card { overflow: visible; }   /* the Client and POT menus of row 2 open over the table */
 .pr-ph-scroll { position: relative; min-width: 0; overflow-x: auto; }
-.pr-ph-table { width: 100%; min-width: 1100px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 11.5px; }
+.pr-ph-table { width: 100%; min-width: 1080px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 11.5px; }
 .pr-ph-table th, .pr-ph-table td { padding: 8px 6px; border-bottom: 1px solid var(--surface-subtle); background: var(--surface-white); vertical-align: middle; }
 .pr-ph-table thead th { background: var(--surface-light); border-bottom-color: var(--border-light); font-size: 10.5px; font-weight: var(--weight-semibold); color: var(--text-muted); text-align: left; }
-.pr-ph-table .pr-ph-name { position: sticky; left: 0; z-index: 1; width: 230px; padding-left: 12px; text-align: left;  }
-.pr-ph-table .pr-ph-stage { width: 96px; text-align: left; }
-.pr-ph-table .pr-ph-num { width: 62px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pr-ph-table .pr-ph-total { width: 92px; padding-right: 12px; font-weight: var(--weight-bold); }
+.pr-ph-table .pr-ph-name { position: sticky; left: 0; z-index: 1; width: 210px; padding-left: 12px; text-align: left;  }
+.pr-ph-table .pr-ph-stage { width: 88px; text-align: left; }
+.pr-ph-table .pr-ph-num { width: 58px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pr-ph-table .pr-ph-total { width: 84px; padding-right: 12px; font-weight: var(--weight-bold); }
 .pr-ph-table thead .pr-ph-num.is-past, .pr-ph-table tbody .pr-ph-num.is-past { background: var(--surface-light); }
 .pr-ph-table .pr-ph-num.is-current { background: var(--surface-subtle); }
 .pr-ph-table .pr-ph-sumrow th, .pr-ph-table .pr-ph-sumrow td { background: var(--surface-subtle); font-weight: var(--weight-bold); color: var(--brand-navy); }
