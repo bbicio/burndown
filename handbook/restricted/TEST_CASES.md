@@ -559,7 +559,7 @@
 | SW-02 | Weights are saved through the save contract | `PUT` `{ sip: 2, expected: 60, anticipated: 80, committed: 95, version }` | 200 with the values and version +1; one `change_log` row; `GET` returns them | ✓ |
 | SW-03 | Invalid weights are refused | `PUT` with a decreasing pair, a value of 101, `-1`, `1.5`, `"60"`, and with `committed` missing | Each 400 `SETTING_RULE` naming the field; version and `change_log` unchanged | ✓ |
 | SW-04 | A stale weights save is refused | `PUT` with an older `version` | 409 `STALE` with the current `version` | ✓ |
-| SW-05 | Only admins read or write the weights | `GET` and `PUT` as a plain user | 403 | ✓ |
+| SW-05 | Any signed-in user reads the weights; only admins write them | `GET` then `PUT` as a plain user | `GET` 200 with the four weights; `PUT` 403 | ✓ |
 | SNP-01 | Only admins use snapshots and readings (2026-12-18) | As a plain user: `GET /api/pipeline-snapshots?year=`, `POST /api/pipeline-snapshots`, `POST …/retry`, `GET /api/pipeline-reporting/reading` and `…/deals` | 403 each | ✓ |
 | SNP-02 | An on-request snapshot | Proposals SIP, Expected, Committed, Canceled and a Draft in one year; `POST /api/pipeline-snapshots` `{ label: "  Forecast call " }` | 201, `kind` `on_request`, `asOf` today in Europe/Rome, label trimmed, `phasingRecorded` true (false before 2026-12-21), the current weights; the list carries it with the year's four-stage deal count | ✓ |
 | SNP-03 | Snapshot and today match the pipeline summary | `reading` of the snapshot and of `today`, `GET /api/pots/pipeline-summary` for the same year | Same `count`/`total` per stage; `total` is the four stages, Canceled outside | ✓ |
