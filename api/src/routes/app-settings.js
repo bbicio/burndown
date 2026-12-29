@@ -196,9 +196,9 @@ async function readStageWeights() {
     updatedAt: r.updated_at, updatedBy: name ? { name } : null };
 }
 
-// GET /api/app-settings/stage-weights — the pipeline stage weights (admin or sysadmin). A missing row answers the
+// GET /api/app-settings/stage-weights — the pipeline stage weights (any signed-in user; the POT tab reads them). A missing row answers the
 // defaults 1 / 70 / 90 / 100 with version 0.
-router.get('/stage-weights', requireAuth, requireAdmin, async (req, res, next) => {
+router.get('/stage-weights', requireAuth, async (req, res, next) => {
   try { res.json(await readStageWeights()); } catch (err) { next(err); }
 });
 
