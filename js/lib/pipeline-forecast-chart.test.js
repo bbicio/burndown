@@ -111,6 +111,31 @@ describe('buildForecastChart points', () => {
   });
 });
 
+describe('buildForecastChart months (the HTML tooltip)', () => {
+  const c = build(series({ lines: [{ id: 's1', label: 'As of Dec 31', points: flat(1234567) }] }));
+
+  it('has one hover band per month inside the plot box', () => {
+    expect(c.months).toHaveLength(12);
+    expect(c.months[0].month).toBe('2027-01');
+    expect(c.months[0].x).toBe(c.box.left);
+    expect(c.months[11].x + c.months[11].w).toBeCloseTo(c.box.right, 0);
+  });
+
+  it('heads the month and lists the As of line first, then the snapshots, each with its amount and swatch', () => {
+    const m = c.months[2];
+    expect(m.heading).toBe('Mar 2027');
+    expect(m.rows.map((r) => r.label)).toEqual(['As of Mar 15', 'As of Dec 31']);
+    expect(m.rows[0].amountText).toBe(formatMoney(c.points.filter((p) => p.lineId === 'main')[2].amountEur, 'EUR', C, { rounded: true }));
+    expect(m.rows[1].amountText).toBe(formatMoney(1234567, 'EUR', C, { rounded: true }));
+    expect(m.rows[0].swatch).toBe('pr-ph-fc-line is-main');
+    expect(m.rows[1].swatch).toMatch(/^pr-ph-fc-line is-shade-\d is-dashed$/);
+  });
+
+  it('writes an aria-label with the month and every line', () => {
+    expect(c.months[2].ariaLabel).toBe('Mar 2027 · As of Mar 15 ' + c.months[2].rows[0].amountText + ' · As of Dec 31 ' + formatMoney(1234567, 'EUR', C, { rounded: true }));
+  });
+});
+
 describe('buildForecastChart box', () => {
   it.each([320, 1200])('keeps every coordinate inside the box at width %i', (width) => {
     const c = build(series(), { width, height: 170 });
@@ -192,8 +217,8 @@ describe('buildSoldPlannedChart', () => {
     expect(cum.heading).toBe('Feb 2027');
     expect(cum.rows.map((r) => r.key)).toEqual(['proposals', 'projects', 'difference']);
     expect(cum.rows.map((r) => r.label)).toEqual(['Proposals', 'Projects', 'Difference']);
-    expect(cum.rows[0]).toEqual({ key: 'proposals', label: 'Proposals', monthText: money(20), cumulativeText: money(30) });
-    expect(cum.rows[2]).toEqual({ key: 'difference', label: 'Difference', monthText: money(-20), cumulativeText: money(-25) });
+    expect(cum.rows[0]).toEqual({ key: 'proposals', label: 'Proposals', swatch: 'pr-svp-line is-proposals', monthText: money(20), cumulativeText: money(30) });
+    expect(cum.rows[2]).toEqual({ key: 'difference', label: 'Difference', swatch: '', monthText: money(-20), cumulativeText: money(-25) });
     const mon = sold(mk([10, 20, ...z.slice(2)], [5, 0, ...z.slice(2)], 'monthly')).months[1];
     expect(mon.rows.every((r) => r.cumulativeText === null)).toBe(true);
     expect(mon.rows[1].monthText).toBe(money(0));

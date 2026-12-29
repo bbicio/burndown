@@ -400,8 +400,9 @@
 
       // The month under the pointer or the focus, as the HTML tooltip's model (heading + one row per series).
       svpHoverModel() {
-        if (!this.svpHover || !this.svpChart) return null;
-        return this.svpChart.months.find(m => m.month === this.svpHover.month) || null;
+        const chart = this.state.phc === 'svp' ? this.svpChart : this.phForecast;
+        if (!this.svpHover || !chart) return null;
+        return chart.months.find(m => m.month === this.svpHover.month) || null;
       },
 
       // ── Phasing tab on a phone (below 768px): the twelve month bars and the bottom sheets ──

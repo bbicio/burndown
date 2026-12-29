@@ -1120,14 +1120,27 @@
             </g>
             <line class="pr-evo-axis" :x1="phForecast.box.left" :x2="phForecast.box.right" :y1="phForecast.box.bottom" :y2="phForecast.box.bottom" aria-hidden="true"></line>
             <text v-for="t in phForecast.xTicks" :key="t.label" class="pr-evo-tick" :x="t.x" :y="phForecast.box.bottom + 15" text-anchor="middle" aria-hidden="true">{{ t.label }}</text>
+            <g v-for="m in phForecast.months" :key="m.month" class="pr-svp-month pr-ph-fc-month" tabindex="0" role="img" :aria-label="m.ariaLabel" :aria-describedby="svpDescribedBy(m.month)"
+               @mouseenter="showSvpHover(m, $event)" @mouseleave="hideSvpHover" @focus="showSvpHover(m, $event)" @blur="hideSvpHover">
+              <rect class="pr-svp-band" :x="m.x" :y="phForecast.box.top" :width="m.w" :height="phForecast.box.bottom - phForecast.box.top"></rect>
+            </g>
             <template v-for="l in phForecast.lines" :key="l.id">
               <path v-if="l.kind === 'snapshot'" class="pr-ph-fc-line" :class="['is-shade-' + l.shade, 'is-dashed']" :d="l.path" aria-hidden="true"></path>
             </template>
             <path v-if="phForecast.mainSolidPath" class="pr-ph-fc-line is-main" :d="phForecast.mainSolidPath" aria-hidden="true"></path>
             <path v-if="phForecast.mainDashedPath" class="pr-ph-fc-line is-main is-dashed" :d="phForecast.mainDashedPath" aria-hidden="true"></path>
-            <circle v-for="p in phForecast.points" :key="p.lineId + '-' + p.x" class="pr-ph-fc-pt" :class="'is-' + p.kind" :cx="p.x" :cy="p.y" r="4"><title>{{ p.title }}</title></circle>
+            <circle v-for="p in phForecast.points" :key="p.lineId + '-' + p.x" class="pr-ph-fc-pt" :class="'is-' + p.kind" :cx="p.x" :cy="p.y" r="4" aria-hidden="true"></circle>
           </svg>
           <span v-if="phForecast.note" class="pr-ph-fc-note">{{ phForecast.note }}</span>
+          <div v-if="svpHoverModel && !phone" id="pr-svp-pop" class="pr-evo-pop pr-svp-pop" role="tooltip" :style="{ left: svpHover.left + 'px', top: svpHover.top + 'px' }">
+            <span class="pr-evo-pop-title">{{ svpHoverModel.heading }}</span>
+            <span v-for="r in svpHoverModel.rows" :key="r.key" class="pr-evo-pop-row">
+              <svg v-if="r.swatch" class="pr-ph-fc-sw" width="18" height="6" aria-hidden="true"><line :class="r.swatch" x1="0" y1="3" x2="18" y2="3"></line></svg>
+              <span v-else class="pr-svp-pop-nosw" aria-hidden="true"></span>
+              <span class="pr-evo-pop-stage">{{ r.label }}</span>
+              <span class="pr-evo-pop-amount">{{ r.amountText }}</span>
+            </span>
+          </div>
           <span v-if="phForecastWeightsDiffer" class="pr-ph-fc-note">Weights differ between these dates · each line is read with its own weights</span>
         </section>
 
@@ -1178,7 +1191,7 @@
             <div v-if="svpHoverModel && !phone" id="pr-svp-pop" class="pr-evo-pop pr-svp-pop" role="tooltip" :style="{ left: svpHover.left + 'px', top: svpHover.top + 'px' }">
               <span class="pr-evo-pop-title">{{ svpHoverModel.heading }}</span>
               <span v-for="r in svpHoverModel.rows" :key="r.key" class="pr-evo-pop-row">
-                <svg v-if="r.key !== 'difference'" class="pr-ph-fc-sw" width="18" height="6" aria-hidden="true"><line class="pr-svp-line" :class="'is-' + r.key" x1="0" y1="3" x2="18" y2="3"></line></svg>
+                <svg v-if="r.swatch" class="pr-ph-fc-sw" width="18" height="6" aria-hidden="true"><line :class="r.swatch" x1="0" y1="3" x2="18" y2="3"></line></svg>
                 <span v-else class="pr-svp-pop-nosw" aria-hidden="true"></span>
                 <span class="pr-evo-pop-stage">{{ r.label }}</span>
                 <span class="pr-evo-pop-amount">{{ r.monthText }}</span>
