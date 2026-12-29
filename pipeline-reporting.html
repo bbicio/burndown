@@ -1239,9 +1239,9 @@
                   </button>
                 </div>
               </div>
-              <button type="button" class="pr-btn pr-ph-phone-btn pr-ph-phone-filters" ref="phFiltersBtn" aria-haspopup="dialog" @click="openPhSheet('filters', $event)">{{ phFilterCount ? 'Filters · ' + phFilterCount : 'Filters' }}</button>
+              <button type="button" class="pr-btn pr-ph-phone-btn pr-ph-phone-filters" aria-haspopup="dialog" @click="openPhSheet('filters', $event)">{{ phFilterCount ? 'Filters · ' + phFilterCount : 'Filters' }}</button>
             </div>
-            <button type="button" class="pr-btn pr-ph-phone-btn pr-ph-undated-btn pr-ph-phone-count" ref="phUndatedPhoneBtn" v-if="phKind === 'proposal' && phUndated.length > 0" aria-haspopup="dialog" @click="openPhSheet('undated', $event)">{{ phUndatedText }}</button>
+            <button type="button" class="pr-btn pr-ph-phone-btn pr-ph-undated-btn pr-ph-phone-count" v-if="phKind === 'proposal' && phUndated.length > 0" aria-haspopup="dialog" @click="openPhSheet('undated', $event)">{{ phUndatedText }}</button>
 
             <div v-if="!phRows.length" class="pr-card"><div class="pr-movements-empty">No {{ state.phk === 'project' ? 'projects' : 'proposals' }} in Pipeline {{ state.year }}.</div></div>
             <section v-else class="pr-card pr-ph-bars" aria-label="Phasing by month">

@@ -3044,7 +3044,9 @@ describe('pipeline-reporting.html Phasing tab source', () => {
       expect(phoneBlock).toContain("pickPhKind('proposal')");
       expect(phoneBlock).toContain("pickPhKind('project')");
       expect(phoneBlock).toContain("phKind === 'project' ? 'Project phasing' : 'Proposal phasing'");
-      expect(phoneBlock).toMatch(/<button[^>]*ref="phFiltersBtn"[^>]*@click="openPhSheet\('filters', \$event\)"/);
+      expect(phoneBlock).toMatch(/<button[^>]*@click="openPhSheet\('filters', \$event\)"/);
+      expect(phoneBlock).not.toContain('ref="phFiltersBtn"');
+      expect(phoneBlock).not.toContain('ref="phUndatedPhoneBtn"');
       expect(phoneBlock).toMatch(/<button[^>]*v-if="phKind === 'proposal' && phUndated\.length > 0"[^>]*@click="openPhSheet\('undated', \$event\)"/);
       expect(phoneBlock).toContain('{{ phUndatedText }}');
       expect(phoneCss).toMatch(/\.pr-ph-phone-btn[^{]*\{[^}]*min-height: 44px/);
@@ -3541,6 +3543,27 @@ describe('pipeline-reporting Phasing tab behaviour', () => {
       expect(apiStub.pipelineReporting.phasing).not.toHaveBeenCalled();
     });
 
+    it('clears a Forecast read error left by a wide screen when the width becomes phone, so the bars come back', async () => {
+      apiStub.pipelineReporting.phasing = vi.fn(async (year, asOf, kind) => {
+        if (asOf !== 'today') throw new Error('month-end read failed');
+        return reading(ents, { kind });
+      });
+      const ctx = instance({ phone: false, state: state(), todayIso: '2027-03-15', snapshots: snaps, nowDeals: { deals: [deal('Big')] } });
+      await ctx.ensurePhasing();
+      expect(ctx.phasing.error).toBeTruthy();
+      expect(ctx.phReady).toBe(false);
+      ctx.phone = true;
+      opts.watch.phone.call(ctx, true);
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+      expect(ctx.phasing.error).toBeNull();
+      expect(ctx.phReady).toBe(true);
+      const other = instance({ phone: true, state: state({ tab: 'overview' }), todayIso: '2027-03-15', snapshots: snaps });
+      other.phasing = { cache: {}, loading: false, error: new Error('x') };
+      apiStub.pipelineReporting.phasing.mockClear();
+      opts.watch.phone.call(other, true);
+      expect(apiStub.pipelineReporting.phasing).not.toHaveBeenCalled();
+    });
+
     it('draws twelve month bars in EUR with the compact amount, scaled on the highest month, past months marked', () => {
       const ctx = withRows();
       const bars = ctx.phBars;
@@ -3589,7 +3612,7 @@ describe('pipeline-reporting Phasing tab behaviour', () => {
       expect(ctx.phLink(ctx.phMonthRows[0])).toBe('/portfolio.html?projectId=v-P1');
     });
 
-    it('opens Filters and the undated list as sheets, a second open of the same sheet closes it, and the focus returns to the opener', () => {
+    it('opens Filters and the undated list as sheets, closing returns the focus to the opener unless told not to', () => {
       const btn = document.createElement('button');
       const other = document.createElement('button');
       document.body.append(btn, other);
