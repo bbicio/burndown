@@ -348,6 +348,21 @@ window.__cfgApp = Vue.createApp({
       catch (e) { this.sw.error = e.message || 'Failed to load the stage weights.'; this.sw.reloadable = true; }
     },
     async reloadWeights() { await this.loadWeights(); },
+    // Pipeline (all stages) and Weighted (at the stored weights) of a set of stage totals; weighted is null while the weights are not loaded.
+    figures(stageTotals) {
+      return window.pipelineTotals(stageTotals, this.sw.stored);
+    },
+    weightedText(v) {
+      return v == null ? '—' : window.formatMoney(v, 'EUR', this.activeCurrencies);
+    },
+    yearStageTotals(year) {
+      const t = this.yearTotals[year] || {};
+      return { SIP: +t.sip_total || 0, Expected: +t.expected_total || 0, Anticipated: +t.anticipated_total || 0, Committed: +t.committed_total || 0 };
+    },
+    potStageTotals(pot) {
+      const t = pot || {};
+      return { SIP: +t.sip_total || 0, Expected: +t.expected_total || 0, Anticipated: +t.anticipated_total || 0, Committed: +t.committed_total || 0 };
+    },
     startEditWeights() { this.sw.editing = true; this.sw.error = ''; },
     cancelEditWeights() { this.adoptWeights(this.sw.stored); },
     askSaveWeights() {

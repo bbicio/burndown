@@ -269,8 +269,10 @@
     .mdp-pot-card-m { padding: var(--space-3) var(--space-4); }
     .mdp-pot-card-m .mdp-pcard-top, .mdp-pot-card-m .mdp-pcard-body { padding-left: 0; padding-right: 0; }
     .mdp-act-wide { display: inline-flex; }
+    .mdp-wt-inline { display: none; }
     @media (max-width: 1279.98px) {
-      .mdp-col-pot, .mdp-act-wide { display: none; }
+      .mdp-col-pot, .mdp-col-wt, .mdp-act-wide { display: none; }
+      .mdp-wt-inline { display: block; }
       .mdp-pot-inline { display: block; }
       .mdp-menu-narrow { display: list-item; }
     }
@@ -395,6 +397,8 @@
                 <th>Visibility</th>
                 <th class="is-num">Pipeline target</th>
                 <th class="is-num mdp-col-pot">POT target</th>
+                <th class="is-num">Pipeline</th>
+                <th class="is-num mdp-col-wt">Weighted</th>
                 <th>Achievement · C + A</th>
                 <th class="is-num mdp-col-pots">POTs</th>
                 <th></th>
@@ -426,6 +430,16 @@
                 </td>
                 <td class="is-num fw-semibold mdp-col-pot">
                   {{ +(yearTotals[py.year] || {}).pot_total > 0 ? formatMoney(yearTotals[py.year].pot_total, 'EUR', activeCurrencies) : '—' }}
+                </td>
+                <td class="is-num fw-semibold">
+                  {{ formatMoney(figures(yearStageTotals(py.year)).total, 'EUR', activeCurrencies) }}
+                  <span class="mdp-sub mdp-wt-inline">Weighted
+                    <span v-if="figures(yearStageTotals(py.year)).weighted != null">{{ weightedText(figures(yearStageTotals(py.year)).weighted) }}</span>
+                    <span v-else title="Stage weights not available">—</span></span>
+                </td>
+                <td class="is-num mdp-col-wt">
+                  <span v-if="figures(yearStageTotals(py.year)).weighted != null">{{ weightedText(figures(yearStageTotals(py.year)).weighted) }}</span>
+                  <span v-else title="Stage weights not available">—</span>
                 </td>
                 <td>
                   <template v-if="+(yearTotals[py.year] || {}).pot_total > 0">
@@ -768,6 +782,8 @@
               <th class="is-num">Target</th>
               <th class="is-num mdp-col-ca">Committed</th>
               <th class="is-num mdp-col-ca">Anticipated</th>
+              <th class="is-num">Pipeline</th>
+              <th class="is-num">Weighted</th>
               <th>Achievement · C + A</th>
               <th></th>
             </tr>
@@ -785,6 +801,11 @@
                 <td class="is-num fw-semibold">{{ formatMoney(pot.amount, 'EUR', activeCurrencies) }}</td>
                 <td class="is-num mdp-c mdp-col-ca">{{ formatMoney(+pot.committed_total || 0, 'EUR', activeCurrencies) }}</td>
                 <td class="is-num mdp-a mdp-col-ca">{{ formatMoney(+pot.anticipated_total || 0, 'EUR', activeCurrencies) }}</td>
+                <td class="is-num">{{ formatMoney(figures(potStageTotals(pot)).total, 'EUR', activeCurrencies) }}</td>
+                <td class="is-num">
+                  <span v-if="figures(potStageTotals(pot)).weighted != null">{{ weightedText(figures(potStageTotals(pot)).weighted) }}</span>
+                  <span v-else title="Stage weights not available">—</span>
+                </td>
                 <td>
                   <div class="mdp-ach">
                     <div class="mdp-bar">
@@ -1001,6 +1022,17 @@
 
         <div class="mdp-dr-tiles">
           <div class="mdp-dr-tile">
+            <div class="mdp-eyebrow">Pipeline</div>
+            <div class="mdp-med">{{ formatMoney(figures(potStageTotals(drawerState.data)).total, 'EUR', activeCurrencies) }}</div>
+          </div>
+          <div class="mdp-dr-tile">
+            <div class="mdp-eyebrow">Weighted</div>
+            <div class="mdp-med">
+              <span v-if="figures(potStageTotals(drawerState.data)).weighted != null">{{ weightedText(figures(potStageTotals(drawerState.data)).weighted) }}</span>
+              <span v-else title="Stage weights not available">—</span>
+            </div>
+          </div>
+          <div class="mdp-dr-tile">
             <div class="mdp-eyebrow" style="color:var(--pipeline-committed-color)">Committed</div>
             <div class="mdp-med">{{ formatMoney(drawerState.data.committed_total || 0, 'EUR', activeCurrencies) }}</div>
           </div>
@@ -1168,6 +1200,7 @@
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=26"></script>
 
-<script type="module" src="js/pages/master-pipelines.js?v=5"></script>
+<script type="module" src="js/lib/pipeline-weights.js?v=1"></script>
+<script type="module" src="js/pages/master-pipelines.js?v=6"></script>
 </body>
 </html>
