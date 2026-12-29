@@ -421,6 +421,18 @@ describe('pbPotView', () => {
     expect(v.segments.map(s => s.stage)).toEqual(['Committed', 'Anticipated', 'Expected', 'SIP']);
     expect(v.segments.reduce((x, s) => x + s.width, 0)).toBeCloseTo(98.66, 1);
   });
+  it('pipeline is the four stages and weighted follows the weights', () => {
+    const s = { pot: { amount: 400000 }, committed_total: '95000.00', anticipated_total: 216630, expected_total: 38000, sip_total: 45000, proposals: [] };
+    const w = { sip: 10, expected: 50, anticipated: 90, committed: 100 };
+    const v = pbPotView(s, w);
+    expect(v.pipeline).toBe(394630);
+    expect(v.weighted).toBeCloseTo(95000 + 216630 * 0.9 + 38000 * 0.5 + 4500, 6);
+    expect(pbPotView(s).weighted).toBeNull();
+    const plain = pbPotView(s);
+    expect(plain.pct).toBe(v.pct);
+    expect(plain.total).toBe(311630);
+    expect(plain.gap).toEqual({ over: false, value: 88370, pctOfTarget: 22 });
+  });
   it('over target', () => {
     const v = pbPotView({ pot: { amount: 100000 }, committed_total: 80000, anticipated_total: 40000, expected_total: null, sip_total: null, proposals: [] });
     expect(v.pct).toBe(120);

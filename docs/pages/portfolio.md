@@ -171,7 +171,7 @@ Spec `docs/superpowers/specs/2026-10-15-reporting-calc-followups-design.md`, pla
 - **Hours dated after today (B-080):** the `kpis` computed passes `reportToday` to `computeKpis()`, whose `futureHours` drives a `.pr-kpi-note` under the Hours tile, `incl. <N>h dated after today`, shown only when `futureHours > 0`. Tile and pill keep their values: the pill equals `max(0, left + futureHours)`.
 - **Tooltip budget with a task filter (B-081):** `totalBudgetEur` is the filtered task's own fees, so the tooltip's Budget Remaining is that task's budget minus its consumption.
 - `reportToday` is fixed when the view opens and the chart is not redrawn when it changes; to see the note on data without future entries, set it from the console and switch interval.
-- Cache-bust: `portfolio-calc.js?v=8`, `program-calc.js?v=4`, `project-report-calc.js?v=3` (and `pipeline-calc.js?v=7` on `pipeline.html`).
+- Cache-bust: `portfolio-calc.js?v=8`, `program-calc.js?v=4`, `project-report-calc.js?v=3` (and `pipeline-calc.js?v=8` on `pipeline.html`).
 
 ## Header unification (2026-10-16)
 
