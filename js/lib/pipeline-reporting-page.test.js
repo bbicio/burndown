@@ -3021,6 +3021,85 @@ describe('pipeline-reporting.html Phasing tab source', () => {
     expect(script).toContain('phForecastCard');
   });
 
+  describe('phone (below 768px, PR-23)', () => {
+    const phoneAt = panel.indexOf('<template v-if="phone">');
+    const phoneBlock = panel.slice(phoneAt);
+    const sheetAt = phoneBlock.indexOf('class="pr-card pr-evo-detail is-sheet pr-ph-sheet"');
+    const sheet = phoneBlock.slice(sheetAt);
+    const phoneCss = css.slice(css.lastIndexOf('@media (max-width: 767.98px)'));
+
+    it('draws neither the table nor the chart on a phone: the desktop block is under v-if="!phone"', () => {
+      const wide = panel.indexOf('<template v-if="!phone">');
+      expect(wide).toBeGreaterThan(-1);
+      expect(wide).toBeLessThan(panel.indexOf('class="pr-ph-toolbar"'));
+      expect(wide).toBeLessThan(panel.indexOf('<table class="pr-ph-table"'));
+      expect(phoneAt).toBeGreaterThan(panel.indexOf('<table class="pr-ph-table"'));
+      expect(phoneBlock).not.toContain('<table');
+      expect(phoneBlock).not.toContain('pr-ph-fc');
+    });
+
+    it('has the Proposal phasing menu, the Filters button and the counter row, 44px high', () => {
+      expect(phoneBlock).toMatch(/ref="phKindBtn"[^>]*@click="toggleMenu\('phkind'\)"|@click="toggleMenu\('phkind'\)"[^>]*ref="phKindBtn"/);
+      expect(phoneBlock).toContain("openMenu === 'phkind'");
+      expect(phoneBlock).toContain("pickPhKind('proposal')");
+      expect(phoneBlock).toContain("pickPhKind('project')");
+      expect(phoneBlock).toContain("phKind === 'project' ? 'Project phasing' : 'Proposal phasing'");
+      expect(phoneBlock).toMatch(/<button[^>]*ref="phFiltersBtn"[^>]*@click="openPhSheet\('filters', \$event\)"/);
+      expect(phoneBlock).toMatch(/<button[^>]*v-if="phKind === 'proposal' && phUndated\.length > 0"[^>]*@click="openPhSheet\('undated', \$event\)"/);
+      expect(phoneBlock).toContain('{{ phUndatedText }}');
+      expect(phoneCss).toMatch(/\.pr-ph-phone-btn[^{]*\{[^}]*min-height: 44px/);
+    });
+
+    it('draws a bar per month with the compact amount, past months marked, 44px high, and the exact notes', () => {
+      expect(phoneBlock).toContain('{{ state.year }} by month · all in EUR');
+      expect(phoneBlock).toContain('Tap a month to see its proposals. Real values · weighting not applied here yet.');
+      expect(phoneBlock).toMatch(/v-for="b in phBars"/);
+      expect(phoneBlock).toMatch(/class="pr-ph-bar"[^>]*:class="\{ 'is-past': b\.past \}"|:class="\{ 'is-past': b\.past \}"[^>]*class="pr-ph-bar"/);
+      expect(phoneBlock).toContain('{{ phBarText(b) }}');
+      expect(phoneBlock).toContain("@click=\"openPhSheet({ month: b.month }, $event)\"");
+      expect(phoneBlock).toContain('No rows match the current filters.');
+      expect(phoneBlock).toMatch(/No \{\{ state\.phk === 'project' \? 'projects' : 'proposals' \}\} in Pipeline \{\{ state\.year \}\}\./);
+      expect(phoneCss).toMatch(/\.pr-ph-bar\s*\{[^}]*min-height: 44px/);
+      expect(css).toMatch(/\.pr-ph-bar\.is-past[^{]*\{[^}]*var\(--/);
+    });
+
+    it('opens one bottom sheet for Filters, the undated list and a month, with a scrim, a close button and a dialog role', () => {
+      expect(sheetAt).toBeGreaterThan(-1);
+      expect(phoneBlock).toMatch(/<div v-if="phSheet" class="pr-sheet-scrim" @mousedown\.self="closePhSheet">/);
+      expect(sheet).toContain('role="dialog"');
+      expect(sheet).toContain('aria-modal="true"');
+      expect(sheet).toContain('@keydown="onPhSheetKeydown"');
+      expect(sheet).toMatch(/class="pr-evo-detail-close"[^>]*ref="phSheetClose"[^>]*@click="closePhSheet"|ref="phSheetClose"[^>]*@click="closePhSheet"/);
+      // filters
+      expect(sheet).toContain("phSheet === 'filters'");
+      expect(sheet).toContain('v-for="s in phStages"');
+      expect(sheet).toContain('togglePhStage(s)');
+      expect(sheet).toContain('setPhClient(');
+      expect(sheet).toContain('setPhPot(');
+      expect(sheet).toContain("selectPhasingAmounts('eur')");
+      expect(sheet).toContain("selectPhasingAmounts('orig')");
+      expect(sheet).toContain('clearPhFilters');
+      // undated list
+      expect(sheet).toContain("phSheet === 'undated'");
+      expect(sheet).toContain('v-for="d in phUndated"');
+      expect(sheet).toContain('phUndatedLink(d)');
+      // month proposals
+      expect(sheet).toContain('v-for="r in phMonthRows"');
+      expect(sheet).toContain(':href="phLink(r)"');
+      expect(sheet).toContain('{{ r.clientName }}');
+      expect(sheet).toContain('{{ r.stage }}');
+      expect(sheet).toContain('{{ phSheetAmount(r) }}');
+      expect(sheet.match(/target="_blank" rel="noopener"/g).length).toBeGreaterThanOrEqual(2);
+      expect(phoneBlock).not.toContain('v-html');
+      expect(phoneBlock).not.toMatch(/alert\(|confirm\(/);
+    });
+
+    it('gives the sheet controls 44px targets on tokens', () => {
+      expect(phoneCss).toMatch(/\.pr-ph-sheet[^{]*(button|\.pr-option|\.pr-ph-chip)[^{]*\{[^}]*min-height: 44px/);
+      expect(phoneCss).toMatch(/\.pr-ph-sheet-link[^{]*\{[^}]*min-height: 44px/);
+    });
+  });
+
   it('keeps the stylesheet on tokens with .pr-ph- classes', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).toMatch(/\.pr-ph-chip\.is-sip\s*\{[^}]*var\(--pipeline-sip-bg\)/);
@@ -3409,6 +3488,184 @@ describe('pipeline-reporting Phasing tab behaviour', () => {
       const wide = ctx.phChartHeight;
       ctx.phChartWidth = 700;
       expect(ctx.phChartHeight).toBeLessThan(wide);
+    });
+  });
+
+  describe('phone', () => {
+    const snaps = [
+      { id: 'm-jan', asOf: '2027-01-31', kind: 'month_end', phasingRecorded: true },
+      { id: 'm-feb', asOf: '2027-02-28', kind: 'month_end', phasingRecorded: true },
+    ];
+    const ents = [
+      entity('Small', 'SIP', { months: { '2027-01': mo(2000), '2027-03': mo(10) } }),
+      entity('Big', 'Committed', { months: { '2027-01': mo(1500000), '2027-03': mo(40000) } }),
+      entity('Mid', 'Expected', { months: { '2027-01': mo(50000) } }),
+      entity('Gone', 'Canceled', { months: { '2027-01': mo(9e6) } }),
+    ];
+    const withRows = (extra = {}) => {
+      const ctx = instance({
+        phone: true, state: state({ asOf: 'today' }), todayIso: '2027-03-15', snapshots: snaps,
+        nowDeals: { deals: [deal('Big', { clientName: 'Beta' }), deal('Mid'), deal('Small')] }, ...extra,
+      });
+      ctx.phasing = { cache: { '2027|today|proposal': reading(ents) }, loading: false, error: null };
+      return ctx;
+    };
+
+    it('reads no Forecast snapshot on a phone and is ready without them, so a failed month-end read cannot replace the bars', async () => {
+      apiStub.pipelineReporting.phasing = vi.fn(async (year, asOf, kind) => {
+        if (asOf !== 'today') throw new Error('month-end read failed');
+        return reading(ents, { kind });
+      });
+      const ctx = instance({ phone: true, state: state(), todayIso: '2027-03-15', snapshots: snaps, nowDeals: { deals: [deal('Big')] } });
+      await ctx.ensurePhasing();
+      expect(apiStub.pipelineReporting.phasing.mock.calls.map((c) => c[1])).toEqual(['today']);
+      expect(ctx.phasing.error).toBeNull();
+      expect(ctx.phForecastSnapshots).toEqual([]);
+      expect(ctx.phReady).toBe(true);
+    });
+
+    it('reads the Forecast snapshots once the width becomes non-phone and only on the Phasing tab', async () => {
+      const ctx = instance({ phone: true, state: state(), todayIso: '2027-03-15', snapshots: snaps, nowDeals: { deals: [deal('Big')] } });
+      await ctx.ensurePhasing();
+      expect(apiStub.pipelineReporting.phasing).toHaveBeenCalledTimes(1);
+      ctx.phone = false;
+      expect(ctx.phReady).toBe(false);
+      opts.watch.phone.call(ctx, false);
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+      expect(apiStub.pipelineReporting.phasing.mock.calls.map((c) => c[1]).sort()).toEqual(['m-feb', 'm-jan', 'today']);
+      expect(ctx.phReady).toBe(true);
+      expect(ctx.phForecast.lines.filter((l) => l.kind === 'snapshot')).toHaveLength(2);
+      const other = instance({ phone: false, state: state({ tab: 'overview' }), todayIso: '2027-03-15', snapshots: snaps });
+      apiStub.pipelineReporting.phasing.mockClear();
+      opts.watch.phone.call(other, false);
+      expect(apiStub.pipelineReporting.phasing).not.toHaveBeenCalled();
+    });
+
+    it('draws twelve month bars in EUR with the compact amount, scaled on the highest month, past months marked', () => {
+      const ctx = withRows();
+      const bars = ctx.phBars;
+      expect(bars).toHaveLength(12);
+      expect(bars.map((b) => b.past).slice(0, 4)).toEqual([true, true, false, false]);
+      expect(ctx.phBarText(bars[0])).toBe(window.formatMoneyCompact(1552000, 'EUR', CUR));
+      expect(ctx.phBarText(bars[2])).toBe(window.formatMoneyCompact(40010, 'EUR', CUR));
+      expect(ctx.phBarText(bars[5])).toBe('—');
+      expect(ctx.phBarWidth(bars[0])).toBe('100%');
+      expect(ctx.phBarWidth(bars[5])).toBe('0%');
+      expect(parseFloat(ctx.phBarWidth(bars[2]))).toBeCloseTo((40010 / 1552000) * 100, 3);
+    });
+
+    it('bars follow the table filters and ignore the currency choice (always EUR)', () => {
+      const ctx = withRows();
+      ctx.phFilter = { stages: ['SIP'], clientId: '', potId: '' };
+      expect(ctx.phBarText(ctx.phBars[0])).toBe(window.formatMoneyCompact(2000, 'EUR', CUR));
+      ctx.state = state({ amt: 'orig' });
+      expect(ctx.phBarText(ctx.phBars[0])).toBe(window.formatMoneyCompact(2000, 'EUR', CUR));
+    });
+
+    it('opens the month sheet with the proposals of the month, largest first, linked, and Esc closes it with the focus back on the bar', () => {
+      const bar = document.createElement('button');
+      document.body.appendChild(bar);
+      const focus = vi.spyOn(bar, 'focus');
+      const ctx = withRows();
+      ctx.openPhSheet({ month: '2027-01' }, { currentTarget: bar });
+      expect(ctx.phSheet).toEqual({ month: '2027-01' });
+      expect(ctx.phMonthRows.map((r) => r.name)).toEqual(['Big', 'Mid', 'Small']);
+      expect(ctx.phSheetAmount(ctx.phMonthRows[0])).toBe(window.formatMoney(1500000, 'EUR', CUR, { rounded: true }));
+      expect(ctx.phLink(ctx.phMonthRows[0])).toBe('/costgrid.html?cgId=cg-Big&verId=v-Big');
+      expect(ctx.phSheetTitle).toBe('January 2027 · proposals');
+      const e = { preventDefault: vi.fn() };
+      ctx.onEscape(e);
+      expect(ctx.phSheet).toBeNull();
+      expect(e.preventDefault).toHaveBeenCalled();
+      expect(focus).toHaveBeenCalledTimes(1);
+      bar.remove();
+    });
+
+    it('a project month lists projects with the project link', () => {
+      const ctx = withRows({ state: state({ phk: 'project' }) });
+      ctx.phasing = { cache: { '2027|today|project': reading([entity('P1', 'SIP', { months: { '2027-02': mo(900) } })], { kind: 'project' }) }, loading: false, error: null };
+      ctx.openPhSheet({ month: '2027-02' }, null);
+      expect(ctx.phSheetTitle).toBe('February 2027 · projects');
+      expect(ctx.phLink(ctx.phMonthRows[0])).toBe('/portfolio.html?projectId=v-P1');
+    });
+
+    it('opens Filters and the undated list as sheets, a second open of the same sheet closes it, and the focus returns to the opener', () => {
+      const btn = document.createElement('button');
+      const other = document.createElement('button');
+      document.body.append(btn, other);
+      const focusBtn = vi.spyOn(btn, 'focus');
+      const ctx = withRows();
+      ctx.openPhSheet('filters', { currentTarget: btn });
+      expect(ctx.phSheet).toBe('filters');
+      ctx.closePhSheet();
+      expect(ctx.phSheet).toBeNull();
+      expect(focusBtn).toHaveBeenCalledTimes(1);
+      ctx.openPhSheet('undated', { currentTarget: other });
+      expect(ctx.phSheet).toBe('undated');
+      ctx.closePhSheet(false);
+      expect(ctx.phSheet).toBeNull();
+      expect(focusBtn).toHaveBeenCalledTimes(1);
+      btn.remove(); other.remove();
+    });
+
+    it('moves the focus to the close button on open and keeps Tab inside the sheet', () => {
+      const close = document.createElement('button');
+      const first = document.createElement('button');
+      const sheetEl = document.createElement('div');
+      sheetEl.append(first, close);
+      document.body.appendChild(sheetEl);
+      const focusClose = vi.spyOn(close, 'focus');
+      const ctx = withRows({ $refs: { phSheetClose: close } });
+      ctx.openPhSheet('filters', null);
+      expect(focusClose).toHaveBeenCalledTimes(1);
+      first.focus();
+      const tab = { key: 'Tab', shiftKey: false, currentTarget: sheetEl, preventDefault: vi.fn() };
+      ctx.onPhSheetKeydown({ ...tab, target: first });
+      expect(tab.preventDefault).not.toHaveBeenCalled();
+      close.focus();
+      const wrap = { key: 'Tab', shiftKey: false, currentTarget: sheetEl, preventDefault: vi.fn() };
+      ctx.onPhSheetKeydown(wrap);
+      expect(wrap.preventDefault).toHaveBeenCalled();
+      expect(document.activeElement).toBe(first);
+      sheetEl.remove();
+    });
+
+    it('the sheet closes when the tab, the year, the As of date or the width changes, and the page stops scrolling while it is open', () => {
+      const ctx = withRows({ closeMenu: vi.fn(), closePotDetails: vi.fn(), load: vi.fn(), currentUrl: () => ({}) });
+      ctx.openPhSheet('filters', null);
+      ctx.selectTab('overview');
+      expect(ctx.phSheet).toBeNull();
+      ctx.openPhSheet('filters', null);
+      ctx.selectAsOf('s1');
+      expect(ctx.phSheet).toBeNull();
+      ctx.openPhSheet('filters', null);
+      ctx.selectYear(2028);
+      expect(ctx.phSheet).toBeNull();
+      ctx.openPhSheet('filters', null);
+      opts.watch.phone.call(ctx, false);
+      expect(ctx.phSheet).toBeNull();
+      opts.watch.phSheet.call(ctx, 'filters');
+      expect(document.body.classList.contains('pr-sheet-open')).toBe(true);
+      opts.watch.phSheet.call(ctx, null);
+      expect(document.body.classList.contains('pr-sheet-open')).toBe(false);
+    });
+
+    it('the phone kind menu picks Proposal or Project, closes with the focus on its button and writes the URL once', async () => {
+      const ctx = withRows({ _lastUrl: { year: 2027, tab: 'phasing' }, openMenu: 'phkind' });
+      ctx.pickPhKind('project');
+      expect(ctx.openMenu).toBeNull();
+      expect(ctx.state.phk).toBe('project');
+      expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+      ctx.openMenu = 'phkind';
+      ctx.pickPhKind('project');
+      expect(ctx.openMenu).toBeNull();
+      expect(ctx.syncUrl).toHaveBeenCalledTimes(1);
+    });
+
+    it('the counter row counts the undated deals with the singular and plural copy', () => {
+      const ctx = withRows({ nowDeals: { deals: [deal('A'), deal('B')] } });
+      ctx.phasing = { cache: { '2027|today|proposal': reading([entity('A', 'SIP', { phased: false, months: {} }), entity('B', 'SIP', { phased: false, months: {} })]) }, loading: false, error: null };
+      expect(ctx.phUndatedText).toBe('2 deals without dates are not phased');
     });
   });
 

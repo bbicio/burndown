@@ -91,6 +91,7 @@
         phasing: { cache: {}, loading: false, error: null },   // Phasing tab: the readings by `year|asOf|kind`, the read in flight, its failure
         phFilter: { stages: [], clientId: '', potId: '' },     // Phasing filters; never in the URL, reset by a year or As of change
         phFiltersOpen: false,    // tablet: the filter row of the Phasing toolbar is open
+        phSheet: null,           // phone: the open bottom sheet, null | 'filters' | 'undated' | { month }
         phUndatedOpen: false,    // the "deals without dates" popover
       };
     },
@@ -306,8 +307,9 @@
         return iso ? String(iso).slice(0, 10) : null;
       },
       // The month-end snapshots with phasing that draw a dashed line: the window of the spec, never the As of one (the As of line is the reading).
+      // None on a phone: it draws no chart, so it neither reads these snapshots nor waits for them.
       phForecastSnapshots() {
-        if (!this.phAsOfIso) return [];
+        if (this.phone || !this.phAsOfIso) return [];
         return window.forecastWindow(this.snapshots, { year: this.state.year, asOfIso: this.phAsOfIso }).filter(s => s.id !== this.state.asOf);
       },
       // Their readings of the selected kind, oldest first, or null while one is missing: no partial Forecast.
@@ -328,6 +330,24 @@
           deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
         });
         return window.buildForecastChart({ series, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies });
+      },
+
+      // ── Phasing tab on a phone (below 768px): the twelve month bars and the bottom sheets ──
+      // One bar per month of the rows shown, in EUR whatever Amounts says; months before the As of month are past.
+      phBars() {
+        if (!this.phReady) return [];
+        return window.monthBars(this.phFiltered, this.phMonths, this.phAsOfIso || '');
+      },
+      phBarMax() { return Math.max(0, ...this.phBars.map(b => b.amountEur)); },
+      // The proposals (projects) of the month the sheet is open on, largest first.
+      phMonthRows() {
+        const s = this.phSheet;
+        return s && typeof s === 'object' ? window.monthProposals(this.phFiltered, s.month) : [];
+      },
+      phSheetTitle() {
+        const s = this.phSheet;
+        if (s && typeof s === 'object') return this.phMonthLong(s.month) + ' · ' + (this.phKind === 'project' ? 'projects' : 'proposals');
+        return s === 'undated' ? 'Deals without dates' : 'Filters';
       },
 
       // ── Evolution chart (Spec 4) ──
@@ -540,6 +560,13 @@
     // The page behind the bottom sheet does not scroll while it is open.
     watch: {
       sheetOpen(open) { document.body.classList.toggle('pr-sheet-open', open); },
+      phSheet(open) { document.body.classList.toggle('pr-sheet-open', !!open); },
+      // A phone that grows wide closes its sheet and draws the chart: its Forecast readings are read now.
+      phone(now) {
+        if (now) return;
+        this.phSheet = null;
+        if (this.state.tab === 'phasing' && !this.loading) this.ensurePhasing();
+      },
       // a pinned item that is no longer drawn (its snapshot option or view went away) is dropped, not kept hidden
       detailModel(model) { if (!model && this.pinnedDetail && this.series && !this.loading) this.pinnedDetail = null; },
     },
@@ -746,6 +773,7 @@
         this.statusMessage = ''; this.retryMessage = '';
         this.pinnedDetail = null; this.hoverDetail = null;
         this.closePotDetails(false);
+        this.phSheet = null;
         if (year === this.state.year) return;
         window.storePipelineYear(year);
         this.targets = {};   // a reload asks the server again, so a Master Data edit made elsewhere shows
@@ -762,6 +790,7 @@
         this.pinnedDetail = null;   // selectEvo pins its own detail after this call
         this.statusMessage = ''; this.retryMessage = '';
         this.closePotDetails(false);
+        this.phSheet = null;
         if (asOf === this.state.asOf) return;
         this.phFilter = { stages: [], clientId: '', potId: '' };   // the clients and POTs offered belong to the date
         this.state = { ...this.state, asOf, compare: null };
@@ -779,6 +808,7 @@
       // Changes the tab and the URL; Clients reads the POTs of the selection when it does not have them yet, Phasing its readings.
       selectTab(tab) {
         if (!TAB_SELECTABLE.includes(tab) || tab === this.state.tab) return;
+        this.phSheet = null;
         this.state = { ...this.state, tab };
         // Before the first load succeeds, Retry reloads `_lastUrl`: it keeps the tab picked meanwhile.
         if (this._lastUrl) this._lastUrl = { ...this._lastUrl, tab };
@@ -920,6 +950,59 @@
       onPhDocClick(e) {
         if (!this.phUndatedOpen) return;
         if (!(e.target && e.target.closest && e.target.closest('.pr-ph-undated'))) this.closePhUndated(false);
+      },
+
+      // ── Phasing tab on a phone: the bars and the bottom sheets (Filters, undated list, a month) ──
+      phMonthLong(month) {
+        const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        return names[Number(month.slice(5, 7)) - 1] + ' ' + month.slice(0, 4);
+      },
+      // The bar's amount in EUR, compact; "—" for a month with nothing.
+      phBarText(b) {
+        return Math.abs(b.amountEur) < 0.5 ? '—' : window.formatMoneyCompact(b.amountEur, 'EUR', this.currencies);
+      },
+      phBarWidth(b) {
+        const max = this.phBarMax;
+        return (max > 0 ? Math.max(0, Math.min(100, (b.amountEur / max) * 100)) : 0) + '%';
+      },
+      phBarLabel(b) {
+        return this.phMonthLong(b.month) + ': ' + (Math.abs(b.amountEur) < 0.5 ? 'nothing phased' : window.formatMoney(b.amountEur, 'EUR', this.currencies, { rounded: true }));
+      },
+      // A row of the month sheet: its EUR amount in that month, whole units with the symbol.
+      phSheetAmount(r) { return window.formatMoney(r.amountEur, 'EUR', this.currencies, { rounded: true }); },
+      // `which` is 'filters', 'undated' or { month }; the opener gets the focus back when the sheet closes.
+      openPhSheet(which, ev) {
+        this.closeMenu(false);
+        this._phSheetOrigin = ev && ev.currentTarget ? ev.currentTarget : null;
+        this.phSheet = which;
+        this.$nextTick(() => {
+          const btn = this.$refs.phSheetClose;
+          if (btn && btn.focus) btn.focus();
+        });
+      },
+      closePhSheet(focus = true) {
+        if (!this.phSheet) return;
+        this.phSheet = null;
+        const el = this._phSheetOrigin;
+        this._phSheetOrigin = null;
+        if (!focus) return;
+        this.$nextTick(() => { if (el && el.isConnected && el.focus) el.focus(); });
+      },
+      // Tab wraps inside the sheet (the page behind it is not reachable).
+      onPhSheetKeydown(e) {
+        if (e.key !== 'Tab') return;
+        const items = [...e.currentTarget.querySelectorAll('button, a[href]')].filter(x => !x.disabled);
+        if (!items.length) { e.preventDefault(); return; }
+        const first = items[0];
+        const last = items[items.length - 1];
+        const inside = e.currentTarget.contains(document.activeElement);
+        if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
+      },
+      // The phone's Proposal phasing ▾ menu: the focus returns to its button, then the kind changes (a kind not read yet is read).
+      pickPhKind(kind) {
+        this.closeMenu(true);
+        this.selectPhasingKind(kind);
       },
 
       // ── Clients tab ──
@@ -1137,6 +1220,7 @@
       },
       // Esc: the popover first; on a phone the sheet too (a pinned region on a wide screen is closed by its ✕)
       onEscape(e) {
+        if (this.phSheet) { e.preventDefault(); this.closePhSheet(); return; }
         if (this.phUndatedOpen) { e.preventDefault(); this.closePhUndated(true); return; }
         // A drawer closes on Esc even when the focus has left it (a click on plain text puts it on the body).
         if (this.potDrawer.open) { e.preventDefault(); this.closePotDetails(true); return; }
@@ -1396,7 +1480,7 @@
         this.openMenu = null;
         if (focusButton && name) {
           this.$nextTick(() => {
-            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn', clstage: 'clStageBtn', clowner: 'clOwnerBtn', clcur: 'clCurBtn', phclient: 'phClientBtn', phpot: 'phPotBtn' };
+            const refs = { year: 'yearBtn', compare: 'compareBtn', gsort: 'gsortBtn', gclient: 'gclientBtn', clstage: 'clStageBtn', clowner: 'clOwnerBtn', clcur: 'clCurBtn', phclient: 'phClientBtn', phpot: 'phPotBtn', phkind: 'phKindBtn' };
             const btn = this.$refs[refs[name] || 'asOfBtn'];
             if (btn) btn.focus();
           });
