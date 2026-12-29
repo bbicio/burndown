@@ -2881,7 +2881,7 @@ describe('pipeline-reporting.html Phasing tab source', () => {
   it('has the compact tablet toolbar: a Filters button with the count and a short not phased label', () => {
     expect(panel).toMatch(/class="pr-btn pr-ph-filters-btn"/);
     expect(panel).toContain('Filters · {{ phFilterCount }}');
-    expect(panel).toContain('deals without dates are not phased');
+    expect(panel).toContain("phUndated.length === 1 ? 'deal without dates is' : 'deals without dates are'");
     expect(panel).toMatch(/class="pr-ph-short"[^>]*>\{\{ phUndated\.length \}\} not phased</);
   });
 
@@ -2926,6 +2926,78 @@ describe('pipeline-reporting.html Phasing tab source', () => {
     expect(panel).not.toContain('v-html');
     expect(panel).not.toContain('/api/exports');
     expect(panel).not.toMatch(/alert\(|confirm\(/);
+  });
+
+  it('keeps the no-recording message ahead of the error banner so Retry cannot be stuck behind a POT failure', () => {
+    const noRec = panel.indexOf('v-else-if="phNoRecording && !error"');
+    const err = panel.indexOf('v-else-if="(phasing.error || clientsError) && !error"');
+    expect(noRec).toBeGreaterThan(-1);
+    expect(err).toBeGreaterThan(-1);
+    expect(noRec).toBeLessThan(err);
+  });
+
+  it('names a stage chip with its count after a comma for a screen reader', () => {
+    expect(panel).toMatch(/class="pr-ph-chip"[^>]*:aria-label="s \+ ', ' \+ phCounts\[s\]"/);
+  });
+
+  it('lays the controls out as on PR-18: row 1 on top, the Forecast card, row 2 above the table', () => {
+    const row1 = panel.indexOf('class="pr-ph-toolbar"');
+    const seg = panel.indexOf('aria-label="Phasing view"');
+    const undated = panel.indexOf('class="pr-ph-undated"');
+    const note = panel.indexOf('Real values · weighting not applied here yet');
+    const forecast = panel.indexOf('aria-label="Forecast evolution"');
+    const row2 = panel.indexOf('class="pr-ph-filterbar"');
+    const chips = panel.indexOf('v-for="s in phStages"');
+    const amounts = panel.indexOf('aria-label="Amounts"');
+    const table = panel.indexOf('<table class="pr-ph-table"');
+    expect(row1).toBeGreaterThan(-1);
+    expect(row1).toBeLessThan(seg);
+    expect(seg).toBeLessThan(undated);
+    expect(undated).toBeLessThan(note);
+    expect(note).toBeLessThan(forecast);
+    expect(forecast).toBeLessThan(row2);
+    expect(row2).toBeLessThan(chips);
+    expect(chips).toBeLessThan(amounts);
+    expect(amounts).toBeLessThan(table);
+  });
+
+  it('keeps the Real values note visible on a tablet', () => {
+    const tablet = css.slice(css.indexOf('@media (max-width: 1279.98px)', css.indexOf('.pr-ph-card')));
+    const block = tablet.slice(0, tablet.indexOf('@media (max-width: 767.98px)'));
+    expect(block).toContain('.pr-ph-reserved');   // the block is the tablet one
+    expect(block).not.toContain('pr-cl-note');
+  });
+
+  it('draws the Forecast evolution as an SVG with a titled point per line and month and one legend entry per line', () => {
+    const at = panel.indexOf('aria-label="Forecast evolution"');
+    const card = panel.slice(panel.lastIndexOf('<section', at), panel.indexOf('</section>', at));
+    expect(card).toContain('v-if="!phone && phRows.length && phForecast"');
+    expect(card).toContain('ref="phForecastCard"');
+    expect(card).toContain('Forecast evolution');
+    expect(card).toContain('all in EUR');
+    expect(card).toMatch(/<svg[^>]*class="pr-ph-fc-svg"/);
+    expect(card).toMatch(/v-for="p in phForecast\.points"/);
+    expect(card).toMatch(/<title>\{\{ p\.title \}\}<\/title>/);
+    expect(card).toMatch(/v-for="l in phForecast\.lines"/);
+    expect(card).toContain('{{ l.label }}');
+    expect(card).toContain('phForecast.mainSolidPath');
+    expect(card).toContain('phForecast.mainDashedPath');
+    expect(card).toContain('{{ phForecast.note }}');
+    expect(card).not.toContain('v-html');
+  });
+
+  it('loads the Forecast module before the page script, without a new bump of the page script or its stylesheet', () => {
+    const mod = raw.indexOf('<script type="module" src="js/lib/pipeline-forecast-chart.js?v=1"></script>');
+    expect(mod).toBeGreaterThan(-1);
+    expect(mod).toBeLessThan(raw.indexOf('js/pages/pipeline-reporting.js?v=18'));
+    expect(raw).toContain('css/pipeline-reporting.css?v=15');
+  });
+
+  it('reads the Forecast snapshots through the same counter and observes its card for the width', () => {
+    expect(script).toContain('window.forecastWindow(');
+    expect(script).toContain('this.readPhasing(');
+    expect(script).toContain('new ResizeObserver');
+    expect(script).toContain('phForecastCard');
   });
 
   it('keeps the stylesheet on tokens with .pr-ph- classes', () => {
@@ -2978,6 +3050,7 @@ describe('pipeline-reporting Phasing tab behaviour', () => {
     await import('./pipeline-clients.js');
     await import('./money.js');
     await import('./pipeline-phasing.js');
+    await import('./pipeline-forecast-chart.js');
     opts = loadOpts();
     apiStub.pipelineReporting = { phasing: vi.fn(async (year, asOf, kind) => reading([entity('A', 'SIP')], { kind })) };
   });
@@ -3182,6 +3255,125 @@ describe('pipeline-reporting Phasing tab behaviour', () => {
     ctx.onPhDocClick({ target: inside });
     expect(ctx.phUndatedOpen).toBe(true);
     btn.remove();
+  });
+
+  describe('Forecast evolution', () => {
+    const snaps = [
+      { id: 'm-dec', asOf: '2027-12-31', kind: 'month_end', phasingRecorded: true },
+      { id: 'od', asOf: '2027-02-10', kind: 'on_request', phasingRecorded: true },
+      { id: 'm-feb', asOf: '2027-02-28', kind: 'month_end', phasingRecorded: true },
+      { id: 'm-jan', asOf: '2027-01-31', kind: 'month_end', phasingRecorded: true },
+      { id: 'm-old', asOf: '2026-12-31', kind: 'month_end', phasingRecorded: false },
+    ];
+    const at = (iso, extra = {}) => instance({
+      state: state({ asOf: 'today' }), todayIso: iso, snapshots: snaps, nowDeals: { deals: [deal('A')] }, ...extra,
+    });
+
+    it('reads the month-end snapshots of the window with the same kind and keys them year|id|kind', async () => {
+      const ctx = at('2027-03-15');
+      await ctx.ensurePhasing();
+      const calls = apiStub.pipelineReporting.phasing.mock.calls.map((c) => c[1]).sort();
+      expect(calls).toEqual(['m-feb', 'm-jan', 'today']);
+      expect(apiStub.pipelineReporting.phasing.mock.calls.every((c) => c[0] === 2027 && c[2] === 'proposal')).toBe(true);
+      expect(Object.keys(ctx.phasing.cache).sort()).toEqual(['2027|m-feb|proposal', '2027|m-jan|proposal', '2027|today|proposal']);
+      await ctx.ensurePhasing();
+      expect(apiStub.pipelineReporting.phasing).toHaveBeenCalledTimes(3);
+    });
+
+    it('draws a line per snapshot of the window and the As of line, never the As of snapshot twice', async () => {
+      const ctx = at('2027-03-15');
+      await ctx.ensurePhasing();
+      const f = ctx.phForecast;
+      expect(f.lines.filter((l) => l.kind === 'snapshot').map((l) => l.label)).toEqual(['As of Jan 31', 'As of Feb 28']);
+      expect(f.lines.filter((l) => l.kind === 'main').map((l) => l.label)).toEqual(['As of Mar 15']);
+      expect(f.note).toBeNull();
+      const onSnap = instance({ state: state({ asOf: 'm-feb' }), clientsKey: '2027|m-feb', todayIso: '2027-03-15', snapshots: snaps, nowDeals: { deals: [deal('A')] } });
+      await onSnap.ensurePhasing();
+      expect(onSnap.phForecast.lines.filter((l) => l.kind === 'snapshot').map((l) => l.id)).toEqual(['m-jan']);
+      expect(onSnap.phForecast.lines.find((l) => l.kind === 'main').label).toBe('As of Feb 28');
+    });
+
+    it('takes the table filters and a year not started at As of (no month closed, the note shown) (Review Focus 4)', async () => {
+      const ctx = at('2026-12-29', { snapshots: [{ id: 'm-nov', asOf: '2026-11-30', kind: 'month_end', phasingRecorded: true }] });
+      await ctx.ensurePhasing();
+      const f = ctx.phForecast;
+      expect(f.note).toMatch(/^No 2027 month has passed yet/);
+      expect(f.mainSolidPath).toBe('');
+      expect(f.lines.filter((l) => l.kind === 'snapshot').map((l) => l.label)).toEqual(['As of Nov 30']);
+      const jan = (c) => c.phForecast.points.find((p) => p.lineId === 'main' && p.title.includes('Jan 2027')).title;
+      expect(jan(ctx)).toContain(window.formatMoney(1000.4, 'EUR', CUR, { rounded: true }));
+      ctx.phFilter = { stages: ['Committed'], clientId: '', potId: '' };
+      expect(jan(ctx)).toContain(window.formatMoney(0, 'EUR', CUR, { rounded: true }));
+    });
+
+    it('a failed Forecast read leaves no partial numbers: the error shows and Retry reads again', async () => {
+      apiStub.pipelineReporting.phasing = vi.fn(async (year, asOf, kind) => {
+        if (asOf === 'm-jan' && apiStub.pipelineReporting.phasing.mock.calls.filter((c) => c[1] === 'm-jan').length === 1) throw new Error('boom');
+        return reading([entity('A', 'SIP')], { kind });
+      });
+      const ctx = at('2027-03-15');
+      await ctx.ensurePhasing();
+      expect(ctx.phasing.error.message).toBe('boom');
+      expect(ctx.phReady).toBe(false);
+      expect(ctx.phForecast).toBeNull();
+      await ctx.retryPhasing();
+      expect(ctx.phasing.error).toBeNull();
+      expect(ctx.phReady).toBe(true);
+      expect(ctx.phForecast.lines).toHaveLength(3);
+    });
+
+    it('a late Forecast answer of the old selection reaches neither the cache nor the error (Review Focus 1)', async () => {
+      const slow = deferred();
+      apiStub.pipelineReporting.phasing = vi.fn((year, asOf, kind) => (asOf === 'm-jan' && kind === 'proposal' ? slow.promise : Promise.resolve(reading([entity('P', 'Committed')], { kind }))));
+      const ctx = at('2027-03-15');
+      const first = ctx.ensurePhasing();
+      await Promise.resolve();
+      ctx.state = state({ phk: 'project' });
+      apiStub.pipelineReporting.phasing.mockImplementation(async (year, asOf, kind) => reading([entity('Q', 'Committed')], { kind }));
+      await ctx.ensurePhasing();
+      slow.reject(new Error('old failure'));
+      await first;
+      expect(ctx.phasing.error).toBeNull();
+      expect(ctx.phasing.cache['2027|m-jan|proposal']).toBeUndefined();
+      expect(ctx.phasing.cache['2027|m-jan|project']).toBeDefined();
+      expect(ctx.phForecast.lines.filter((l) => l.kind === 'snapshot')).toHaveLength(2);
+    });
+
+    it('has no Forecast without a date for As of, and on a snapshot that recorded no phasing', async () => {
+      expect(at(null).phForecast).toBeNull();
+      const noRec = instance({ state: state({ asOf: 'x' }), todayIso: '2027-03-15', snapshots: [{ id: 'x', asOf: '2027-03-01', kind: 'month_end', phasingRecorded: false }], nowDeals: { deals: [] } });
+      await noRec.ensurePhasing();
+      expect(noRec.phForecast).toBeNull();
+    });
+
+    it('with a Clients POT read already failed, a snapshot without phasing shows no error and Retry stays harmless', async () => {
+      const ctx = instance({
+        state: state({ asOf: 's1' }), snapshots: [{ id: 's1', asOf: '2026-10-31', kind: 'month_end', phasingRecorded: false }],
+        clientsError: new Error('pots'), phasing: { cache: {}, loading: false, error: new Error('stale') },
+      });
+      await ctx.retryPhasing();
+      expect(ctx.phasing.error).toBeNull();
+      expect(ctx.phNoRecording).toBe(true);
+      expect(apiStub.pipelineReporting.phasing).not.toHaveBeenCalled();
+      expect(ctx.loadClients).not.toHaveBeenCalled();
+    });
+
+    it('sets the singular copy for one undated deal and the plural otherwise', () => {
+      const one = instance({ nowDeals: { deals: [deal('A')] } });
+      one.phasing = { cache: { '2027|today|proposal': reading([entity('A', 'SIP', { phased: false, months: {} })]) }, loading: false, error: null };
+      expect(one.phUndatedText).toBe('1 deal without dates is not phased');
+      const two = instance({ nowDeals: { deals: [deal('A'), deal('B')] } });
+      two.phasing = { cache: { '2027|today|proposal': reading([entity('A', 'SIP', { phased: false, months: {} }), entity('B', 'SIP', { phased: false, months: {} })]) }, loading: false, error: null };
+      expect(two.phUndatedText).toBe('2 deals without dates are not phased');
+    });
+
+    it('sizes the chart from the measured width, lower on a tablet width', () => {
+      const ctx = at('2027-03-15');
+      ctx.phChartWidth = 1100;
+      const wide = ctx.phChartHeight;
+      ctx.phChartWidth = 700;
+      expect(ctx.phChartHeight).toBeLessThan(wide);
+    });
   });
 
   it('currentUrl keeps the Phasing tab and its choices', () => {

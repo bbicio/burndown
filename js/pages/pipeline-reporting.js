@@ -83,7 +83,8 @@
         retrying: false,         // the failed month-end Retry is in flight
         retryMessage: '',        // the refusal shown under the failed month-end banner
         todayReading: null,      // the live reading, always (the chart's Today column) beside `now` at As of
-        chartWidth: 0,           // the evolution chart's measured width (0: not measured yet), see box()
+        phChartWidth: 0,         // the Forecast card's measured width (0: not measured yet), see phChartHeight
+        chartWidth: 0,          // the evolution chart's measured width (0: not measured yet), see box()
         snapModal: { open: false, label: '', sending: false, error: '', unknown: false },   // Take snapshot (PR-14)
         drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
         potDrawer: { open: false, potId: null },   // POT details (Clients tab); one drawer is open at a time
@@ -239,7 +240,8 @@
       },
       // The reading, the deals (clients) and the POTs of this very selection are all in.
       phReady() {
-        return !!this.phReading && !!this.nowDeals && !this.loading && !!this.clientsPots && this.clientsKey === this.clientsKeyNow;
+        return !!this.phReading && !!this.nowDeals && !this.loading && !!this.clientsPots && this.clientsKey === this.clientsKeyNow
+          && !!this.phForecastReadings;
       },
       phRows() {
         if (!this.phReady) return [];
@@ -291,6 +293,41 @@
       phAsOfMonth() {
         const iso = this.asOfSnapshot ? this.asOfSnapshot.asOf : this.todayIso;
         return iso ? String(iso).slice(0, 7) : '';
+      },
+      // "1 deal without dates is not phased" / "N deals without dates are not phased".
+      phUndatedText() {
+        const n = this.phUndated.length;
+        return n + (n === 1 ? ' deal without dates is' : ' deals without dates are') + ' not phased';
+      },
+      // ── Forecast evolution (js/lib/pipeline-forecast-chart.js) ──
+      // The day of the As of reading, as YYYY-MM-DD; null until the live reading has a date.
+      phAsOfIso() {
+        const iso = this.asOfSnapshot ? this.asOfSnapshot.asOf : this.todayIso;
+        return iso ? String(iso).slice(0, 10) : null;
+      },
+      // The month-end snapshots with phasing that draw a dashed line: the window of the spec, never the As of one (the As of line is the reading).
+      phForecastSnapshots() {
+        if (!this.phAsOfIso) return [];
+        return window.forecastWindow(this.snapshots, { year: this.state.year, asOfIso: this.phAsOfIso }).filter(s => s.id !== this.state.asOf);
+      },
+      // Their readings of the selected kind, oldest first, or null while one is missing: no partial Forecast.
+      phForecastReadings() {
+        const out = [];
+        for (const s of this.phForecastSnapshots) {
+          const reading = this.phasing.cache[this.state.year + '|' + s.id + '|' + this.phKind];
+          if (!reading) return null;
+          out.push({ id: s.id, asOf: s.asOf, reading });
+        }
+        return out;
+      },
+      phChartHeight() { return this.phChartWidth >= 900 ? 170 : 136; },
+      phForecast() {
+        if (!this.phReady || this.phNoRecording || !this.phAsOfIso || !window.buildForecastChart) return null;
+        const series = window.forecastSeries({
+          main: this.phReading, others: this.phForecastReadings, asOfIso: this.phAsOfIso, year: this.state.year, filters: this.phFilterEff,
+          deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+        });
+        return window.buildForecastChart({ series, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies });
       },
 
       // ── Evolution chart (Spec 4) ──
@@ -497,6 +534,7 @@
       if (this._phoneQuery) this._phoneQuery.removeEventListener('change', this._onPhoneChange);
       document.body.classList.remove('pr-sheet-open');
       if (this._chartObserver) this._chartObserver.disconnect();
+      if (this._phObserver) this._phObserver.disconnect();
     },
 
     // The page behind the bottom sheet does not scroll while it is open.
@@ -507,9 +545,25 @@
     },
 
     // The chart is drawn 1 unit = 1 px: its card is observed once rendered (it appears with the first reading).
-    updated() { this.observeChart(); },
+    updated() { this.observeChart(); this.observePhChart(); },
 
     methods: {
+      // The Phasing tab's Forecast card, observed like the Evolution card; a hidden tab measures 0 and keeps the last width.
+      observePhChart() {
+        const card = this.$refs.phForecastCard || null;
+        if (card === this._observedPhCard) return;
+        this._observedPhCard = card;
+        if (typeof ResizeObserver === 'undefined') return;
+        if (!this._phObserver) {
+          this._phObserver = new ResizeObserver((entries) => {
+            const e = entries[entries.length - 1];
+            this.phChartWidth = window.nextChartWidth(this.phChartWidth, Math.round(e.contentRect.width));
+          });
+        } else {
+          this._phObserver.disconnect();
+        }
+        if (card) this._phObserver.observe(card);
+      },
       observeChart() {
         const card = this.$refs.evoCard || null;
         if (card === this._observedCard) return;
@@ -748,13 +802,16 @@
           return;
         }
         if ((!this.clientsPots || this.clientsKey !== this.clientsKeyNow || this.clientsError) && !this.clientsLoading) this.loadClients();
-        if (this.phReading) {
+        // The As of reading and the Forecast's month-end readings of the same kind: all in, or an error, never a part.
+        const ids = [this.state.asOf, ...this.phForecastSnapshots.map(s => s.id)];
+        const kind = this.phKind;
+        if (ids.every(id => this.phasing.cache[this.state.year + '|' + id + '|' + kind])) {
           this.phasing = { ...this.phasing, loading: false, error: null };
           return;
         }
         this.phasing = { ...this.phasing, loading: true, error: null };
         try {
-          await this.readPhasing(this.state.asOf, this.phKind);
+          await Promise.all(ids.map(id => this.readPhasing(id, kind)));
           if (!latest()) return;
           this.phasing = { ...this.phasing, loading: false };
         } catch (e) {

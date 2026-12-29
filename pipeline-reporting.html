@@ -1049,6 +1049,11 @@
         <div class="pr-sk pr-sk-clients"></div>
       </div>
 
+      <!-- a snapshot taken before phasing was recorded: it needs no POTs, so a failed POT read cannot hide this answer -->
+      <section v-else-if="phNoRecording && !error" class="pr-ph" aria-label="Phasing">
+        <div class="pr-card"><div class="pr-movements-empty">This snapshot has no phasing recorded.</div></div>
+      </section>
+
       <!-- a read failed: no numbers -->
       <div v-else-if="(phasing.error || clientsError) && !error" class="pr-banner is-danger" role="alert">
         <ph-icon name="warning" :size="15"></ph-icon>
@@ -1057,11 +1062,6 @@
         <button type="button" class="pr-retry" @click="retryPhasing">Retry</button>
       </div>
 
-      <!-- a snapshot taken before phasing was recorded -->
-      <section v-else-if="phNoRecording && !error" class="pr-ph" aria-label="Phasing">
-        <div class="pr-card"><div class="pr-movements-empty">This snapshot has no phasing recorded.</div></div>
-      </section>
-
       <section v-else-if="phReady && !error" class="pr-ph" aria-label="Phasing">
         <div class="pr-ph-toolbar">
           <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Phasing view">
@@ -1069,11 +1069,67 @@
             <button type="button" class="md-seg-btn" :class="{ active: phKind === 'project' }" :aria-pressed="phKind === 'project'" @click="selectPhasingKind('project')">Project phasing</button>
           </div>
           <button type="button" class="pr-btn pr-ph-filters-btn" :aria-expanded="phFiltersOpen" aria-controls="pr-ph-filters" @click="phFiltersOpen = !phFiltersOpen">Filters · {{ phFilterCount }}</button>
+          <span class="pr-spacer"></span>
+          <div class="pr-ph-undated">
+            <button type="button" class="pr-btn pr-ph-undated-btn" ref="phUndatedBtn" v-if="state.phk !== 'project' && phUndated.length > 0" aria-haspopup="dialog" :aria-expanded="phUndatedOpen" @click="togglePhUndated">
+              <span class="pr-ph-long">{{ phUndated.length }} {{ phUndated.length === 1 ? 'deal without dates is' : 'deals without dates are' }} not phased</span>
+              <span class="pr-ph-short">{{ phUndated.length }} not phased</span>
+            </button>
+            <div v-if="phUndatedOpen && state.phk !== 'project' && phUndated.length > 0" class="pr-ph-pop" role="dialog" aria-label="Deals without dates">
+              <div class="pr-ph-pop-title">Deals without dates</div>
+              <ul class="pr-ph-pop-list">
+                <li v-for="d in phUndated" :key="d.costGridId" class="pr-ph-pop-item">
+                  <a class="pr-ph-pop-name" :href="phUndatedLink(d)" target="_blank" rel="noopener">{{ d.name }}</a>
+                  <span class="pr-ph-pop-client">{{ d.clientName }}</span>
+                  <span class="pr-stagepill" :class="stageClass(d.stage)">{{ d.stage }}</span>
+                  <span class="pr-ph-pop-fee">{{ phFee(d) }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <span class="pr-cl-note">Real values · weighting not applied here yet</span>
+        </div>
+
+        <!-- Forecast evolution (PR-18, PR-23): the month-end snapshots and the As of reading by month, always in EUR; not on a phone -->
+        <section v-if="!phone && phRows.length && phForecast" ref="phForecastCard" class="pr-card pr-ph-fc" aria-label="Forecast evolution">
+          <div class="pr-card-head">
+            <h2 class="pr-h2">Forecast evolution</h2>
+            <span class="pr-card-sub">{{ state.year }} monthly phasing as expected at each month-end · all in EUR</span>
+            <span class="pr-spacer"></span>
+            <span class="pr-ph-fc-legend">
+              <span v-for="l in phForecast.lines" :key="l.id" class="pr-ph-fc-lg">
+                <svg class="pr-ph-fc-sw" width="18" height="6" aria-hidden="true"><line class="pr-ph-fc-line" :class="[l.kind === 'main' ? 'is-main' : 'is-shade-' + l.shade, { 'is-dashed': l.dashed }]" x1="0" y1="3" x2="18" y2="3"></line></svg>{{ l.label }}
+              </span>
+            </span>
+          </div>
+          <svg class="pr-ph-fc-svg" :view-box.camel="'0 0 ' + phForecast.width + ' ' + phForecast.height" role="group" :aria-label="'Forecast of ' + state.year + ' monthly phasing in EUR'">
+            <g class="pr-evo-grid" aria-hidden="true">
+              <g v-for="t in phForecast.yTicks" :key="t.y">
+                <line :x1="phForecast.box.left" :x2="phForecast.box.right" :y1="t.y" :y2="t.y"></line>
+                <text class="pr-evo-tick" :x="phForecast.box.left - 8" :y="t.y + 3.5" text-anchor="end">{{ t.label }}</text>
+              </g>
+            </g>
+            <line class="pr-evo-axis" :x1="phForecast.box.left" :x2="phForecast.box.right" :y1="phForecast.box.bottom" :y2="phForecast.box.bottom" aria-hidden="true"></line>
+            <text v-for="t in phForecast.xTicks" :key="t.label" class="pr-evo-tick" :x="t.x" :y="phForecast.box.bottom + 15" text-anchor="middle" aria-hidden="true">{{ t.label }}</text>
+            <template v-for="l in phForecast.lines" :key="l.id">
+              <path v-if="l.kind === 'snapshot'" class="pr-ph-fc-line" :class="['is-shade-' + l.shade, 'is-dashed']" :d="l.path" aria-hidden="true"></path>
+            </template>
+            <path v-if="phForecast.mainSolidPath" class="pr-ph-fc-line is-main" :d="phForecast.mainSolidPath" aria-hidden="true"></path>
+            <path v-if="phForecast.mainDashedPath" class="pr-ph-fc-line is-main is-dashed" :d="phForecast.mainDashedPath" aria-hidden="true"></path>
+            <circle v-for="p in phForecast.points" :key="p.lineId + '-' + p.x" class="pr-ph-fc-pt" :class="'is-' + p.kind" :cx="p.x" :cy="p.y" r="4"><title>{{ p.title }}</title></circle>
+          </svg>
+          <span v-if="phForecast.note" class="pr-ph-fc-note">{{ phForecast.note }}</span>
+        </section>
+
+        <div v-if="!phRows.length" class="pr-card"><div class="pr-movements-empty">No {{ state.phk === 'project' ? 'projects' : 'proposals' }} in Pipeline {{ state.year }}.</div></div>
+
+        <div v-else class="pr-card pr-ph-card">
+         <div class="pr-ph-filterbar">
           <div id="pr-ph-filters" class="pr-ph-filters" :class="{ 'is-open': phFiltersOpen }">
             <span class="pr-ph-label">Stage</span>
             <div class="pr-ph-chips" role="group" aria-label="Stage">
               <button v-for="s in phStages" :key="s" type="button" class="pr-ph-chip" :class="[stageClass(s), { 'is-on': phFilterEff.stages.includes(s) }]"
-                      :aria-pressed="phFilterEff.stages.includes(s)" @click="togglePhStage(s)">{{ s }}<span class="pr-ph-chip-n">{{ phCounts[s] }}</span></button>
+                      :aria-pressed="phFilterEff.stages.includes(s)" :aria-label="s + ', ' + phCounts[s]" @click="togglePhStage(s)">{{ s }}<span class="pr-ph-chip-n">{{ phCounts[s] }}</span></button>
             </div>
             <span class="pr-ph-sep" aria-hidden="true"></span>
             <div class="pr-menu pr-menu-phclient">
@@ -1109,35 +1165,13 @@
             <button type="button" class="pr-link" v-if="phFilterCount > 0" @click="clearPhFilters">Clear</button>
           </div>
           <span class="pr-spacer"></span>
-          <div class="pr-ph-undated">
-            <button type="button" class="pr-btn pr-ph-undated-btn" ref="phUndatedBtn" v-if="state.phk !== 'project' && phUndated.length > 0" aria-haspopup="dialog" :aria-expanded="phUndatedOpen" @click="togglePhUndated">
-              <span class="pr-ph-long">{{ phUndated.length }} deals without dates are not phased</span>
-              <span class="pr-ph-short">{{ phUndated.length }} not phased</span>
-            </button>
-            <div v-if="phUndatedOpen && state.phk !== 'project' && phUndated.length > 0" class="pr-ph-pop" role="dialog" aria-label="Deals without dates">
-              <div class="pr-ph-pop-title">Deals without dates</div>
-              <ul class="pr-ph-pop-list">
-                <li v-for="d in phUndated" :key="d.costGridId" class="pr-ph-pop-item">
-                  <a class="pr-ph-pop-name" :href="phUndatedLink(d)" target="_blank" rel="noopener">{{ d.name }}</a>
-                  <span class="pr-ph-pop-client">{{ d.clientName }}</span>
-                  <span class="pr-stagepill" :class="stageClass(d.stage)">{{ d.stage }}</span>
-                  <span class="pr-ph-pop-fee">{{ phFee(d) }}</span>
-                </li>
-              </ul>
-            </div>
-          </div>
           <span class="pr-ph-reserved" aria-hidden="true" title="Reserved for the Total / Weighted switch of a later cycle"></span>
           <span class="pr-ph-label">Amounts</span>
           <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Amounts">
             <button type="button" class="md-seg-btn" :class="{ active: state.amt !== 'orig' }" :aria-pressed="state.amt !== 'orig'" @click="selectPhasingAmounts('eur')">All in EUR</button>
             <button type="button" class="md-seg-btn" :class="{ active: state.amt === 'orig' }" :aria-pressed="state.amt === 'orig'" @click="selectPhasingAmounts('orig')">Original currency</button>
           </div>
-          <span class="pr-cl-note">Real values · weighting not applied here yet</span>
-        </div>
-
-        <div v-if="!phRows.length" class="pr-card"><div class="pr-movements-empty">No {{ state.phk === 'project' ? 'projects' : 'proposals' }} in Pipeline {{ state.year }}.</div></div>
-
-        <div v-else class="pr-card pr-ph-card">
+         </div>
           <div class="pr-ph-scroll">
             <table class="pr-ph-table" :aria-label="(state.phk === 'project' ? 'Project' : 'Proposal') + ' phasing by month'">
               <thead>
@@ -1507,6 +1541,7 @@
 <script type="module" src="js/lib/pipeline-upcoming.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-clients.js?v=3"></script>
 <script type="module" src="js/lib/pipeline-phasing.js?v=1"></script>
+<script type="module" src="js/lib/pipeline-forecast-chart.js?v=1"></script>
 <script type="module" src="js/pages/pipeline-reporting.js?v=18"></script>
 </body>
 </html>
