@@ -4149,6 +4149,32 @@ describe('pipeline-reporting Sold vs planned in the Phasing chart card', () => {
     expect(html).not.toContain('v-html');
   });
 
+  it('the month areas are drawn before the lines and the lines let the pointer through', () => {
+    const at = html.indexOf('aria-label="Sold vs planned"');
+    const section = html.slice(at, html.indexOf('</section>', at));
+    expect(section.indexOf('v-for="m in svpChart.months"')).toBeGreaterThan(-1);
+    expect(section.indexOf('v-for="m in svpChart.months"')).toBeLessThan(section.indexOf('v-for="l in svpChart.lines"'));
+    expect(css).toMatch(/\.pr-svp-line \{[^}]*pointer-events: none/);
+  });
+
+  it('the card stays for Project phasing with no projects: proposals line, "No project phasing", neutral banner copy', () => {
+    const ctx = instance({
+      state: state({ phk: 'project' }),
+      phasing: { cache: { '2027|today|project': reading('project', [], W), '2027|today|proposal': PROPOSALS() }, loading: false, error: null },
+    });
+    expect(ctx.phRows).toHaveLength(0);
+    expect(ctx.svpProposalsAll.length).toBeGreaterThan(0);
+    expect(ctx.svpNoProjects).toBe(true);
+    expect(ctx.svpSeries.totals.proposals).toBe(3000);
+    const at = html.indexOf('aria-label="Sold vs planned"');
+    const opening = html.slice(html.lastIndexOf('<section', at), at);
+    expect(opening).toContain('svpProposalsAll.length');
+    expect(opening).toContain('svpProjectsAll.length');
+    expect(opening).not.toMatch(/&& phRows\.length &&/);
+    expect(html).toContain('Couldn’t load the phasing for Sold vs planned');
+    expect(html).not.toContain('Couldn’t load the project phasing');
+  });
+
   it('the styles: classes .pr-svp-, tokens only', () => {
     expect(css).toContain('.pr-svp-line.is-proposals');
     expect(css).toMatch(/\.pr-svp-line\.is-proposals \{[^}]*var\(--chart-phasing\)/);

@@ -1045,7 +1045,7 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-ph-fc-pt.is-snapshot:hover { fill: var(--text-muted); }
 .pr-ph-fc-note { font-size: 11px; color: var(--text-muted); }
 /* Sold vs planned: Proposals and Projects lines, a hover/focus band per month (past months shaded) */
-.pr-svp-line { fill: none; stroke-width: 2.5; }
+.pr-svp-line { fill: none; stroke-width: 2.5; pointer-events: none; }
 .pr-svp-line.is-proposals { stroke: var(--chart-phasing); }
 .pr-svp-line.is-projects { stroke: var(--chart-committed); }
 .pr-svp-summary { font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--text-primary); }
