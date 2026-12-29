@@ -618,7 +618,7 @@ Each year also has a **pipeline target**: the orders expected for the year, in E
 
 Under the list, **Stage weights** sets how much of each stage counts in a weighted reading (by default SIP 1%, Expected 70%, Anticipated 90%, Committed 100%). A stage cannot weigh less than the one before it. The weights apply to every pipeline; Draft and Canceled always count 0.
 
-A POT is the total revenue target for a client, a client group or one of two general scopes, "Unassigned / To be Identified" and "New Biz", in a year. The year page shows the total target with the share reached by Committed plus Anticipated, a summary card per stage, and a table of the POTs. **+ New POT** asks for the target and the amount; editing a target needs a reason, and every change is recorded in the history.
+A POT is the total revenue target for a client, a client group or one of two general scopes, "Unassigned / To be Identified" and "New Biz", in a year. The year page opens with a summary of five figures: the **Pipeline target** and the **POT total**, each with its gap and the share reached by Committed plus Anticipated, the **Pipeline** (all stages), the **Weighted** amount at today's weights, and **Committed + Anticipated**. A year without a target shows a "Set target" link; a year without POTs shows "—" for the POT figures. Under the figures a bar shows the stages with a mark for the POT total and one for the Pipeline target, followed by a card per stage; progress and gaps count Committed plus Anticipated only. Below comes a table of the POTs. **+ New POT** asks for the target and the amount; editing a target needs a reason, and every change is recorded in the history.
 
 <details>
 <summary>Details</summary>

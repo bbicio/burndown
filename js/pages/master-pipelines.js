@@ -87,9 +87,29 @@ window.__cfgApp = Vue.createApp({
     potTotal() { return this.pots.reduce((s, p) => s + Number(p.amount || 0), 0); },
     caTotal() { return this.stageTotal('Committed') + this.stageTotal('Anticipated'); },
     gapInfo() { return window.gapToTarget(this.potTotal, this.caTotal); },
+    // The year's stage totals from every proposal of the year (pipeline-summary), Canceled excluded.
+    summaryStageTotals() {
+      return { SIP: this.stageTotal('SIP'), Expected: this.stageTotal('Expected'), Anticipated: this.stageTotal('Anticipated'), Committed: this.stageTotal('Committed') };
+    },
+    // The five figures of the Pipeline YYYY summary; gaps and percentages count Committed + Anticipated only.
+    summaryKpis() {
+      const ca = this.caTotal;
+      const target = this.activePipeline && this.activePipeline.target ? Number(this.activePipeline.target.amount) : null;
+      const hasPots = this.pots.length > 0;
+      const f = this.figures(this.summaryStageTotals);
+      const part = (amount) => (amount == null ? { amount: null, gap: null, over: null, pct: null }
+        : { amount, ...window.gapToTarget(amount, ca), pct: window.achievement(ca, amount) });
+      return {
+        pipelineTarget: part(target),
+        potTotal: { ...part(hasPots ? this.potTotal : null), count: this.pots.length },
+        pipeline: f.total,
+        weighted: f.weighted,
+        ca,
+      };
+    },
     scaleMax() {
-      const all = this.stageTotal('Committed') + this.stageTotal('Anticipated') + this.stageTotal('Expected') + this.stageTotal('SIP');
-      return Math.max(this.potTotal, all) || 1;
+      const k = this.summaryKpis;
+      return Math.max(k.pipelineTarget.amount || 0, k.potTotal.amount || 0, k.pipeline) || 1;
     },
     stageTiles() {
       return ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled'].map(pipeline => {
@@ -210,7 +230,7 @@ window.__cfgApp = Vue.createApp({
       const row = this.pipelineSummary.find(r => r.pipeline === stage);
       return row ? +row.total || 0 : 0;
     },
-    // Position / width on the summary bar, scaled on max(target, C + A + E + SIP).
+    // Position / width on the summary bar, scaled on max(Pipeline target, POT total, full pipeline).
     scalePct(amount) { return Math.min(100, (Number(amount) || 0) / this.scaleMax * 100); },
     potName(pot) { return pot.special_label || pot.client_group_name || pot.client_name || '—'; },
     potKind(pot) { return pot.special_label ? 'General' : pot.client_group_id ? 'Group' : 'Client'; },
