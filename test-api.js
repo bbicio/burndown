@@ -1203,6 +1203,47 @@ async function testDealHistory() {
   ok(snap.status === 201 && se?.stage === 'Expected' && se?.kind === 'on_request' && typeof se?.weight === 'number',
     `SNP-22 the history has a snapshot event of the snapshot just taken (got ${snap.status} ${JSON.stringify(se)})`);
 
+  // SNP-33 a weight is the one in force at the event's time: a stage change before and one after a weights PUT.
+  const wPath33 = '/api/app-settings/stage-weights';
+  const w0 = (await q(wPath33)).data;
+  const putWeights = async (w) => api('PUT', wPath33, { ...w, version: (await q(wPath33)).data?.version }, adminCookie);
+  const stageEv = (data, to) => (data?.events || []).find(e => e.type === 'stage' && e.to === to);
+  try {
+    const first = await q(`/api/pipeline-reporting/deal-history?costGridId=${cgId}`);
+    const p1 = await putWeights({ sip: 2, expected: 61, anticipated: 83, committed: 99 });
+    const mv = await patchVersion(vPath, { pipeline: 'Anticipated' }, adminCookie);
+    const second = await q(`/api/pipeline-reporting/deal-history?costGridId=${cgId}`);
+    const e1 = stageEv(second.data, 'Expected');
+    const e2 = stageEv(second.data, 'Anticipated');
+    ok(p1.status === 200 && mv.status === 200 && e1?.weight === w0.expected && e2?.weight === 83
+      && stageEv(first.data, 'Expected')?.weight === w0.expected && second.data?.current?.weight === 83,
+      `SNP-33 two stage events carry the weights in force at their time, current.weight the current one (got ${p1.status} ${mv.status} ${JSON.stringify([e1?.weight, e2?.weight, second.data?.current?.weight])})`);
+    const p2 = await putWeights({ sip: 3, expected: 62, anticipated: 84, committed: 98 });
+    const third = await q(`/api/pipeline-reporting/deal-history?costGridId=${cgId}`);
+    ok(p2.status === 200 && stageEv(third.data, 'Expected')?.weight === w0.expected && stageEv(third.data, 'Anticipated')?.weight === 83
+      && third.data?.current?.weight === 84,
+      `SNP-33 a later weights PUT leaves the earlier events' weights unchanged (got ${JSON.stringify([stageEv(third.data, 'Expected')?.weight, stageEv(third.data, 'Anticipated')?.weight, third.data?.current?.weight])})`);
+    const snapEv = (third.data?.events || []).find(e => e.type === 'snapshot' && e.snapshotId === snap.data?.id);
+    ok(typeof snapEv?.weight === 'number', 'SNP-33 snapshot entries keep their own weight');
+  } finally {
+    await putWeights({ sip: w0.sip, expected: w0.expected, anticipated: w0.anticipated, committed: w0.committed });
+  }
+
+  // SNP-34 the phasing answer carries the weights of its reading.
+  const wCur = (await q(wPath33)).data;
+  const phToday = await q(`/api/pipeline-reporting/phasing?year=${year}&asOf=today&kind=proposal`);
+  ok(phToday.status === 200 && ['sip', 'expected', 'anticipated', 'committed'].every(k => phToday.data?.weights?.[k] === wCur?.[k]),
+    `SNP-34 phasing asOf=today has the current weights (got ${JSON.stringify(phToday.data?.weights)})`);
+  const phSnap = await q(`/api/pipeline-reporting/phasing?year=${year}&asOf=${snap.data?.id}&kind=proposal`);
+  ok(phSnap.status === 200 && ['sip', 'expected', 'anticipated', 'committed'].every(k => phSnap.data?.weights?.[k] === snap.data?.weights?.[k]),
+    `SNP-34 phasing asOf=<snapshot> has the weights of that snapshot (got ${JSON.stringify(phSnap.data?.weights)} vs ${JSON.stringify(snap.data?.weights)})`);
+  ok(!('version' in (phToday.data?.weights || {})), 'SNP-34 the weights carry no version');
+
+  // SNP-35 the year grid answer carries the current weights.
+  const grid35 = await q(`/api/pipeline-reporting/year-grid?year=${year}`);
+  ok(grid35.status === 200 && ['sip', 'expected', 'anticipated', 'committed'].every(k => grid35.data?.weights?.[k] === wCur?.[k]),
+    `SNP-35 year-grid has the current weights (got ${JSON.stringify(grid35.data?.weights)})`);
+
   // SNP-24 the year grid route (spec 2026-12-22-pipeline-reporting-e2-year-grid §3).
   const noCookie = await fetch(`${BASE}/api/pipeline-reporting/year-grid?year=${year}`);
   ok(noCookie.status === 401, `SNP-24 no session → 401 (got ${noCookie.status})`);
