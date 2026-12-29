@@ -3,7 +3,8 @@
 // (client) and POTs, filters, totals by currency, the deals without dates, the Forecast evolution series and the
 // phone month bars. No Intl and no money formatting here: callers format with money.js.
 // Spec 2026-12-29 pipeline-reporting-c7-phasing, section 4. Bridged onto `window` for classic scripts.
-import { assignDeals } from './pipeline-clients.js?v=3';
+import { assignDeals } from './pipeline-clients.js?v=4';
+import { weighAmount } from './pipeline-reporting-view.js?v=10';
 
 const ACTIVE_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -84,7 +85,8 @@ function emptyTotal(currency, months) {
 }
 
 // mode 'eur': one EUR row from amountEur; 'orig': one row per currency from amountOriginal, EUR first.
-export function phasingTotalsByCurrency(rows, months, mode) {
+// `weights` (null = real values) weighs every cell by the stage of its row.
+export function phasingTotalsByCurrency(rows, months, mode, weights = null) {
   const list = rows || [];
   if (mode === 'orig') {
     const by = new Map();
@@ -94,7 +96,7 @@ export function phasingTotalsByCurrency(rows, months, mode) {
       const t = by.get(cur);
       t.count++;
       for (const mo of months) {
-        const a = Number(r.months?.[mo]?.amountOriginal) || 0;
+        const a = weighAmount(Number(r.months?.[mo]?.amountOriginal) || 0, r.stage, weights);
         t.months[mo] += a;
         t.total += a;
       }
@@ -106,12 +108,19 @@ export function phasingTotalsByCurrency(rows, months, mode) {
   for (const r of list) {
     t.count++;
     for (const mo of months) {
-      const a = Number(r.months?.[mo]?.amountEur) || 0;
+      const a = weighAmount(Number(r.months?.[mo]?.amountEur) || 0, r.stage, weights);
       t.months[mo] += a;
       t.total += a;
     }
   }
   return [t];
+}
+
+// One table cell: { amount (weighted), real } in EUR (mode 'eur') or the row's own currency (mode 'orig').
+export function phasingCell(row, month, mode, weights = null) {
+  const field = mode === 'orig' ? 'amountOriginal' : 'amountEur';
+  const real = Number(row?.months?.[month]?.[field]) || 0;
+  return { amount: weighAmount(real, row?.stage, weights), real };
 }
 
 // Proposals whose entity has no phasing in any month; feeEur comes from the deal of the same costGridId.
@@ -154,51 +163,84 @@ function closedUntilOf(asOfIso, year) {
   return prev;
 }
 
-function pointsOf(reading, months, filters, ctx) {
+function pointsOf(reading, months, filters, ctx, weights) {
   const rows = filterPhasing(phasingRows({ reading, ...ctx }), filters);
   return months.map((month) => ({
     month,
-    amountEur: rows.reduce((sum, r) => sum + (Number(r.months?.[month]?.amountEur) || 0), 0),
+    amountEur: rows.reduce((sum, r) => sum + phasingCell(r, month, 'eur', weights).amount, 0),
   }));
 }
 
-// main: the As of reading; others: [{ id, asOf, reading }] the Forecast snapshots (see forecastWindow).
-export function forecastSeries({ main, others, asOfIso, year, filters, deals, pots, clientGroups }) {
+const WEIGHT_KEYS = ['sip', 'expected', 'anticipated', 'committed'];
+function sameWeights(a, b) {
+  if (!a || !b) return !a && !b;
+  return WEIGHT_KEYS.every((k) => a[k] === b[k]);
+}
+
+// main: the As of reading, weighed with `weights`; others: [{ id, asOf, reading }] the Forecast snapshots (see
+// forecastWindow), each weighed with lineWeights[id] (falls back to `weights`). weightsDiffer: a line's weights
+// are not those of the As of line.
+export function forecastSeries({ main, others, asOfIso, year, filters, deals, pots, clientGroups, weights = null, lineWeights = {} }) {
   const months = monthKeys(year);
   const ctx = { deals, pots, clientGroups };
+  const lw = (id) => (lineWeights && id in lineWeights ? lineWeights[id] : weights);
   return {
     months,
     main: {
       label: `As of ${dayLabel(asOfIso)}`,
       closedUntil: closedUntilOf(asOfIso, year),
-      points: pointsOf(main, months, filters, ctx),
+      points: pointsOf(main, months, filters, ctx, weights),
     },
     lines: (others || []).map((o) => ({
       id: o.id,
       label: `As of ${dayLabel(o.asOf)}`,
-      points: pointsOf(o.reading, months, filters, ctx),
+      points: pointsOf(o.reading, months, filters, ctx, lw(o.id)),
     })),
+    weightsDiffer: (others || []).some((o) => !sameWeights(lw(o.id), weights)),
   };
 }
 
 // Phone bars: EUR per month over the given rows; past = before the month of As of.
-export function monthBars(rows, months, asOfIso) {
+export function monthBars(rows, months, asOfIso, weights = null) {
   const asOfMonth = String(asOfIso).slice(0, 7);
-  const totals = phasingTotalsByCurrency(rows, months, 'eur')[0];
+  const totals = phasingTotalsByCurrency(rows, months, 'eur', weights)[0];
   return months.map((month) => ({ month, amountEur: totals.months[month], past: month < asOfMonth }));
 }
 
-// The rows with a positive EUR amount in the month, largest first (name breaks ties).
-export function monthProposals(rows, month) {
+// The rows with a positive (weighted) EUR amount in the month, largest first (name breaks ties); realEur is the
+// unweighted amount.
+export function monthProposals(rows, month, weights = null) {
   return (rows || [])
-    .map((r) => ({ ...r, amountEur: Number(r.months?.[month]?.amountEur) || 0 }))
+    .map((r) => {
+      const c = phasingCell(r, month, 'eur', weights);
+      return { ...r, amountEur: c.amount, realEur: c.real };
+    })
     .filter((r) => r.amountEur > 0)
     .sort((a, b) => (b.amountEur - a.amountEur) || cmpName(a.name, b.name));
+}
+
+// Sold vs planned: two independent sets of rows (no matching), always EUR, each cell weighed by its row's stage.
+// mode 'cumulative': proposals/projects accumulate over the months; 'monthly': the month's value.
+// difference = projects - proposals on the basis of the point; totals sum the whole period.
+export function soldVsPlannedSeries({ proposalRows, projectRows, months, weights = null, mode = 'cumulative' }) {
+  const sumOf = (rows, month) => (rows || []).reduce((s, r) => s + phasingCell(r, month, 'eur', weights).amount, 0);
+  let accP = 0;
+  let accJ = 0;
+  const out = months.map((month) => {
+    const proposalsMonth = sumOf(proposalRows, month);
+    const projectsMonth = sumOf(projectRows, month);
+    accP += proposalsMonth;
+    accJ += projectsMonth;
+    const proposals = mode === 'monthly' ? proposalsMonth : accP;
+    const projects = mode === 'monthly' ? projectsMonth : accJ;
+    return { month, proposals, projects, proposalsMonth, projectsMonth, difference: projects - proposals };
+  });
+  return { months: out, totals: { proposals: accP, projects: accJ, difference: accJ - accP } };
 }
 
 if (typeof window !== 'undefined') {
   Object.assign(window, {
     phasingRows, filterPhasing, phasingStageCounts, phasingFilterOptions, phasingTotalsByCurrency, undatedDeals,
-    forecastWindow, forecastSeries, monthBars, monthProposals,
+    forecastWindow, forecastSeries, monthBars, monthProposals, phasingCell, soldVsPlannedSeries,
   });
 }
