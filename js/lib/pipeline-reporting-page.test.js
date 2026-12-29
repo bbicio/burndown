@@ -4136,7 +4136,20 @@ describe('pipeline-reporting Sold vs planned in the Phasing chart card', () => {
     expect(section).toContain('v-for="m in svpChart.months"');
     expect(section).toContain('tabindex="0"');
     expect(section).toContain(':aria-label="m.ariaLabel"');
-    expect(section).toContain('<title>{{ m.title }}</title>');
+    expect(section).not.toContain('<title>{{ m.title }}</title>');
+    expect(section).not.toContain('<title>');
+    expect(section).toContain('@mouseenter="showSvpHover(m, $event)"');
+    expect(section).toContain('@focus="showSvpHover(m, $event)"');
+    expect(section).toContain('@mouseleave="hideSvpHover"');
+    expect(section).toContain('@blur="hideSvpHover"');
+    expect(section).toContain(':aria-describedby="svpDescribedBy(m.month)"');
+    expect(section).toContain('id="pr-svp-pop"');
+    expect(section).toContain('class="pr-evo-pop pr-svp-pop" role="tooltip"');
+    expect(section).toContain('v-if="svpHoverModel && !phone"');
+    expect(section).toContain('{{ svpHoverModel.heading }}');
+    expect(section).toContain('{{ r.monthText }}');
+    expect(section).toContain('{{ r.cumulativeText }}');
+    expect(section).not.toContain('v-html');
     expect(section).toContain('{{ svpSummary }}');
     expect(section).toContain('>Proposals<');
     expect(section).toContain('>Projects<');
@@ -4155,6 +4168,8 @@ describe('pipeline-reporting Sold vs planned in the Phasing chart card', () => {
     expect(section.indexOf('v-for="m in svpChart.months"')).toBeGreaterThan(-1);
     expect(section.indexOf('v-for="m in svpChart.months"')).toBeLessThan(section.indexOf('v-for="l in svpChart.lines"'));
     expect(css).toMatch(/\.pr-svp-line \{[^}]*pointer-events: none/);
+    expect(css).toMatch(/\.pr-svp \{[^}]*position: relative/);
+    expect(css).toMatch(/\.pr-svp-pop \{[^}]*width: min\(340px/);
   });
 
   it('the card stays for Project phasing with no projects: proposals line, "No project phasing", neutral banner copy', () => {

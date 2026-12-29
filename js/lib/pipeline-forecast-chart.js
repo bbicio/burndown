@@ -102,7 +102,16 @@ export function buildSoldPlannedChart({ series, width, height, currencies, asOfM
       + ' · ' + part('Proposals', m.proposalsMonth, m.proposals)
       + ' · ' + part('Projects', m.projectsMonth, m.projects)
       + ' · ' + part('Difference', m.projectsMonth - m.proposalsMonth, m.difference);
-    return { month: m.month, x: round1(box.left + slot * i), w: round1(slot), past: !!asOfMonth && m.month < asOfMonth, ariaLabel: text, title: text };
+    const row = (key, label, monthly, point) => ({ key, label, monthText: money(monthly), cumulativeText: cumulative ? money(point) : null });
+    return {
+      month: m.month, x: round1(box.left + slot * i), w: round1(slot), past: !!asOfMonth && m.month < asOfMonth, ariaLabel: text, title: text,
+      heading: MONTH_NAMES[Number(m.month.slice(5, 7)) - 1] + ' ' + m.month.slice(0, 4),
+      rows: [
+        row('proposals', 'Proposals', m.proposalsMonth, m.proposals),
+        row('projects', 'Projects', m.projectsMonth, m.projects),
+        row('difference', 'Difference', m.projectsMonth - m.proposalsMonth, m.difference),
+      ],
+    };
   });
 
   return { width: box.width, height: box.height, box, yTicks, xLabels, lines: [line('proposals'), line('projects')], months: cols };

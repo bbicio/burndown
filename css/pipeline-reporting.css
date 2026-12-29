@@ -693,7 +693,7 @@
 .pr-sheet-scrim { display: none; }
 
 @media (max-width: 767.98px) {
-  .pr-evo-pop { display: none; }
+  .pr-evo-pop, .pr-svp-pop { display: none; }
   .pr-sheet-scrim { display: block; position: fixed; inset: 0; z-index: var(--z-modal); background: var(--overlay-scrim); }
   .pr-evo-detail.is-sheet {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-modal) + 1); max-height: 80vh; overflow-y: auto;
@@ -1053,6 +1053,12 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-svp-band { fill: transparent; stroke: none; }
 .pr-svp-month.is-past .pr-svp-band { fill: var(--surface-light); opacity: 0.6; }
 .pr-svp-month:hover .pr-svp-band { fill: var(--surface-subtle); opacity: 0.8; }
+.pr-svp { position: relative; }
+.pr-svp-pop { width: min(340px, calc(100% - 16px)); }
+.pr-svp-pop .pr-svp-line { stroke-width: 2.5; }
+.pr-svp-pop-nosw { display: inline-block; width: 18px; flex: 0 0 auto; }
+.pr-svp-pop-cum { min-width: 0; white-space: nowrap; }
+.pr-svp-pop-cum strong { color: var(--brand-navy); font-weight: var(--weight-semibold); }
 .pr-svp-month:focus { outline: none; }
 .pr-svp-month:focus-visible .pr-svp-band { fill: none; stroke: var(--brand-navy); stroke-width: 2; }
 .pr-ph-filters-btn, .pr-ph-short { display: none; }

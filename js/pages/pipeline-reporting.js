@@ -11,7 +11,9 @@
   const NO_CLIENT_FILTERS = () => ({ stages: [], ownerId: null, currency: null });
 
   const POPOVER_WIDTH = 240;       // px, as .pr-evo-pop in the stylesheet
-  const POPOVER_HEIGHT = 200;      // px, an upper estimate used only to keep it inside the card
+  const SVP_POPOVER_WIDTH = 340;   // px, as .pr-svp-pop in the stylesheet
+  const SVP_POPOVER_HEIGHT = 110;  // px, the Sold vs planned popover's estimate (heading + three rows)
+  const POPOVER_HEIGHT = 200;    // px, an upper estimate used only to keep it inside the card
   const POPOVER_MARGIN = 8;        // px kept free between the popover and the card edges
   const PHONE_QUERY = '(max-width: 767.98px)';   // the same breakpoint as the stylesheet's phone block
 
@@ -63,7 +65,8 @@
         gridStages: [],          // [] = every stage and "Left the year"
         gridClient: null,        // null = all clients
         pinnedDetail: null,      // the month or on-request snapshot whose detail is pinned (id, or null); drawn by the detail region
-        hoverDetail: null,       // the popover: { id, left, top } of the hovered or focused chart shape, or null
+        svpHover: null,          // the Sold vs planned tooltip: { month, left, top } of the hovered or focused month area, or null
+        hoverDetail: null,      // the popover: { id, left, top } of the hovered or focused chart shape, or null
         phone: false,            // below 768px: the detail is a bottom sheet and there is no popover
         now: null,               // reading at state.asOf
         then: null,              // reading at state.compare, or null
@@ -393,6 +396,12 @@
           series: this.svpSeries, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies,
           asOfMonth: this.phAsOfMonth, mode: this.state.phm === 'monthly' ? 'monthly' : 'cumulative',
         });
+      },
+
+      // The month under the pointer or the focus, as the HTML tooltip's model (heading + one row per series).
+      svpHoverModel() {
+        if (!this.svpHover || !this.svpChart) return null;
+        return this.svpChart.months.find(m => m.month === this.svpHover.month) || null;
       },
 
       // ── Phasing tab on a phone (below 768px): the twelve month bars and the bottom sheets ──
@@ -1353,6 +1362,26 @@
         });
       },
       hideHover() { this.hoverDetail = null; },
+      // Sold vs planned: the tooltip of a month area, placed under the area inside the card (as showHover does for the Evolution).
+      showSvpHover(m, ev) {
+        const card = this.$refs.phForecastCard;
+        if (this.phone || !m || !card || !ev || !ev.currentTarget) return;
+        const s = ev.currentTarget.getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        const w = Math.min(SVP_POPOVER_WIDTH, c.width - 2 * POPOVER_MARGIN);
+        const left = Math.max(POPOVER_MARGIN, Math.min(s.left - c.left + s.width / 2 - w / 2, c.width - w - POPOVER_MARGIN));
+        const top = Math.max(POPOVER_MARGIN, Math.min(s.top - c.top + s.height * 0.45, c.height - SVP_POPOVER_HEIGHT - POPOVER_MARGIN));
+        this.svpHover = { month: m.month, left, top };
+        this.$nextTick(() => {
+          const pop = document.getElementById('pr-svp-pop');
+          const h = pop ? pop.offsetHeight : 0;
+          if (!(h > 0) || !this.svpHover || this.svpHover.month !== m.month) return;
+          const clamped = Math.max(POPOVER_MARGIN, Math.min(top, c.height - h - POPOVER_MARGIN));
+          if (clamped !== this.svpHover.top) this.svpHover = { month: m.month, left, top: clamped };
+        });
+      },
+      hideSvpHover() { this.svpHover = null; },
+      svpDescribedBy(month) { return this.svpHover && this.svpHover.month === month ? 'pr-svp-pop' : null; },
       describedBy(id) { return this.hoverDetail && this.hoverDetail.id === id ? 'pr-evo-pop' : null; },
       closeDetail() {
         const id = this.pinnedDetail;
@@ -1374,6 +1403,7 @@
         if (this.potDrawer.open) { e.preventDefault(); this.closePotDetails(true); return; }
         if (this.drawer.open) { e.preventDefault(); this.closeDeal(); return; }
         if (this.hoverDetail) { this.hideHover(); return; }
+        if (this.svpHover) { this.hideSvpHover(); return; }
         if (this.phone && this.pinnedDetail) { e.preventDefault(); this.closeDetail(); }
       },
       // The sheet has one control: Tab stays on it.

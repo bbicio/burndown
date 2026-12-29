@@ -1168,13 +1168,23 @@
               </g>
               <line class="pr-evo-axis" :x1="svpChart.box.left" :x2="svpChart.box.right" :y1="svpChart.box.bottom" :y2="svpChart.box.bottom" aria-hidden="true"></line>
               <text v-for="t in svpChart.xLabels" :key="t.label" class="pr-evo-tick" :x="t.x" :y="svpChart.box.bottom + 15" text-anchor="middle" aria-hidden="true">{{ t.label }}</text>
-              <g v-for="m in svpChart.months" :key="m.month" class="pr-svp-month" :class="{ 'is-past': m.past }" tabindex="0" role="img" :aria-label="m.ariaLabel">
+              <g v-for="m in svpChart.months" :key="m.month" class="pr-svp-month" :class="{ 'is-past': m.past }" tabindex="0" role="img" :aria-label="m.ariaLabel" :aria-describedby="svpDescribedBy(m.month)"
+                 @mouseenter="showSvpHover(m, $event)" @mouseleave="hideSvpHover" @focus="showSvpHover(m, $event)" @blur="hideSvpHover">
                 <rect class="pr-svp-band" :x="m.x" :y="svpChart.box.top" :width="m.w" :height="svpChart.box.bottom - svpChart.box.top"></rect>
-                <title>{{ m.title }}</title>
               </g>
               <path v-for="l in svpChart.lines" :key="l.key" class="pr-svp-line" :class="'is-' + l.key" :d="l.d" aria-hidden="true"></path>
             </svg>
             <span v-if="svpNoProjects" class="pr-ph-fc-note">{{ svpNoProjectsText }}</span>
+            <div v-if="svpHoverModel && !phone" id="pr-svp-pop" class="pr-evo-pop pr-svp-pop" role="tooltip" :style="{ left: svpHover.left + 'px', top: svpHover.top + 'px' }">
+              <span class="pr-evo-pop-title">{{ svpHoverModel.heading }}</span>
+              <span v-for="r in svpHoverModel.rows" :key="r.key" class="pr-evo-pop-row">
+                <svg v-if="r.key !== 'difference'" class="pr-ph-fc-sw" width="18" height="6" aria-hidden="true"><line class="pr-svp-line" :class="'is-' + r.key" x1="0" y1="3" x2="18" y2="3"></line></svg>
+                <span v-else class="pr-svp-pop-nosw" aria-hidden="true"></span>
+                <span class="pr-evo-pop-stage">{{ r.label }}</span>
+                <span class="pr-evo-pop-amount">{{ r.monthText }}</span>
+                <span v-if="r.cumulativeText" class="pr-evo-pop-weight pr-svp-pop-cum">cumulative <strong>{{ r.cumulativeText }}</strong></span>
+              </span>
+            </div>
           </template>
         </section>
 

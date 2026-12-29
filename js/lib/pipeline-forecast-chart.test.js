@@ -187,6 +187,18 @@ describe('buildSoldPlannedChart', () => {
     expect(feb.title).toBe(feb.ariaLabel);
   });
 
+  it('carries the heading and one row per series for the HTML tooltip', () => {
+    const cum = sold(mk([10, 20, ...z.slice(2)], [5, 0, ...z.slice(2)])).months[1];
+    expect(cum.heading).toBe('Feb 2027');
+    expect(cum.rows.map((r) => r.key)).toEqual(['proposals', 'projects', 'difference']);
+    expect(cum.rows.map((r) => r.label)).toEqual(['Proposals', 'Projects', 'Difference']);
+    expect(cum.rows[0]).toEqual({ key: 'proposals', label: 'Proposals', monthText: money(20), cumulativeText: money(30) });
+    expect(cum.rows[2]).toEqual({ key: 'difference', label: 'Difference', monthText: money(-20), cumulativeText: money(-25) });
+    const mon = sold(mk([10, 20, ...z.slice(2)], [5, 0, ...z.slice(2)], 'monthly')).months[1];
+    expect(mon.rows.every((r) => r.cumulativeText === null)).toBe(true);
+    expect(mon.rows[1].monthText).toBe(money(0));
+  });
+
   it('writes the month value only in Monthly', () => {
     const c = sold(mk([10, 20, ...z.slice(2)], [5, 0, ...z.slice(2)], 'monthly'));
     expect(c.months[1].ariaLabel).toBe('Feb 2027 · Proposals ' + money(20) + ' · Projects ' + money(0) + ' · Difference ' + money(-20));
