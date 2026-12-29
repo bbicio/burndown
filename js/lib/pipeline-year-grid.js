@@ -36,11 +36,12 @@ const text = (a, b) => String(a).localeCompare(String(b), 'en', { sensitivity: '
 const byName = (a, b) => text(a.name, b.name);
 
 function compare(sort) {
-  if (sort === 'fee') return (a, b) => b.feeEur - a.feeEur || byName(a, b);
-  if (sort === 'months') return (a, b) => b.monthsInStage - a.monthsInStage || b.feeEur - a.feeEur || byName(a, b);
+  // the fee orders as shown: the weighted one in Weighted
+  if (sort === 'fee') return (a, b) => b.sortEur - a.sortEur || byName(a, b);
+  if (sort === 'months') return (a, b) => b.monthsInStage - a.monthsInStage || b.sortEur - a.sortEur || byName(a, b);
   if (sort === 'name') return (a, b) => byName(a, b);
   const group = (r) => (r.left ? 5 : STAGE_RANK[r.currentStage] ?? 4);
-  return (a, b) => group(a) - group(b) || b.feeEur - a.feeEur || byName(a, b);
+  return (a, b) => group(a) - group(b) || b.sortEur - a.sortEur || byName(a, b);
 }
 
 function buildCell(c, m, label, currency, currencies, before) {
@@ -98,6 +99,7 @@ export function yearGridRows(grid, { sort, stages, client, currencies, weights =
       clientId: d.clientId == null ? 'none' : d.clientId,
       clientName: d.clientName == null ? '—' : d.clientName,
       feeEur: Number(cur.feeEur) || 0,
+      sortEur: weights ? weighAmount(Number(cur.feeEur) || 0, cur.stage, weights) : Number(cur.feeEur) || 0,
       feeText: realText,
       feeShown: shown,
       feeTitle: weights ? `${shown} weighted · ${realText} real` : realText,
@@ -122,7 +124,7 @@ export function yearGridRows(grid, { sort, stages, client, currencies, weights =
   });
   filtered.sort(compare(SORTS.includes(sort) ? sort : 'stage'));
 
-  const rows = filtered.map(({ feeEur, clientId, ...r }) => r);
+  const rows = filtered.map(({ feeEur, sortEur, clientId, ...r }) => r);
   return { months, rows, clients, total: all.length, shown: rows.length };
 }
 

@@ -65,6 +65,8 @@ function daysFields(d, stageSince) {
 }
 
 const weightedFee = (d, weights) => weighAmount(d.feeEur || 0, d.stage, weights);
+// the amount a row is ordered by: the weighted one in Weighted, else the total
+const shownOf = (row, weights) => (weights ? row.weighted : row.total);
 
 function proposalRows(deals, currencies, stageSince, weights = null) {
   return [...deals]
@@ -152,7 +154,7 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
       proposals: proposalRows(own, currencies, stageSince, weights),
     });
   }
-  rows.sort((a, b) => (b.total - a.total) || cmpName(a.name, b.name));
+  rows.sort((a, b) => (shownOf(b, weights) - shownOf(a, weights)) || cmpName(a.name, b.name));
 
   const specials = potList
     .filter((p) => p.kind === 'special')
@@ -186,7 +188,7 @@ export function clientsByPot({ deals, pots, clientGroups, filters, pipelineTarge
       ...amounts(c.list, currencies, weights),
       proposals: proposalRows(c.list, currencies, stageSince, weights),
     }))
-    .sort((a, b) => (b.total - a.total) || cmpName(a.name, b.name));
+    .sort((a, b) => (shownOf(b, weights) - shownOf(a, weights)) || cmpName(a.name, b.name));
   const noPot = {
     clientCount: clients.length,
     dealCount: noPotDeals.length,
@@ -348,7 +350,7 @@ export function clientsByOwner({ deals, filters, currencies, weights = null }) {
         share: grand > 0 ? Math.round((a.total / grand) * 100) : 0,
       };
     })
-    .sort((a, b) => (b.total - a.total) || cmpName(a.ownerName, b.ownerName));
+    .sort((a, b) => (shownOf(b, weights) - shownOf(a, weights)) || cmpName(a.ownerName, b.ownerName));
   const a = amounts(filtered, currencies, weights);
   return { rows, total: { deals: filtered.length, ...a, share: grand > 0 ? 100 : 0 } };
 }

@@ -611,6 +611,19 @@ describe('weighted totals', () => {
     expect(d.achievementPct).toBe(potDetails({ potId: 'p1', deals, pots, clientGroups: {}, currencies: C }).achievementPct);
   });
 
+  it('orders the rows by the weighted amount in Weighted and by the total otherwise', () => {
+    const rowsOf = [
+      deal('big', 'SIP', 1000, { clientId: 'c1', clientName: 'Acme', ownerId: 'o1', ownerName: 'Ada Lovelace' }),
+      deal('small', 'Committed', 900, { clientId: 'c2', clientName: 'Birch', ownerId: 'o2', ownerName: 'Bob Blue' }),
+    ];
+    const ps = [clientPot('p1', 'c1', 'Acme', 0), clientPot('p2', 'c2', 'Birch', 0)];
+    expect(run({ deals: rowsOf, pots: ps }).rows.map((r) => r.name)).toEqual(['Acme', 'Birch']);
+    expect(run({ deals: rowsOf, pots: ps, weights: W }).rows.map((r) => r.name)).toEqual(['Birch', 'Acme']);
+    expect(run({ deals: rowsOf, pots: [], weights: W }).noPot.clients.map((c) => c.name)).toEqual(['Birch', 'Acme']);
+    const byOwner = (w) => clientsByOwner({ deals: rowsOf, filters: NO_FILTERS, currencies: C, weights: w }).rows.map((r) => r.ownerName);
+    expect(byOwner(null)).toEqual(['Ada Lovelace', 'Bob Blue']);
+    expect(byOwner(W)).toEqual(['Bob Blue', 'Ada Lovelace']);
+  });
   it('without weights no weighted field exists', () => {
     const r = run({ deals, pots });
     expect(r.rows[0]).not.toHaveProperty('weighted');

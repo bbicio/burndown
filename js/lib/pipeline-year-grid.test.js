@@ -277,6 +277,12 @@ describe('weighted fee', () => {
     const b = yearGridRows(g, { currencies: C, weights: W }).rows.find((x) => x.name === 'B');
     expect(b.feeShown).toBe(b.feeText);
   });
+  it('sorts by the weighted fee in Weighted and by the real fee otherwise', () => {
+    const d = grid([deal('a', 'Big SIP', 'SIP', 100000), deal('b', 'Small Com', 'Committed', 90000)]);
+    expect(names(d, { sort: 'fee', weights: W })).toEqual(['Small Com', 'Big SIP']);
+    expect(names(d, { sort: 'fee' })).toEqual(['Big SIP', 'Small Com']);
+    expect(yearGridRows(d, { currencies: C, weights: W }).rows[0]).not.toHaveProperty('sortEur');
+  });
   it('without weights the fee is the real one', () => {
     const a = yearGridRows(g, { currencies: C }).rows.find((x) => x.name === 'A');
     expect(a.feeShown).toBe(a.feeText);

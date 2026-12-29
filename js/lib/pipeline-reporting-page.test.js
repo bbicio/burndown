@@ -1928,6 +1928,22 @@ describe('pipeline-reporting Clients tab behaviour', () => {
     apiStub.pipelineReporting = { pots: vi.fn(async () => pots('a')) };
   });
 
+  it('leaving the Phasing tab or switching the chart clears the Sold vs planned tooltip', () => {
+    const tab = instance({ loadClients: vi.fn(), svpHover: { month: '2027-01', left: 1, top: 1 } });
+    tab.selectTab('clients');
+    expect(tab.svpHover).toBeNull();
+    const chart = instance({ ensureSvp: vi.fn(), svpHover: { month: '2027-01', left: 1, top: 1 } });
+    chart.state = { ...chart.state, phc: 'svp' };
+    chart.selectPhasingChart('forecast');
+    expect(chart.svpHover).toBeNull();
+  });
+
+  it('every reset of the Deal-history/Evolution hover also resets the Sold vs planned tooltip (phone change, year)', () => {
+    const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8').replace(/\r\n/g, '\n');
+    expect(src).toContain('this.hoverDetail = null; this.svpHover = null;\n          if (this.pinnedDetail)');
+    expect(src).toContain('this.pinnedDetail = null; this.hoverDetail = null; this.svpHover = null;');
+  });
+
   it('selectTab opens Clients, writes the URL and reads the POTs once on the first opening', () => {
     const ctx = instance({ loadClients: vi.fn() });
     ctx.selectTab('clients');

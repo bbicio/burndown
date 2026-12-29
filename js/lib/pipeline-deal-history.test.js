@@ -233,6 +233,12 @@ describe('weighted', () => {
     expect(r.tiles.feeTitle).toBe(`${eur(60000)} weighted · ${eur(120000)} real`);
     expect(r.line.points.some((p) => p.title.includes(`${eur(70000)} weighted · ${eur(100000)} real`))).toBe(true);
   });
+  it('labels the before → after sub line "Real fee" only in Weighted', () => {
+    const x = answer({ events: [stage('2026-11-10T09:00:00.000Z', { weight: 100 })] });
+    const sub = (m) => m.items.find((i) => i.kind === 'stage').sub;
+    expect(sub(wb(x))).toBe('Moved by Ada Rossi · Real fee ' + eur(100000) + ' → ' + eur(120000));
+    expect(sub(build(x))).toBe('Moved by Ada Rossi · fee ' + eur(100000) + ' → ' + eur(120000));
+  });
   it('weighted false is the output of today', () => {
     const x = a();
     expect(buildDealHistory(x, { todayIso: '2026-12-21', currencies: C, weighted: false }))

@@ -68,6 +68,13 @@ describe('buildForecastChart lines', () => {
     expect(c.note).toBe('No 2027 month has passed yet, so every line is a forecast. Past months will be drawn in solid ink from January.');
   });
 
+  it('gives the As of swatch the dashed state of the line', () => {
+    const open = build(series({ main: { label: 'As of Dec 29', closedUntil: null, points: ramp(1000000) } }));
+    expect(open.months[0].rows[0].swatch).toBe('pr-ph-fc-line is-main is-dashed');
+    const closed = build(series());
+    expect(closed.months[0].rows[0].swatch).toBe('pr-ph-fc-line is-main');
+  });
+
   it('has no dashed tail when every month is closed', () => {
     const c = build(series({ main: { label: 'As of Jan 5', closedUntil: '2027-12', points: ramp(1000000) } }));
     expect(nums(c.mainSolidPath)).toHaveLength(2 * 12);

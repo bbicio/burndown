@@ -207,15 +207,15 @@ export function monthBars(rows, months, asOfIso, weights = null) {
   return months.map((month) => ({ month, amountEur: totals.months[month], past: month < asOfMonth }));
 }
 
-// The rows with a positive (weighted) EUR amount in the month, largest first (name breaks ties); realEur is the
-// unweighted amount.
+// The rows with a positive real EUR amount in the month (so Total and Weighted list the same deals; a weight of 0
+// leaves the row at 0), largest shown amount first (name breaks ties); realEur is the unweighted amount.
 export function monthProposals(rows, month, weights = null) {
   return (rows || [])
     .map((r) => {
       const c = phasingCell(r, month, 'eur', weights);
       return { ...r, amountEur: c.amount, realEur: c.real };
     })
-    .filter((r) => r.amountEur > 0)
+    .filter((r) => r.realEur > 0)
     .sort((a, b) => (b.amountEur - a.amountEur) || cmpName(a.name, b.name));
 }
 

@@ -282,6 +282,13 @@ describe('weighted figures', () => {
     const p = monthProposals(rows(), '2027-02', W);
     expect(p.map((r) => [r.name, r.amountEur, r.realEur])).toEqual([['Alpha', 300, 300], ['Gamma', 1, 100]]);
   });
+  it('month proposals keep a row whose weight is 0 (real amount > 0), so Total and Weighted list the same deals', () => {
+    const zero = { ...W, sip: 0 };
+    const total = monthProposals(rows(), '2027-02');
+    const weighted = monthProposals(rows(), '2027-02', zero);
+    expect(weighted.map((r) => r.name)).toEqual(total.map((r) => r.name));
+    expect(weighted.find((r) => r.name === 'Gamma')).toMatchObject({ amountEur: 0, realEur: 100 });
+  });
   it('forecastSeries weighs each line with its own weights', () => {
     const early = { kind: 'proposal', months: MONTHS, entities: [
       { costGridId: 'cg2', entityId: 'v2', name: 'Beta', stage: 'Expected', currency: 'EUR', currencyRate: 1, phased: true, months: { '2027-01': m(100, 100) } },

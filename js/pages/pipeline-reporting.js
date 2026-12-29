@@ -594,7 +594,7 @@
         this._onPhoneChange = e => {
           this.phone = e.matches;
           if (!e.matches) return;
-          this.hoverDetail = null;
+          this.hoverDetail = null; this.svpHover = null;
           if (this.pinnedDetail) this.$nextTick(() => this.focusSheet());   // the region has become the sheet
         };
         this._phoneQuery.addEventListener('change', this._onPhoneChange);
@@ -853,7 +853,7 @@
       selectYear(year) {
         this.closeMenu(true);
         this.statusMessage = ''; this.retryMessage = '';
-        this.pinnedDetail = null; this.hoverDetail = null;
+        this.pinnedDetail = null; this.hoverDetail = null; this.svpHover = null;
         this.closePotDetails(false);
         this.phSheet = null;
         if (year === this.state.year) return;
@@ -890,7 +890,7 @@
       // Changes the tab and the URL; Clients reads the POTs of the selection when it does not have them yet, Phasing its readings.
       selectTab(tab) {
         if (!TAB_SELECTABLE.includes(tab) || tab === this.state.tab) return;
-        this.phSheet = null;
+        this.phSheet = null; this.svpHover = null;
         this.state = { ...this.state, tab };
         // Before the first load succeeds, Retry reloads `_lastUrl`: it keeps the tab picked meanwhile.
         if (this._lastUrl) this._lastUrl = { ...this._lastUrl, tab };
@@ -962,6 +962,7 @@
       // Forecast evolution | Sold vs planned and Cumulative | Monthly: the state and the URL; Sold vs planned reads what is missing.
       selectPhasingChart(phc) {
         if (!['forecast', 'svp'].includes(phc) || phc === this.state.phc) return;
+        this.svpHover = null;
         this.state = { ...this.state, phc };
         if (this._lastUrl) this._lastUrl = { ...this._lastUrl, phc: phc === 'svp' ? 'svp' : null };
         this.syncUrl();

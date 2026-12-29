@@ -52,7 +52,7 @@ function eventItem(e, labelOf, money, weighted) {
   if (e.type === 'stage') {
     return {
       ...base, kind: 'stage', title: tag('stage change'),
-      sub: 'Moved by ' + who(e.by) + ' · fee ' + money(e.feeBefore) + ' → ' + money(e.feeAfter),
+      sub: 'Moved by ' + who(e.by) + ' · ' + (weighted ? 'Real fee ' : 'fee ') + money(e.feeBefore) + ' → ' + money(e.feeAfter),
       stage: e.to, ...withTitle(feeOf(e.feeAfter, e.weight, weighted, money)),
     };
   }

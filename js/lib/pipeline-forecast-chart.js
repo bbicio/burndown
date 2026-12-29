@@ -69,7 +69,7 @@ export function buildForecastChart({ series, width, height, currencies }) {
     : null;
 
   // One full-height hover/focus band per month for the page's HTML tooltip: the As of line first, then the snapshots.
-  const swatchOf = (l) => (l.kind === 'main' ? 'pr-ph-fc-line is-main' : 'pr-ph-fc-line is-shade-' + l.shade + ' is-dashed');
+  const swatchOf = (l) => (l.kind === 'main' ? 'pr-ph-fc-line is-main' + (l.dashed ? ' is-dashed' : '') : 'pr-ph-fc-line is-shade-' + l.shade + ' is-dashed');
   const ordered = [lines[lines.length - 1], ...lines.slice(0, -1)];
   const cols = months.map((month, i) => {
     const heading = MONTH_NAMES[Number(month.slice(5, 7)) - 1] + ' ' + month.slice(0, 4);
