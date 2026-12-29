@@ -20,7 +20,7 @@ describe('parseReportingUrl', () => {
     expect(parseReportingUrl('?year=2027&asOf=abc&compare=def&reading=weighted&tab=overview'))
       .toEqual({
         year: 2027, asOf: 'abc', compare: 'def', reading: 'weighted', tab: 'overview',
-        cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null,
+        cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null, phk: null, amt: null,
       });
   });
   it('reads the cview parameter', () => {
@@ -35,7 +35,7 @@ describe('parseReportingUrl', () => {
     expect(parseReportingUrl('?year=abc').year).toBeNull();
     expect(parseReportingUrl('?year=20271').year).toBeNull();
     expect(parseReportingUrl('')).toEqual({
-      year: null, asOf: null, compare: null, reading: null, tab: null, cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null,
+      year: null, asOf: null, compare: null, reading: null, tab: null, cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null, phk: null, amt: null,
     });
   });
   it('reads the Evolution card parameters', () => {
@@ -83,11 +83,11 @@ describe('resolveReportingState', () => {
     expect(resolveReportingState({ ...base, years: [2028], url: url({}) }).year).toBe(2028);
   });
   it('falls back on hostile or wrong values', () => {
-    const st = resolveReportingState({ ...base, url: url({ asOf: '<script>', compare: 'nope', reading: 'WEIGHTED', tab: 'phasing', cview: 'pie' }) });
+    const st = resolveReportingState({ ...base, url: url({ asOf: '<script>', compare: 'nope', reading: 'WEIGHTED', tab: 'bogus', cview: 'pie' }) });
     expect(st).toEqual({
       year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview', cview: 'pot',
       evo: { view: 'stacked', mix: false, onRequest: false, lost: false },
-      mov: 'between',
+      mov: 'between', phk: 'proposal', amt: 'eur',
     });
   });
   it('resolves mov: year only for year, between otherwise', () => {
@@ -113,11 +113,12 @@ describe('resolveReportingState', () => {
     expect(cview({ cview: '<script>' })).toBe('pot');
     expect(cview({})).toBe('pot');
   });
-  it('resolves tab: snapshots and clients as such, overview otherwise', () => {
+  it('resolves tab: snapshots, clients and phasing as such, overview otherwise', () => {
     const tab = (t) => resolveReportingState({ ...base, url: url(t === undefined ? {} : { tab: t }) }).tab;
     expect(tab('snapshots')).toBe('snapshots');
     expect(tab('clients')).toBe('clients');
-    expect(tab('phasing')).toBe('overview');
+    expect(tab('phasing')).toBe('phasing');
+    expect(tab('bogus')).toBe('overview');
     expect(tab('<script>')).toBe('overview');
     expect(tab(undefined)).toBe('overview');
   });
@@ -167,6 +168,28 @@ describe('reportingSearch', () => {
     const bad = resolveReportingState({ ...base2, url: parseReportingUrl('?year=2027&tab=clients&cview=pie') });
     expect(bad.cview).toBe('pot');
     expect(reportingSearch(bad, snaps)).toBe('?year=2027&tab=clients');
+  });
+  it('reads phk and amt, unknown values fall back to proposal and eur', () => {
+    const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
+    expect(parseReportingUrl('?tab=phasing&phk=project&amt=orig')).toMatchObject({ tab: 'phasing', phk: 'project', amt: 'orig' });
+    const r = (o) => resolveReportingState({ ...base2, url: parseReportingUrl(o) });
+    expect(r('?tab=phasing&phk=project&amt=orig')).toMatchObject({ tab: 'phasing', phk: 'project', amt: 'orig' });
+    expect(r('?tab=phasing&phk=zzz&amt=zzz')).toMatchObject({ phk: 'proposal', amt: 'eur' });
+    expect(r('?tab=phasing')).toMatchObject({ phk: 'proposal', amt: 'eur' });
+  });
+  it('writes tab=phasing, phk=project and amt=orig only when not default', () => {
+    const p = { ...st, tab: 'phasing' };
+    expect(reportingSearch(p, snaps)).toBe('?year=2027&tab=phasing');
+    expect(reportingSearch({ ...p, phk: 'proposal', amt: 'eur' }, snaps)).toBe('?year=2027&tab=phasing');
+    expect(reportingSearch({ ...p, phk: 'project', amt: 'orig' }, snaps)).toBe('?year=2027&tab=phasing&phk=project&amt=orig');
+    expect(reportingSearch({ ...p, reading: 'weighted', phk: 'project' }, snaps)).toBe('?year=2027&reading=weighted&tab=phasing&phk=project');
+  });
+  it('round-trips the Phasing tab', () => {
+    const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
+    for (const s of ['?year=2027&tab=phasing', '?year=2027&tab=phasing&phk=project&amt=orig']) {
+      const state = resolveReportingState({ ...base2, url: parseReportingUrl(s) });
+      expect(reportingSearch(state, snaps)).toBe(s);
+    }
   });
   it('writes the Evolution parameters after the current ones, only when not default', () => {
     const evo = (o) => ({ view: 'stacked', mix: false, onRequest: false, lost: false, ...o });

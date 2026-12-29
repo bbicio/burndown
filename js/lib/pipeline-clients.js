@@ -2,7 +2,7 @@
 // Pure rules for the Clients tab of pipeline-reporting.html: filters, the assignment of each deal to one POT,
 // the By client rows (POTs, special POTs, No POT, total, control row) and the By owner rows.
 // Spec 2026-12-23 pipeline-reporting-c6a-clients, section 4. Bridged onto `window` for classic scripts.
-import { achievement } from './master-pipelines.js?v=2';
+import { achievement } from './master-pipelines.js?v=3';
 import { formatMoney } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=9';
 

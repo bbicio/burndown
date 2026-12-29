@@ -3,6 +3,9 @@
 // available POT targets, phasing filter and totals. Loaded as an ES module
 // (<script type="module" src="js/lib/master-pipelines.js?v=N">) and bridged onto `window`.
 
+// Switch of the phasing entry points (row menu, card menu, POT header); the phasing views stay reachable by URL.
+export const MD_PHASING_ENTRIES_ENABLED = false;
+
 export const ACTIVE_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 
 const SPECIALS = [
@@ -151,6 +154,6 @@ if (typeof window !== 'undefined') {
   Object.assign(window, {
     parseMdpUrl, buildMdpUrl, resolvePot, potCountByYear, achievement, gapToTarget, outsidePotCommitted,
     potClientIds, availableTargets, ACTIVE_STAGES, rowMonthAmount, rowCurrency, filterPhasingRows,
-    phasingTotals, stageCounts, mdpDrawerDismiss,
+    phasingTotals, stageCounts, mdpDrawerDismiss, MD_PHASING_ENTRIES_ENABLED,
   });
 }

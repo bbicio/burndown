@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/pipeline-reporting.css?v=14">
+  <link rel="stylesheet" href="css/pipeline-reporting.css?v=15">
 </head>
 <body>
 <div id="app-shell">
@@ -87,8 +87,8 @@
             :aria-selected="state.tab === 'overview'" :tabindex="state.tab === 'overview' ? 0 : -1" @click="selectTab('overview')">Overview</button>
     <button type="button" role="tab" id="pr-tab-clients" class="pr-tab" :class="{ 'is-active': state.tab === 'clients' }" aria-controls="pr-panel-clients"
             :aria-selected="state.tab === 'clients'" :tabindex="state.tab === 'clients' ? 0 : -1" @click="selectTab('clients')">Clients</button>
-    <button type="button" role="tab" id="pr-tab-phasing" class="pr-tab" aria-controls="pr-panel-phasing" aria-selected="false" aria-disabled="true"
-            :tabindex="-1" title="Coming soon">Phasing</button>
+    <button type="button" role="tab" id="pr-tab-phasing" class="pr-tab" :class="{ 'is-active': state.tab === 'phasing' }" aria-controls="pr-panel-phasing"
+            :aria-selected="state.tab === 'phasing'" :tabindex="state.tab === 'phasing' ? 0 : -1" @click="selectTab('phasing')">Phasing</button>
     <button type="button" role="tab" id="pr-tab-snapshots" class="pr-tab" :class="{ 'is-active': state.tab === 'snapshots' }" aria-controls="pr-panel-snapshots"
             :aria-selected="state.tab === 'snapshots'" :tabindex="state.tab === 'snapshots' ? 0 : -1" @click="selectTab('snapshots')">Snapshots</button>
   </div>
@@ -1043,6 +1043,283 @@
       </section>
     </div><!-- #pr-panel-clients -->
 
+    <div id="pr-panel-phasing" role="tabpanel" aria-labelledby="pr-tab-phasing" class="pr-panel" v-show="state.tab === 'phasing'">
+      <!-- loading (the page's selection, the reading or the POT read) -->
+      <div v-if="(loading || phasing.loading || clientsLoading) && !error" class="pr-skeleton" aria-busy="true" aria-label="Loading">
+        <div class="pr-sk pr-sk-clients"></div>
+      </div>
+
+      <!-- a snapshot taken before phasing was recorded: it needs no POTs, so a failed POT read cannot hide this answer -->
+      <section v-else-if="phNoRecording && !error" class="pr-ph" aria-label="Phasing">
+        <div class="pr-card"><div class="pr-movements-empty">This snapshot has no phasing recorded.</div></div>
+      </section>
+
+      <!-- a read failed: no numbers -->
+      <div v-else-if="(phasing.error || clientsError) && !error" class="pr-banner is-danger" role="alert">
+        <ph-icon name="warning" :size="15"></ph-icon>
+        <span>Couldn’t load the phasing of Pipeline {{ state.year }}. The page shows nothing rather than numbers that may be wrong.</span>
+        <span class="pr-spacer"></span>
+        <button type="button" class="pr-retry" @click="retryPhasing">Retry</button>
+      </div>
+
+      <section v-else-if="phReady && !error" class="pr-ph" aria-label="Phasing">
+        <template v-if="!phone">
+        <div class="pr-ph-toolbar">
+          <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Phasing view">
+            <button type="button" class="md-seg-btn" :class="{ active: phKind === 'proposal' }" :aria-pressed="phKind === 'proposal'" @click="selectPhasingKind('proposal')">Proposal phasing</button>
+            <button type="button" class="md-seg-btn" :class="{ active: phKind === 'project' }" :aria-pressed="phKind === 'project'" @click="selectPhasingKind('project')">Project phasing</button>
+          </div>
+          <button type="button" class="pr-btn pr-ph-filters-btn" :aria-expanded="phFiltersOpen" aria-controls="pr-ph-filterbar" @click="phFiltersOpen = !phFiltersOpen">Filters · {{ phFilterCount }}</button>
+          <div class="md-seg pr-seg pr-ph-seg pr-ph-amt-top" role="group" aria-label="Amounts">
+            <button type="button" class="md-seg-btn" :class="{ active: state.amt !== 'orig' }" :aria-pressed="state.amt !== 'orig'" @click="selectPhasingAmounts('eur')">All in EUR</button>
+            <button type="button" class="md-seg-btn" :class="{ active: state.amt === 'orig' }" :aria-pressed="state.amt === 'orig'" @click="selectPhasingAmounts('orig')">Original currency</button>
+          </div>
+          <span class="pr-spacer"></span>
+          <div class="pr-ph-undated">
+            <button type="button" class="pr-btn pr-ph-undated-btn" ref="phUndatedBtn" v-if="state.phk !== 'project' && phUndated.length > 0" aria-haspopup="dialog" :aria-expanded="phUndatedOpen" @click="togglePhUndated">
+              <span class="pr-ph-long">{{ phUndatedText }}</span>
+              <span class="pr-ph-short">{{ phUndated.length }} not phased</span>
+            </button>
+            <div v-if="phUndatedOpen && state.phk !== 'project' && phUndated.length > 0" class="pr-ph-pop" role="dialog" aria-label="Deals without dates">
+              <div class="pr-ph-pop-title">Deals without dates</div>
+              <ul class="pr-ph-pop-list">
+                <li v-for="d in phUndated" :key="d.costGridId" class="pr-ph-pop-item">
+                  <a class="pr-ph-pop-name" :href="phUndatedLink(d)" target="_blank" rel="noopener">{{ d.name }}</a>
+                  <span class="pr-ph-pop-client">{{ d.clientName }}</span>
+                  <span class="pr-stagepill" :class="stageClass(d.stage)">{{ d.stage }}</span>
+                  <span class="pr-ph-pop-fee">{{ phFee(d) }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <span class="pr-cl-note">Real values · weighting not applied here yet</span>
+        </div>
+
+        <!-- Forecast evolution (PR-18, PR-23): the month-end snapshots and the As of reading by month, always in EUR; not on a phone -->
+        <section v-if="!phone && phRows.length && phForecast" ref="phForecastCard" class="pr-card pr-ph-fc" aria-label="Forecast evolution">
+          <div class="pr-card-head">
+            <h2 class="pr-h2">Forecast evolution</h2>
+            <span class="pr-card-sub">{{ state.year }} monthly phasing as expected at each month-end · all in EUR</span>
+            <span class="pr-spacer"></span>
+            <span class="pr-ph-fc-legend">
+              <span v-for="l in phForecast.lines" :key="l.id" class="pr-ph-fc-lg">
+                <svg class="pr-ph-fc-sw" width="18" height="6" aria-hidden="true"><line class="pr-ph-fc-line" :class="[l.kind === 'main' ? 'is-main' : 'is-shade-' + l.shade, { 'is-dashed': l.dashed }]" x1="0" y1="3" x2="18" y2="3"></line></svg>{{ l.label }}
+              </span>
+            </span>
+          </div>
+          <svg class="pr-ph-fc-svg" :view-box.camel="'0 0 ' + phForecast.width + ' ' + phForecast.height" role="group" :aria-label="'Forecast of ' + state.year + ' monthly phasing in EUR'">
+            <g class="pr-evo-grid" aria-hidden="true">
+              <g v-for="t in phForecast.yTicks" :key="t.y">
+                <line :x1="phForecast.box.left" :x2="phForecast.box.right" :y1="t.y" :y2="t.y"></line>
+                <text class="pr-evo-tick" :x="phForecast.box.left - 8" :y="t.y + 3.5" text-anchor="end">{{ t.label }}</text>
+              </g>
+            </g>
+            <line class="pr-evo-axis" :x1="phForecast.box.left" :x2="phForecast.box.right" :y1="phForecast.box.bottom" :y2="phForecast.box.bottom" aria-hidden="true"></line>
+            <text v-for="t in phForecast.xTicks" :key="t.label" class="pr-evo-tick" :x="t.x" :y="phForecast.box.bottom + 15" text-anchor="middle" aria-hidden="true">{{ t.label }}</text>
+            <template v-for="l in phForecast.lines" :key="l.id">
+              <path v-if="l.kind === 'snapshot'" class="pr-ph-fc-line" :class="['is-shade-' + l.shade, 'is-dashed']" :d="l.path" aria-hidden="true"></path>
+            </template>
+            <path v-if="phForecast.mainSolidPath" class="pr-ph-fc-line is-main" :d="phForecast.mainSolidPath" aria-hidden="true"></path>
+            <path v-if="phForecast.mainDashedPath" class="pr-ph-fc-line is-main is-dashed" :d="phForecast.mainDashedPath" aria-hidden="true"></path>
+            <circle v-for="p in phForecast.points" :key="p.lineId + '-' + p.x" class="pr-ph-fc-pt" :class="'is-' + p.kind" :cx="p.x" :cy="p.y" r="4"><title>{{ p.title }}</title></circle>
+          </svg>
+          <span v-if="phForecast.note" class="pr-ph-fc-note">{{ phForecast.note }}</span>
+        </section>
+
+        <div v-if="!phRows.length" class="pr-card"><div class="pr-movements-empty">No {{ state.phk === 'project' ? 'projects' : 'proposals' }} in Pipeline {{ state.year }}.</div></div>
+
+        <!-- row 2 (PR-18); on a tablet it is the panel that "Filters · N" opens, directly under row 1 -->
+        <div v-if="phRows.length" id="pr-ph-filterbar" class="pr-ph-filterbar" :class="{ 'is-open': phFiltersOpen }">
+          <div id="pr-ph-filters" class="pr-ph-filters">
+            <span class="pr-ph-label">Stage</span>
+            <div class="pr-ph-chips" role="group" aria-label="Stage">
+              <button v-for="s in phStages" :key="s" type="button" class="pr-ph-chip" :class="[stageClass(s), { 'is-on': phFilterEff.stages.includes(s) }]"
+                      :aria-pressed="phFilterEff.stages.includes(s)" :aria-label="s + ', ' + phCounts[s]" @click="togglePhStage(s)">{{ s }}<span class="pr-ph-chip-n">{{ phCounts[s] }}</span></button>
+            </div>
+            <span class="pr-ph-sep" aria-hidden="true"></span>
+            <div class="pr-menu pr-menu-phclient">
+              <button type="button" class="pr-btn pr-ph-btn" ref="phClientBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'phclient'" @click="toggleMenu('phclient')">
+                <span class="pr-btn-main">Client <strong>{{ phClientLabel }}</strong></span>
+                <ph-icon name="chevron-down" :size="11"></ph-icon>
+              </button>
+              <div v-if="openMenu === 'phclient'" class="pr-listbox" role="listbox" aria-label="Client" @keydown="onListKeydown">
+                <button type="button" role="option" class="pr-option" :class="{ 'is-selected': !phFilterEff.clientId }" :aria-selected="!phFilterEff.clientId" @click="setPhClient('')">
+                  <span class="pr-option-main">All clients</span>
+                </button>
+                <button v-for="c in phOptions.clients" :key="c.id" type="button" role="option" class="pr-option"
+                        :class="{ 'is-selected': c.id === phFilterEff.clientId }" :aria-selected="c.id === phFilterEff.clientId" @click="setPhClient(c.id)">
+                  <span class="pr-option-main">{{ c.name }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="pr-menu pr-menu-phpot">
+              <button type="button" class="pr-btn pr-ph-btn" ref="phPotBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'phpot'" @click="toggleMenu('phpot')">
+                <span class="pr-btn-main">POT <strong>{{ phPotLabel }}</strong></span>
+                <ph-icon name="chevron-down" :size="11"></ph-icon>
+              </button>
+              <div v-if="openMenu === 'phpot'" class="pr-listbox" role="listbox" aria-label="POT" @keydown="onListKeydown">
+                <button type="button" role="option" class="pr-option" :class="{ 'is-selected': !phFilterEff.potId }" :aria-selected="!phFilterEff.potId" @click="setPhPot('')">
+                  <span class="pr-option-main">All POTs</span>
+                </button>
+                <button v-for="p in phOptions.pots" :key="p.id" type="button" role="option" class="pr-option"
+                        :class="{ 'is-selected': p.id === phFilterEff.potId }" :aria-selected="p.id === phFilterEff.potId" @click="setPhPot(p.id)">
+                  <span class="pr-option-main">{{ p.name }}</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" class="pr-link" v-if="phFilterCount > 0" @click="clearPhFilters">Clear</button>
+          </div>
+          <span class="pr-spacer"></span>
+          <span class="pr-ph-reserved" aria-hidden="true" title="Reserved for the Total / Weighted switch of a later cycle"></span>
+          <span class="pr-ph-label">Amounts</span>
+          <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Amounts">
+            <button type="button" class="md-seg-btn" :class="{ active: state.amt !== 'orig' }" :aria-pressed="state.amt !== 'orig'" @click="selectPhasingAmounts('eur')">All in EUR</button>
+            <button type="button" class="md-seg-btn" :class="{ active: state.amt === 'orig' }" :aria-pressed="state.amt === 'orig'" @click="selectPhasingAmounts('orig')">Original currency</button>
+          </div>
+        </div>
+
+        <div v-if="phRows.length" class="pr-card pr-ph-card">
+          <div class="pr-ph-scroll">
+            <table class="pr-ph-table" :aria-label="(state.phk === 'project' ? 'Project' : 'Proposal') + ' phasing by month'">
+              <thead>
+                <tr>
+                  <th scope="col" class="pr-ph-name">{{ state.phk === 'project' ? 'Project · client' : 'Proposal · client' }}</th>
+                  <th scope="col" class="pr-ph-stage">Stage</th>
+                  <th v-for="m in phMonths" :key="m" scope="col" class="pr-ph-num" :class="phMonthClass(m)">{{ phMonthLabel(m) }}</th>
+                  <th scope="col" class="pr-ph-num pr-ph-total">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="t in phTotals" :key="'total-' + t.currency" class="pr-ph-sumrow">
+                  <th scope="row" class="pr-ph-name">Total <span class="pr-ph-sub">· {{ phTotalLabel(t) }}</span></th>
+                  <td class="pr-ph-stage"></td>
+                  <td v-for="m in phMonths" :key="m" class="pr-ph-num" :class="phMonthClass(m)" :title="phTotalTitle(t, m)">{{ phTotalCell(t, m) }}</td>
+                  <td class="pr-ph-num pr-ph-total" :title="phTotalTitle(t, 'total')">{{ phTotalCell(t, 'total') }}</td>
+                </tr>
+                <tr v-if="!phFiltered.length">
+                  <td :colspan="phMonths.length + 3" class="pr-ph-empty">No rows match the current filters.
+                    <button type="button" class="pr-link" @click="clearPhFilters">Clear</button>
+                  </td>
+                </tr>
+                <tr v-for="r in phFiltered" :key="r.key">
+                  <th scope="row" class="pr-ph-name">
+                    <a class="pr-ph-link" :href="phLink(r)" target="_blank" rel="noopener">{{ r.name }}</a>
+                    <span class="pr-ph-client">{{ r.clientName }}<span v-if="r.currency !== 'EUR'" class="pr-ph-cur">{{ r.currency }}</span><span class="pr-stagepill pr-ph-name-stage" :class="stageClass(r.stage)">{{ r.stage }}</span></span>
+                  </th>
+                  <td class="pr-ph-stage"><span class="pr-stagepill" :class="stageClass(r.stage)">{{ r.stage }}</span></td>
+                  <td v-for="m in phMonths" :key="m" class="pr-ph-num" :class="phMonthClass(m)" :title="phCellTitle(r, m)">{{ phCell(r, m) }}</td>
+                  <td class="pr-ph-num pr-ph-total" :title="phRowTotalTitle(r)">{{ phRowTotal(r) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pr-ph-foot">
+            <span>{{ phFiltered.length }} of {{ phRows.length }} {{ state.phk === 'project' ? 'projects' : 'proposals' }} shown · rounded to the unit</span>
+            <span class="pr-spacer"></span>
+            <span v-if="state.amt !== 'orig' && phForeign.length" class="pr-ph-legend"><span v-for="c in phForeign" :key="c" class="pr-ph-cur">{{ c }}</span>Converted to € at the version rate</span>
+          </div>
+        </div>
+        </template>
+
+        <!-- Phone (PR-23, below 768px): the kind menu, Filters, the counter row, the twelve month bars and the bottom sheets; no table, no chart -->
+        <template v-if="phone">
+          <div class="pr-ph-phone">
+            <div class="pr-ph-phone-row">
+              <div class="pr-menu pr-menu-phkind">
+                <button type="button" class="pr-btn pr-ph-phone-btn" ref="phKindBtn" aria-haspopup="listbox" :aria-expanded="openMenu === 'phkind'" @click="toggleMenu('phkind')">
+                  <span class="pr-btn-main">{{ phKind === 'project' ? 'Project phasing' : 'Proposal phasing' }}</span>
+                  <ph-icon name="chevron-down" :size="11"></ph-icon>
+                </button>
+                <div v-if="openMenu === 'phkind'" class="pr-listbox" role="listbox" aria-label="Kind" @keydown="onListKeydown">
+                  <button type="button" role="option" class="pr-option" :class="{ 'is-selected': phKind === 'proposal' }" :aria-selected="phKind === 'proposal'" @click="pickPhKind('proposal')">
+                    <span class="pr-option-main">Proposal phasing</span>
+                  </button>
+                  <button type="button" role="option" class="pr-option" :class="{ 'is-selected': phKind === 'project' }" :aria-selected="phKind === 'project'" @click="pickPhKind('project')">
+                    <span class="pr-option-main">Project phasing</span>
+                  </button>
+                </div>
+              </div>
+              <button type="button" class="pr-btn pr-ph-phone-btn pr-ph-phone-filters" aria-haspopup="dialog" @click="openPhSheet('filters', $event)">{{ phFilterCount ? 'Filters · ' + phFilterCount : 'Filters' }}</button>
+            </div>
+            <button type="button" class="pr-btn pr-ph-phone-btn pr-ph-undated-btn pr-ph-phone-count" v-if="phKind === 'proposal' && phUndated.length > 0" aria-haspopup="dialog" @click="openPhSheet('undated', $event)">{{ phUndatedText }}</button>
+
+            <div v-if="!phRows.length" class="pr-card"><div class="pr-movements-empty">No {{ state.phk === 'project' ? 'projects' : 'proposals' }} in Pipeline {{ state.year }}.</div></div>
+            <section v-else class="pr-card pr-ph-bars" aria-label="Phasing by month">
+              <h2 class="pr-ph-bars-head">{{ state.year }} by month · all in EUR</h2>
+              <p v-if="!phFiltered.length" class="pr-ph-bars-empty">No rows match the current filters. <button type="button" class="pr-link" @click="clearPhFilters">Clear</button></p>
+              <ul class="pr-ph-bars-list">
+                <li v-for="b in phBars" :key="b.month">
+                  <button type="button" class="pr-ph-bar" :class="{ 'is-past': b.past }" :disabled="Math.abs(b.amountEur) < 0.5" :aria-label="phBarLabel(b)" @click="openPhSheet({ month: b.month }, $event)">
+                    <span class="pr-ph-bar-m">{{ phMonthLabel(b.month).slice(0, 3) }}</span>
+                    <span class="pr-ph-bar-track" aria-hidden="true"><span class="pr-ph-bar-fill" :style="{ width: phBarWidth(b) }"></span></span>
+                    <span class="pr-ph-bar-v">{{ phBarText(b) }}</span>
+                  </button>
+                </li>
+              </ul>
+            </section>
+            <p class="pr-ph-phone-note">Tap a month to see its proposals. Real values · weighting not applied here yet.</p>
+          </div>
+
+          <div v-if="phSheet" class="pr-sheet-scrim" @mousedown.self="closePhSheet"></div>
+          <section v-if="phSheet" class="pr-card pr-evo-detail is-sheet pr-ph-sheet" role="dialog" aria-modal="true" :aria-label="phSheetTitle" @keydown="onPhSheetKeydown">
+            <div class="pr-card-head">
+              <h2 class="pr-h2">{{ phSheetTitle }}</h2>
+              <span class="pr-spacer"></span>
+              <button type="button" class="pr-evo-detail-close" ref="phSheetClose" aria-label="Close" @click="closePhSheet">
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+              </button>
+            </div>
+
+            <template v-if="phSheet === 'filters'">
+              <span class="pr-ph-label">Stage</span>
+              <div class="pr-ph-chips" role="group" aria-label="Stage">
+                <button v-for="s in phStages" :key="s" type="button" class="pr-ph-chip" :class="[stageClass(s), { 'is-on': phFilterEff.stages.includes(s) }]"
+                        :aria-pressed="phFilterEff.stages.includes(s)" :aria-label="s + ', ' + phCounts[s]" @click="togglePhStage(s)">{{ s }}<span class="pr-ph-chip-n">{{ phCounts[s] }}</span></button>
+              </div>
+              <span class="pr-ph-label">Client</span>
+              <div class="pr-ph-sheet-list" role="group" aria-label="Client">
+                <button type="button" class="pr-option" :class="{ 'is-selected': !phFilterEff.clientId }" :aria-pressed="!phFilterEff.clientId" @click="setPhClient('')">All clients</button>
+                <button v-for="c in phOptions.clients" :key="c.id" type="button" class="pr-option" :class="{ 'is-selected': c.id === phFilterEff.clientId }" :aria-pressed="c.id === phFilterEff.clientId" @click="setPhClient(c.id)">{{ c.name }}</button>
+              </div>
+              <span class="pr-ph-label">POT</span>
+              <div class="pr-ph-sheet-list" role="group" aria-label="POT">
+                <button type="button" class="pr-option" :class="{ 'is-selected': !phFilterEff.potId }" :aria-pressed="!phFilterEff.potId" @click="setPhPot('')">All POTs</button>
+                <button v-for="p in phOptions.pots" :key="p.id" type="button" class="pr-option" :class="{ 'is-selected': p.id === phFilterEff.potId }" :aria-pressed="p.id === phFilterEff.potId" @click="setPhPot(p.id)">{{ p.name }}</button>
+              </div>
+              <span class="pr-ph-label">Amounts</span>
+              <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Currency">
+                <button type="button" class="md-seg-btn" :class="{ active: state.amt !== 'orig' }" :aria-pressed="state.amt !== 'orig'" @click="selectPhasingAmounts('eur')">All in EUR</button>
+                <button type="button" class="md-seg-btn" :class="{ active: state.amt === 'orig' }" :aria-pressed="state.amt === 'orig'" @click="selectPhasingAmounts('orig')">Original currency</button>
+              </div>
+              <div class="pr-ph-sheet-actions">
+                <button type="button" class="pr-link" v-if="phFilterCount > 0" @click="clearPhFilters">Clear</button>
+                <span class="pr-spacer"></span>
+                <button type="button" class="pr-btn" @click="closePhSheet">Done</button>
+              </div>
+            </template>
+
+            <ul v-else-if="phSheet === 'undated'" class="pr-ph-pop-list">
+              <li v-for="d in phUndated" :key="d.costGridId" class="pr-ph-pop-item">
+                <a class="pr-ph-pop-name pr-ph-sheet-link" :href="phUndatedLink(d)" target="_blank" rel="noopener">{{ d.name }}</a>
+                <span class="pr-ph-pop-client">{{ d.clientName }}</span>
+                <span class="pr-stagepill" :class="stageClass(d.stage)">{{ d.stage }}</span>
+                <span class="pr-ph-pop-fee">{{ phFee(d) }}</span>
+              </li>
+            </ul>
+
+            <ul v-else class="pr-ph-pop-list">
+              <li v-for="r in phMonthRows" :key="r.key" class="pr-ph-pop-item">
+                <a class="pr-ph-pop-name pr-ph-sheet-link" :href="phLink(r)" target="_blank" rel="noopener">{{ r.name }}</a>
+                <span class="pr-ph-pop-client">{{ r.clientName }}</span>
+                <span class="pr-stagepill" :class="stageClass(r.stage)">{{ r.stage }}</span>
+                <span class="pr-ph-pop-fee">{{ phSheetAmount(r) }}</span>
+              </li>
+            </ul>
+          </section>
+        </template>
+      </section>
+    </div><!-- #pr-panel-phasing -->
+
     <div id="pr-panel-snapshots" role="tabpanel" aria-labelledby="pr-tab-snapshots" class="pr-panel" v-show="state.tab === 'snapshots'">
       <div v-if="loading && !error" class="pr-skeleton" aria-busy="true" aria-label="Loading">
         <div class="pr-sk pr-sk-bar"></div>
@@ -1348,7 +1625,7 @@
 </div><!-- /#app-shell -->
 <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script defer src="https://unpkg.com/vue@3.5.45/dist/vue.global.prod.js" integrity="sha384-K2FjvpG1y48yCE+7CBPhnKc16ShPmT3dlNwvoA3dhjV18+L5ugI0P8PWPvdjm/Fa" crossorigin="anonymous"></script>
-<script defer src="js/api.js?v=28"></script>
+<script defer src="js/api.js?v=29"></script>
 <script defer src="js/core.js?v=18"></script>
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
@@ -1360,14 +1637,16 @@
 <script type="module" src="js/lib/dates.js?v=9"></script>
 <script type="module" src="js/lib/pipeline-year.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-movements.js?v=1"></script>
-<script type="module" src="js/lib/pipeline-reporting-view.js?v=8"></script>
+<script type="module" src="js/lib/pipeline-reporting-view.js?v=9"></script>
 <script type="module" src="js/lib/pipeline-evolution-series.js?v=3"></script>
 <script type="module" src="js/lib/pipeline-evolution-chart.js?v=12"></script>
 <script type="module" src="js/lib/pipeline-evolution-lines.js?v=9"></script>
 <script type="module" src="js/lib/pipeline-deal-history.js?v=3"></script>
 <script type="module" src="js/lib/pipeline-year-grid.js?v=1"></script>
 <script type="module" src="js/lib/pipeline-upcoming.js?v=1"></script>
-<script type="module" src="js/lib/pipeline-clients.js?v=2"></script>
-<script type="module" src="js/pages/pipeline-reporting.js?v=17"></script>
+<script type="module" src="js/lib/pipeline-clients.js?v=3"></script>
+<script type="module" src="js/lib/pipeline-phasing.js?v=1"></script>
+<script type="module" src="js/lib/pipeline-forecast-chart.js?v=1"></script>
+<script type="module" src="js/pages/pipeline-reporting.js?v=18"></script>
 </body>
 </html>

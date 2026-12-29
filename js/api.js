@@ -212,6 +212,7 @@ const Api = {
     pots:      (year, asOf)   => apiFetch(`/pipeline-reporting/pots?year=${encodeURIComponent(year)}&asOf=${encodeURIComponent(asOf)}`),
     dealHistory: (costGridId) => apiFetch('/pipeline-reporting/deal-history?costGridId=' + encodeURIComponent(costGridId)),
     yearGrid:  (year)         => apiFetch(`/pipeline-reporting/year-grid?year=${encodeURIComponent(year)}`),
+    phasing:   (year, asOf, kind) => apiFetch(`/pipeline-reporting/phasing?year=${encodeURIComponent(year)}&asOf=${encodeURIComponent(asOf)}&kind=${encodeURIComponent(kind)}`),
   },
 
   stageWeights: {
