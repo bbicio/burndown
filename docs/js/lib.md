@@ -133,7 +133,7 @@ Loaded via `<script type="module">` on `pipeline.html`, before the inline `Vue.c
 
 ## pipeline-weights.js
 
-`pipelineTotals(stageTotals, weights)` → `{ total, weighted }`. `stageTotals` is `{ SIP?, Expected?, Anticipated?, Committed? }` (numbers or numeric strings, absent = 0, other keys ignored); `weights` is `{ sip, expected, anticipated, committed }`. `total` is the sum of the four stages; `weighted` is the sum of `weighAmount` (`pipeline-reporting-view.js`) per stage, `null` when `weights` is null or undefined. Never rounded. Imported by `pipeline-calc.js`; `window.pipelineTotals` bridge. `?v=1`. Tests: `pipeline-weights.test.js`.
+`pipelineTotals(stageTotals, weights)` → `{ total, weighted }`. `stageTotals` is `{ SIP?, Expected?, Anticipated?, Committed? }` (numbers or numeric strings, absent = 0, other keys ignored); `weights` is `{ sip, expected, anticipated, committed }`. `total` is the sum of the four stages; `weighted` is the sum of `weighAmount` (`pipeline-reporting-view.js`) per stage, `null` when `weights` is null or undefined. Never rounded. Imported by `pipeline-calc.js`; loaded by `master-pipelines.html`, whose page script reads the `window.pipelineTotals` bridge. `?v=1`. Tests: `pipeline-weights.test.js`.
 
 ## pipeline-year.js (2026-11-04, pipeline year cycle)
 
