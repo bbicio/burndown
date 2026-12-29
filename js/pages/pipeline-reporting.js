@@ -53,7 +53,7 @@
         currencies: [],
         currentYear,
         state: {
-          year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview', phk: 'proposal', amt: 'eur',
+          year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview', phk: 'proposal', amt: 'eur', phc: 'forecast', phm: 'cumulative',
           cview: 'pot',            // the Clients tab's view: 'pot' (By client) | 'owner' (By owner)
           evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
           mov: url.mov === 'year' ? 'year' : 'between',   // the Movements card's view: 'between' | 'year'
@@ -89,6 +89,7 @@
         drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
         potDrawer: { open: false, potId: null },   // POT details (Clients tab); one drawer is open at a time
         phasing: { cache: {}, loading: false, error: null },   // Phasing tab: the readings by `year|asOf|kind`, the read in flight, its failure
+        svp: { loading: false, error: null },   // Sold vs planned: the read of the kind the tab did not ask for, its failure (shown inside the card)
         phFilter: { stages: [], clientId: '', potId: '' },     // Phasing filters; never in the URL, reset by a year or As of change
         phFiltersOpen: false,    // tablet: the filter row of the Phasing toolbar is open
         phSheet: null,           // phone: the open bottom sheet, null | 'filters' | 'undated' | { month }
@@ -359,6 +360,39 @@
       phForecast() {
         if (!this.phForecastSeries || !window.buildForecastChart) return null;
         return window.buildForecastChart({ series: this.phForecastSeries, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies });
+      },
+
+      // ── Sold vs planned (js/lib/pipeline-phasing.js soldVsPlannedSeries, js/lib/pipeline-forecast-chart.js) ──
+      // The As of readings of both kinds, whichever kind the table shows; null while one is not in the cache.
+      svpProposalReading() { return this.phasing.cache[this.state.year + '|' + this.state.asOf + '|proposal'] || null; },
+      svpProjectReading() { return this.phasing.cache[this.state.year + '|' + this.state.asOf + '|project'] || null; },
+      svpReady() { return this.phReady && !this.phNoRecording && !!this.svpProposalReading && !!this.svpProjectReading; },
+      // The phased rows of each set, before the filters (the "no project phasing" note reads these) and after them.
+      svpProposalsAll() { return this.svpRowsOf(this.svpProposalReading); },
+      svpProjectsAll() { return this.svpRowsOf(this.svpProjectReading); },
+      svpNoProjects() { return this.svpReady && this.svpProjectsAll.length === 0; },
+      svpNoProjectsText() { return 'No project phasing in ' + this.state.year + '.'; },
+      // The two sets are independent (no matching); the filters of the tab apply to both, the weights are those of the reading.
+      svpSeries() {
+        if (!this.svpReady) return null;
+        return window.soldVsPlannedSeries({
+          proposalRows: window.filterPhasing(this.svpProposalsAll, this.phFilterEff),
+          projectRows: window.filterPhasing(this.svpProjectsAll, this.phFilterEff),
+          months: this.phMonths, weights: this.phWeights, mode: this.state.phm === 'monthly' ? 'monthly' : 'cumulative',
+        });
+      },
+      svpSummary() {
+        const s = this.svpSeries;
+        if (!s) return '';
+        const money = (n) => window.formatMoney(n, 'EUR', this.currencies, { rounded: true });
+        return 'Proposals ' + money(s.totals.proposals) + ' · Projects ' + money(s.totals.projects) + ' · Difference ' + money(s.totals.difference);
+      },
+      svpChart() {
+        if (!this.svpSeries || !window.buildSoldPlannedChart) return null;
+        return window.buildSoldPlannedChart({
+          series: this.svpSeries, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies,
+          asOfMonth: this.phAsOfMonth, mode: this.state.phm === 'monthly' ? 'monthly' : 'cumulative',
+        });
       },
 
       // ── Phasing tab on a phone (below 768px): the twelve month bars and the bottom sheets ──
@@ -699,6 +733,7 @@
           year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading,
           tab: s.tab === 'snapshots' || s.tab === 'clients' || s.tab === 'phasing' ? s.tab : null, cview: s.cview === 'owner' ? 'owner' : null,
           phk: s.phk === 'project' ? 'project' : null, amt: s.amt === 'orig' ? 'orig' : null,
+          phc: s.phc === 'svp' ? 'svp' : null, phm: s.phm === 'monthly' ? 'monthly' : null,
           evo: e.view === 'lines' || e.view === 'table' ? e.view : null,
           mix: e.mix ? '1' : null, ondemand: e.onRequest ? '1' : null, lost: e.lost ? '1' : null,
           mov: s.mov === 'year' ? 'year' : null,
@@ -732,6 +767,7 @@
         this._clientsCounter.next();   // an answer still on its way belongs to the selection being left
         this._phasingToken = this._phasingCounter.next();   // the same for the Phasing reads; its cache belongs to the selection too
         this.phasing = { cache: {}, loading: false, error: null };
+        this.svp = { loading: false, error: null };
         this.phUndatedOpen = false;
         this.clientsLoading = false;
         try {
@@ -758,7 +794,7 @@
           // the tab and the Clients view are the user's current ones: selectTab/setClView keep `_lastUrl` up to date
           const keep = this._lastUrl || url;
           const state = window.resolveReportingState({
-            url: { ...url, tab: keep.tab, cview: keep.cview, phk: keep.phk, amt: keep.amt, year, reading: this._userReading || url.reading },
+            url: { ...url, tab: keep.tab, cview: keep.cview, phk: keep.phk, amt: keep.amt, phc: keep.phc, phm: keep.phm, year, reading: this._userReading || url.reading },
             years: yearNumbers, snapshots: snapRes.snapshots, storedYear: stored, currentYear: this.currentYear,
           });
           this.years = years;
@@ -873,6 +909,7 @@
         const kind = this.phKind;
         if (ids.every(id => this.phasing.cache[this.state.year + '|' + id + '|' + kind])) {
           this.phasing = { ...this.phasing, loading: false, error: null };
+          this.ensureSvp();
           return;
         }
         this.phasing = { ...this.phasing, loading: true, error: null };
@@ -880,12 +917,59 @@
           await Promise.all(ids.map(id => this.readPhasing(id, kind)));
           if (!latest()) return;
           this.phasing = { ...this.phasing, loading: false };
+          this.ensureSvp();
         } catch (e) {
           if (!latest()) return;
           this.phasing = { ...this.phasing, loading: false, error: e || new Error('The phasing could not be loaded.') };
         }
       },
       retryPhasing() { return this.ensurePhasing(); },
+      // Sold vs planned needs the As of readings of both kinds: the kind of the table is ensurePhasing's, the other one is
+      // read here and only when missing. Its failure stays in the card (`svp.error`); the rest of the tab is unchanged.
+      // A read is written to the cache only while its selection is current (readPhasing); the answer is used the same way.
+      async ensureSvp() {
+        if (this.loading || this.phone || this.state.phc !== 'svp' || this.phNoRecording || !this.phReading) return;
+        const year = this.state.year;
+        const asOf = this.state.asOf;
+        const missing = ['proposal', 'project'].filter(k => !this.phasing.cache[year + '|' + asOf + '|' + k]);
+        const seq = this._svpSeq = (this._svpSeq || 0) + 1;
+        if (!missing.length) {
+          this.svp = { loading: false, error: null };
+          return;
+        }
+        const token = this._phasingToken;
+        this.svp = { loading: true, error: null };
+        try {
+          await Promise.all(missing.map(k => this.readPhasing(asOf, k)));
+          if (seq !== this._svpSeq) return;
+          this.svp = { loading: false, error: null };
+        } catch (e) {
+          if (seq !== this._svpSeq) return;
+          this.svp = { loading: false, error: token === this._phasingToken ? (e || new Error('The phasing could not be loaded.')) : null };
+        }
+      },
+      retrySvp() { return this.ensureSvp(); },
+      // Forecast evolution | Sold vs planned and Cumulative | Monthly: the state and the URL; Sold vs planned reads what is missing.
+      selectPhasingChart(phc) {
+        if (!['forecast', 'svp'].includes(phc) || phc === this.state.phc) return;
+        this.state = { ...this.state, phc };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, phc: phc === 'svp' ? 'svp' : null };
+        this.syncUrl();
+        this.ensureSvp();
+      },
+      selectSvpMode(phm) {
+        if (!['cumulative', 'monthly'].includes(phm) || phm === this.state.phm) return;
+        this.state = { ...this.state, phm };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, phm: phm === 'monthly' ? 'monthly' : null };
+        this.syncUrl();
+      },
+      // The phased rows of one reading (any kind) joined with the deals and POTs of this selection.
+      svpRowsOf(reading) {
+        if (!reading || !this.nowDeals || !this.clientsPots) return [];
+        return window.phasingRows({
+          reading, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+        }).filter(r => r.phased !== false);
+      },
       // One reading of the year of the page, from the cache or one request; the cache is written only while the
       // selection that asked is still the current one. Returns the answer either way: the caller checks it is current.
       async readPhasing(asOf, kind) {
@@ -894,7 +978,16 @@
         const cached = this.phasing.cache[key];
         if (cached) return cached;
         const token = this._phasingToken;
-        const answer = await Api.pipelineReporting.phasing(year, asOf, kind);
+        // one request per reading and selection at a time: a second caller (a double click) waits for the first
+        const pending = this._phasingPending = this._phasingPending || {};
+        const pk = token + '|' + key;
+        if (!pending[pk]) {
+          const request = Api.pipelineReporting.phasing(year, asOf, kind);
+          const done = () => { delete pending[pk]; };
+          pending[pk] = request;
+          Promise.resolve(request).then(done, done);
+        }
+        const answer = await pending[pk];
         if (this._phasingCounter.isLatest(token)) this.phasing = { ...this.phasing, cache: { ...this.phasing.cache, [key]: answer } };
         return answer;
       },

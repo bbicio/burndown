@@ -192,6 +192,16 @@ describe('buildSoldPlannedChart', () => {
     expect(c.months[1].ariaLabel).toBe('Feb 2027 · Proposals ' + money(20) + ' · Projects ' + money(0) + ' · Difference ' + money(-20));
   });
 
+  it('an explicit mode wins over the inference from the series', () => {
+    // an all-zero series cannot tell Cumulative from Monthly: the page passes its mode
+    const zero = mk(z, z);
+    expect(sold(zero).months[0].ariaLabel).not.toContain('cumulative');
+    expect(sold(zero, { mode: 'cumulative' }).months[0].ariaLabel).toContain('(cumulative ' + money(0) + ')');
+    const cum = mk([10, 20, ...z.slice(2)], [5, 0, ...z.slice(2)]);
+    expect(sold(cum, { mode: 'monthly' }).months[1].ariaLabel).toBe('Feb 2027 · Proposals ' + money(20) + ' · Projects ' + money(0) + ' · Difference ' + money(-20));
+    expect(sold(cum, { mode: 'cumulative' }).months[1].ariaLabel).toBe(sold(cum).months[1].ariaLabel);
+  });
+
   it('shares the box and margins of the Forecast and stays inside it under 480px', () => {
     const c = sold(mk(Array(12).fill(1000), Array(12).fill(2000)), { width: 320 });
     expect(c.box).toEqual(forecastBox(320, 170));

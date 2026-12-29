@@ -3002,7 +3002,7 @@ describe('pipeline-reporting.html Phasing tab source', () => {
   it('draws the Forecast evolution as an SVG with a titled point per line and month and one legend entry per line', () => {
     const at = panel.indexOf('aria-label="Forecast evolution"');
     const card = panel.slice(panel.lastIndexOf('<section', at), panel.indexOf('</section>', at));
-    expect(card).toContain('v-if="!phone && phRows.length && phForecast"');
+    expect(card).toContain('v-if="!phone && phRows.length && phForecast && state.phc !== \'svp\'"');
     expect(card).toContain('ref="phForecastCard"');
     expect(card).toContain('Forecast evolution');
     expect(card).toContain('all in EUR');
@@ -3934,5 +3934,226 @@ describe('pipeline-reporting Total / Weighted across the tabs (behaviour)', () =
     expect(html).not.toContain('pr-ph-reserved');
     expect(html).not.toContain('v-html');
     expect(src).not.toMatch(/Intl\.NumberFormat|toLocaleString\([^)]*currency/);
+  });
+});
+
+describe('pipeline-reporting Sold vs planned in the Phasing chart card', () => {
+  const src = readFileSync('js/pages/pipeline-reporting.js', 'utf8');
+  const html = readFileSync('pipeline-reporting.html', 'utf8').replace(/\r\n/g, '\n');
+  const apiStub = {};
+  let opts;
+  const loadOpts = () => {
+    let o = null;
+    const app = { component() { return app; }, mount() { return app; } };
+    new Function('Vue', 'window', 'document', 'initNav', 'Api', src)({ createApp(x) { o = x; return app; } }, window, document, () => null, apiStub);
+    return o;
+  };
+  const CUR = [{ code: 'EUR', symbol: '€', locale: 'it-IT' }];
+  const W = { sip: 10, expected: 50, anticipated: 90, committed: 100 };
+  const MONTHS = Array.from({ length: 12 }, (_, i) => '2027-' + String(i + 1).padStart(2, '0'));
+  const state = (over = {}) => ({ year: 2027, asOf: 'today', compare: null, reading: 'total', tab: 'phasing', cview: 'pot', mov: 'between', phk: 'proposal', amt: 'eur', phc: 'svp', phm: 'cumulative', evo: { view: 'stacked', mix: false, onRequest: false, lost: false }, ...over });
+  const entity = (name, stage, eur, month = '2027-01') => ({
+    costGridId: 'cg-' + name, entityId: 'v-' + name, name, stage, currency: 'EUR', currencyRate: 1, phased: true,
+    months: { [month]: { hours: null, amountOriginal: eur, amountEur: eur } },
+  });
+  const reading = (kind, entities, weights = null) => ({ asOf: '2027-01-15', snapshotId: null, kind, phasingRecorded: true, weights, months: MONTHS, entities, totals: {} });
+  const deal = (name, stage, fee) => ({ costGridId: 'cg-' + name, versionId: 'v-' + name, proposalName: name, stage, clientId: 'c1', clientName: 'Acme', ownerId: 'o1', ownerName: 'Ada', currency: 'EUR', currencyRate: 1, feeOriginal: fee, feeEur: fee });
+  const money = (v) => window.formatMoney(v, 'EUR', CUR, { rounded: true });
+  const PROPOSALS = () => reading('proposal', [entity('A', 'SIP', 1000), entity('B', 'Committed', 2000, '2027-02')], W);
+  const PROJECTS = () => reading('project', [entity('B', 'Committed', 500, '2027-02')], W);
+
+  function instance(extra = {}) {
+    const ctx = {
+      state: state(), syncUrl: vi.fn(), _lastUrl: { year: 2027 }, currencies: CUR, loading: false, phone: false, phChartWidth: 800,
+      now: { asOf: '2027-01-15', weights: W, target: null }, todayIso: '2027-01-15', snapshots: [],
+      nowDeals: { deals: [deal('A', 'SIP', 1000), deal('B', 'Committed', 2000)] },
+      clientsPots: { pots: [], clientGroups: {}, stageSince: {} }, clientsKey: '2027|today', clientsLoading: false, clientsError: null,
+      clientFilters: { stages: [], ownerId: null, currency: null },
+      phasing: { cache: { '2027|today|proposal': PROPOSALS() }, loading: false, error: null },
+      svp: { loading: false, error: null },
+      phFilter: { stages: [], clientId: '', potId: '' },
+      drawer: { open: false, answer: null }, potDrawer: { open: false, potId: null }, targets: {},
+      ...extra,
+    };
+    ctx._phasingCounter = window.createRequestCounter();
+    ctx._phasingToken = ctx._phasingCounter.next();
+    for (const [k, f] of Object.entries(opts.methods)) if (!(k in ctx)) ctx[k] = f.bind(ctx);
+    for (const [k, f] of Object.entries(opts.computed)) if (!(k in ctx)) Object.defineProperty(ctx, k, { get: () => f.call(ctx), configurable: true });
+    return ctx;
+  }
+  const withBoth = (extra = {}) => instance({ phasing: { cache: { '2027|today|proposal': PROPOSALS(), '2027|today|project': PROJECTS() }, loading: false, error: null }, ...extra });
+  beforeEach(async () => {
+    for (const m of ['pipeline-reporting-view', 'pipeline-year', 'pipeline-clients', 'money', 'pipeline-phasing', 'pipeline-forecast-chart', 'pipeline-year-grid', 'pipeline-deal-history']) await import('./' + m + '.js');
+    opts = loadOpts();
+  });
+
+  it('the page carries phc and phm in the state, the URL and the reload path', () => {
+    expect(src).toMatch(/phc: 'forecast', phm: 'cumulative'/);
+    expect(src).toContain('phc: keep.phc, phm: keep.phm');
+    const on = instance({ state: state({ phm: 'monthly' }) }).currentUrl();
+    expect(on.phc).toBe('svp');
+    expect(on.phm).toBe('monthly');
+    const off = instance({ state: state({ phc: 'forecast', phm: 'cumulative' }) }).currentUrl();
+    expect(off.phc).toBeNull();
+    expect(off.phm).toBeNull();
+    // ?tab=phasing&phc=svp&phm=monthly reopens the view
+    const parsed = window.parseReportingUrl('?tab=phasing&phc=svp&phm=monthly');
+    const resolved = window.resolveReportingState({ url: parsed, years: [2027], snapshots: [], storedYear: null, currentYear: 2027 });
+    expect(resolved.phc).toBe('svp');
+    expect(resolved.phm).toBe('monthly');
+  });
+
+  it('selectPhasingChart and selectSvpMode set the state, keep the reload URL and write the address', () => {
+    apiStub.pipelineReporting = { phasing: vi.fn().mockResolvedValue(PROJECTS()) };
+    const ctx = instance({ state: state({ phc: 'forecast' }) });
+    ctx.selectPhasingChart('svp');
+    expect(ctx.state.phc).toBe('svp');
+    expect(ctx._lastUrl.phc).toBe('svp');
+    expect(ctx.syncUrl).toHaveBeenCalled();
+    ctx.selectSvpMode('monthly');
+    expect(ctx.state.phm).toBe('monthly');
+    expect(ctx._lastUrl.phm).toBe('monthly');
+    ctx.selectSvpMode('nonsense');
+    expect(ctx.state.phm).toBe('monthly');
+    ctx.selectPhasingChart('forecast');
+    expect(ctx.state.phc).toBe('forecast');
+    expect(ctx._lastUrl.phc).toBeNull();
+  });
+
+  it('opening Sold vs planned with only the proposal reading cached asks for kind=project once', async () => {
+    const phasing = vi.fn().mockResolvedValue(PROJECTS());
+    apiStub.pipelineReporting = { phasing };
+    const ctx = instance({ state: state({ phc: 'forecast' }) });
+    ctx.selectPhasingChart('svp');
+    await ctx.ensureSvp();
+    expect(phasing).toHaveBeenCalledTimes(1);
+    expect(phasing).toHaveBeenCalledWith(2027, 'today', 'project');
+    expect(ctx.phasing.cache['2027|today|project']).toBeTruthy();
+    expect(ctx.svp.loading).toBe(false);
+    expect(ctx.svp.error).toBeNull();
+    await ctx.ensureSvp();
+    expect(phasing).toHaveBeenCalledTimes(1);
+  });
+
+  it('with Project phasing selected it asks for the proposal reading instead', async () => {
+    const phasing = vi.fn().mockResolvedValue(PROPOSALS());
+    apiStub.pipelineReporting = { phasing };
+    const ctx = instance({ state: state({ phk: 'project' }), phasing: { cache: { '2027|today|project': PROJECTS() }, loading: false, error: null } });
+    await ctx.ensureSvp();
+    expect(phasing).toHaveBeenCalledTimes(1);
+    expect(phasing).toHaveBeenCalledWith(2027, 'today', 'proposal');
+  });
+
+  it('a late answer of the selection left does not replace the lines', async () => {
+    let resolve;
+    apiStub.pipelineReporting = { phasing: vi.fn(() => new Promise((r) => { resolve = r; })) };
+    const ctx = instance();
+    const p = ctx.ensureSvp();
+    expect(ctx.svpSeries).toBeNull();
+    // the selection changes meanwhile (As of, year, kind): the token moves on and the cache is not written
+    ctx._phasingToken = ctx._phasingCounter.next();
+    ctx.phasing = { cache: { '2027|today|proposal': PROPOSALS() }, loading: false, error: null };
+    resolve(PROJECTS());
+    await p;
+    expect(ctx.phasing.cache['2027|today|project']).toBeUndefined();
+    expect(ctx.svpSeries).toBeNull();
+    expect(ctx.svp.error).toBeNull();
+  });
+
+  it('a failed read puts the banner state in the card and leaves the rest of the tab alone, Retry asks again', async () => {
+    const phasing = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(PROJECTS());
+    apiStub.pipelineReporting = { phasing };
+    const ctx = instance();
+    await ctx.ensureSvp();
+    expect(ctx.svp.error).toBeTruthy();
+    expect(ctx.svp.loading).toBe(false);
+    expect(ctx.phasing.error).toBeNull();
+    expect(ctx.phReady).toBe(true);
+    expect(ctx.svpSeries).toBeNull();
+    await ctx.retrySvp();
+    expect(phasing).toHaveBeenCalledTimes(2);
+    expect(ctx.svp.error).toBeNull();
+    expect(ctx.svpSeries).not.toBeNull();
+  });
+
+  it('does nothing on a phone, on the Forecast view or on a snapshot with no phasing recorded', async () => {
+    const phasing = vi.fn().mockResolvedValue(PROJECTS());
+    apiStub.pipelineReporting = { phasing };
+    await instance({ phone: true }).ensureSvp();
+    await instance({ state: state({ phc: 'forecast' }) }).ensureSvp();
+    await instance({ state: state({ asOf: 's1' }), snapshots: [{ id: 's1', asOf: '2026-10-31', kind: 'month_end', phasingRecorded: false, weights: W }], phasing: { cache: {}, loading: false, error: null } }).ensureSvp();
+    expect(phasing).not.toHaveBeenCalled();
+  });
+
+  it('series: two independent sets, cumulative by default, monthly on request, the summary in the exact copy', () => {
+    const ctx = withBoth();
+    const s = ctx.svpSeries;
+    expect(s.months[0].proposals).toBe(1000);
+    expect(s.months[1].proposals).toBe(3000);
+    expect(s.months[1].projects).toBe(500);
+    expect(ctx.svpSummary).toBe('Proposals ' + money(3000) + ' · Projects ' + money(500) + ' · Difference ' + money(-2500));
+    const m = withBoth({ state: state({ phm: 'monthly' }) });
+    expect(m.svpSeries.months[1].proposals).toBe(2000);
+    expect(m.svpChart.months[1].ariaLabel).not.toContain('cumulative');
+    expect(ctx.svpChart.months[1].ariaLabel).toContain('cumulative');
+    expect(ctx.svpChart.lines.map(l => l.key)).toEqual(['proposals', 'projects']);
+  });
+
+  it('series in Weighted uses the reading weights, in Total real values', () => {
+    const w = withBoth({ state: state({ reading: 'weighted' }) });
+    expect(w.svpSeries.months[0].proposals).toBeCloseTo(100, 6);
+    expect(w.svpSeries.totals.projects).toBeCloseTo(500, 6);
+    expect(withBoth().svpSeries.months[0].proposals).toBe(1000);
+  });
+
+  it('the filters apply to both sets', () => {
+    const ctx = withBoth({ phFilter: { stages: ['SIP'], clientId: '', potId: '' } });
+    expect(ctx.svpSeries.totals.proposals).toBe(1000);
+    expect(ctx.svpSeries.totals.projects).toBe(0);
+  });
+
+  it('no project row: the Projects line is zero and the note says so', () => {
+    const none = instance({ phasing: { cache: { '2027|today|proposal': PROPOSALS(), '2027|today|project': reading('project', [], W) }, loading: false, error: null } });
+    expect(none.svpNoProjects).toBe(true);
+    expect(none.svpSeries.totals.projects).toBe(0);
+    expect(none.svpNoProjectsText).toBe('No project phasing in 2027.');
+    expect(withBoth().svpNoProjects).toBe(false);
+  });
+
+  it('the markup: selectors, summary, legend, month areas and the banner in the card, never on a phone', () => {
+    expect(html).toContain('aria-label="Sold vs planned"');
+    expect(html).toContain('aria-label="Chart view"');
+    expect(html).toContain("selectPhasingChart('forecast')");
+    expect(html).toContain("selectPhasingChart('svp')");
+    expect(html).toContain('>Forecast evolution</button>');
+    expect(html).toContain('>Sold vs planned</button>');
+    expect(html).toContain("selectSvpMode('cumulative')");
+    expect(html).toContain("selectSvpMode('monthly')");
+    expect(html).toContain('>Cumulative</button>');
+    expect(html).toContain('>Monthly</button>');
+    const at = html.indexOf('aria-label="Sold vs planned"');
+    const section = html.slice(at, html.indexOf('</section>', at));
+    expect(section).toContain('v-for="m in svpChart.months"');
+    expect(section).toContain('tabindex="0"');
+    expect(section).toContain(':aria-label="m.ariaLabel"');
+    expect(section).toContain('<title>{{ m.title }}</title>');
+    expect(section).toContain('{{ svpSummary }}');
+    expect(section).toContain('>Proposals<');
+    expect(section).toContain('>Projects<');
+    expect(section).toContain('@click="retrySvp"');
+    expect(section).toContain('{{ svpNoProjectsText }}');
+    const opening = html.slice(html.lastIndexOf('<section', at), at);
+    expect(opening).toContain('!phone');
+    expect(opening).toContain("state.phc === 'svp'");
+    expect(html).toContain('phc !== \'svp\'');
+    expect(html).not.toContain('v-html');
+  });
+
+  it('the styles: classes .pr-svp-, tokens only', () => {
+    expect(css).toContain('.pr-svp-line.is-proposals');
+    expect(css).toMatch(/\.pr-svp-line\.is-proposals \{[^}]*var\(--chart-phasing\)/);
+    expect(css).toMatch(/\.pr-svp-line\.is-projects \{[^}]*var\(--chart-committed\)/);
+    const block = css.slice(css.indexOf('/* Sold vs planned'));
+    expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 });

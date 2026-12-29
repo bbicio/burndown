@@ -1044,6 +1044,17 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-ph-fc-pt.is-main { fill: var(--brand-navy); }
 .pr-ph-fc-pt.is-snapshot:hover { fill: var(--text-muted); }
 .pr-ph-fc-note { font-size: 11px; color: var(--text-muted); }
+/* Sold vs planned: Proposals and Projects lines, a hover/focus band per month (past months shaded) */
+.pr-svp-line { fill: none; stroke-width: 2.5; }
+.pr-svp-line.is-proposals { stroke: var(--chart-phasing); }
+.pr-svp-line.is-projects { stroke: var(--chart-committed); }
+.pr-svp-summary { font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--text-primary); }
+.pr-svp-sk { height: 170px; }
+.pr-svp-band { fill: transparent; stroke: none; }
+.pr-svp-month.is-past .pr-svp-band { fill: var(--surface-light); opacity: 0.6; }
+.pr-svp-month:hover .pr-svp-band { fill: var(--surface-subtle); opacity: 0.8; }
+.pr-svp-month:focus { outline: none; }
+.pr-svp-month:focus-visible .pr-svp-band { fill: none; stroke: var(--brand-navy); stroke-width: 2; }
 .pr-ph-filters-btn, .pr-ph-short { display: none; }
 .pr-ph-undated { position: relative; }
 .pr-ph-undated-btn { height: 30px; border-style: dashed; color: var(--brand-navy); background: var(--surface-light); }

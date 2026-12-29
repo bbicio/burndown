@@ -75,7 +75,8 @@ export function buildForecastChart({ series, width, height, currencies }) {
 // is the answer of `soldVsPlannedSeries` (pipeline-phasing.js); months before `asOfMonth` ('YYYY-MM') are `past`.
 // Each month also carries a full-height hover band (x, w) and the text of its aria-label / title: in Cumulative the
 // month's own value is followed by "(cumulative …)", in Monthly the month's value alone.
-export function buildSoldPlannedChart({ series, width, height, currencies, asOfMonth }) {
+// `mode` ('cumulative' | 'monthly') says which one the series is; without it the mode is inferred from the series.
+export function buildSoldPlannedChart({ series, width, height, currencies, asOfMonth, mode }) {
   const box = forecastBox(width, height);
   const months = series.months;
   const slot = (box.right - box.left) / months.length;
@@ -91,7 +92,9 @@ export function buildSoldPlannedChart({ series, width, height, currencies, asOfM
   const xLabels = months.map((m, i) => ({ x: xOf(i), label: MONTH_NAMES[Number(m.month.slice(5, 7)) - 1] }));
 
   const line = (key) => ({ key, d: pathOf(months.map((m, i) => ({ x: xOf(i), y: yOf(Number(m[key]) || 0) }))) });
-  const cumulative = months.some((m) => m.proposals !== m.proposalsMonth || m.projects !== m.projectsMonth);
+  const cumulative = mode === 'cumulative' || mode === 'monthly'
+    ? mode === 'cumulative'
+    : months.some((m) => m.proposals !== m.proposalsMonth || m.projects !== m.projectsMonth);
   const part = (label, monthly, point) => label + ' ' + money(monthly) + (cumulative ? ' (cumulative ' + money(point) + ')' : '');
 
   const cols = months.map((m, i) => {

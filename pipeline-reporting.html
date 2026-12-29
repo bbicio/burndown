@@ -1096,10 +1096,14 @@
         </div>
 
         <!-- Forecast evolution (PR-18, PR-23): the month-end snapshots and the As of reading by month, always in EUR; not on a phone -->
-        <section v-if="!phone && phRows.length && phForecast" ref="phForecastCard" class="pr-card pr-ph-fc" aria-label="Forecast evolution">
+        <section v-if="!phone && phRows.length && phForecast && state.phc !== 'svp'" ref="phForecastCard" class="pr-card pr-ph-fc" aria-label="Forecast evolution">
           <div class="pr-card-head">
             <h2 class="pr-h2">Forecast evolution</h2>
             <span class="pr-card-sub">{{ state.year }} monthly phasing as expected at each month-end · all in EUR</span>
+            <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Chart view">
+              <button type="button" class="md-seg-btn active" aria-pressed="true" @click="selectPhasingChart('forecast')">Forecast evolution</button>
+              <button type="button" class="md-seg-btn" aria-pressed="false" @click="selectPhasingChart('svp')">Sold vs planned</button>
+            </div>
             <span class="pr-spacer"></span>
             <span class="pr-ph-fc-legend">
               <span v-for="l in phForecast.lines" :key="l.id" class="pr-ph-fc-lg">
@@ -1125,6 +1129,53 @@
           </svg>
           <span v-if="phForecast.note" class="pr-ph-fc-note">{{ phForecast.note }}</span>
           <span v-if="phForecastWeightsDiffer" class="pr-ph-fc-note">Weights differ between these dates · each line is read with its own weights</span>
+        </section>
+
+        <!-- Sold vs planned: the proposals' phasing against the projects', two independent lines in EUR; same card slot as the Forecast; not on a phone -->
+        <section v-if="!phone && phRows.length && state.phc === 'svp'" ref="phForecastCard" class="pr-card pr-ph-fc pr-svp" aria-label="Sold vs planned">
+          <div class="pr-card-head">
+            <h2 class="pr-h2">Sold vs planned</h2>
+            <span class="pr-card-sub">{{ state.year }} proposals' phasing against projects' phasing · all in EUR</span>
+            <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Chart view">
+              <button type="button" class="md-seg-btn" aria-pressed="false" @click="selectPhasingChart('forecast')">Forecast evolution</button>
+              <button type="button" class="md-seg-btn active" aria-pressed="true" @click="selectPhasingChart('svp')">Sold vs planned</button>
+            </div>
+            <div class="md-seg pr-seg pr-ph-seg" role="group" aria-label="Chart values">
+              <button type="button" class="md-seg-btn" :class="{ active: state.phm !== 'monthly' }" :aria-pressed="state.phm !== 'monthly'" @click="selectSvpMode('cumulative')">Cumulative</button>
+              <button type="button" class="md-seg-btn" :class="{ active: state.phm === 'monthly' }" :aria-pressed="state.phm === 'monthly'" @click="selectSvpMode('monthly')">Monthly</button>
+            </div>
+            <span class="pr-spacer"></span>
+            <span class="pr-ph-fc-legend">
+              <span class="pr-ph-fc-lg"><svg class="pr-ph-fc-sw" width="18" height="6" aria-hidden="true"><line class="pr-svp-line is-proposals" x1="0" y1="3" x2="18" y2="3"></line></svg>Proposals</span>
+              <span class="pr-ph-fc-lg"><svg class="pr-ph-fc-sw" width="18" height="6" aria-hidden="true"><line class="pr-svp-line is-projects" x1="0" y1="3" x2="18" y2="3"></line></svg>Projects</span>
+            </span>
+          </div>
+          <div v-if="svp.error" class="pr-banner is-danger" role="alert">
+            <ph-icon name="warning" :size="15"></ph-icon>
+            <span>Couldn’t load the project phasing of Pipeline {{ state.year }}. The chart shows nothing rather than numbers that may be wrong.</span>
+            <span class="pr-spacer"></span>
+            <button type="button" class="pr-retry" @click="retrySvp">Retry</button>
+          </div>
+          <div v-else-if="!svpChart" class="pr-sk pr-svp-sk" aria-busy="true" aria-label="Loading"></div>
+          <template v-else>
+            <span class="pr-svp-summary">{{ svpSummary }}</span>
+            <svg class="pr-ph-fc-svg" :view-box.camel="'0 0 ' + svpChart.width + ' ' + svpChart.height" role="group" :aria-label="'Sold vs planned of ' + state.year + ' in EUR'">
+              <g class="pr-evo-grid" aria-hidden="true">
+                <g v-for="t in svpChart.yTicks" :key="t.y">
+                  <line :x1="svpChart.box.left" :x2="svpChart.box.right" :y1="t.y" :y2="t.y"></line>
+                  <text class="pr-evo-tick" :x="svpChart.box.left - 8" :y="t.y + 3.5" text-anchor="end">{{ t.label }}</text>
+                </g>
+              </g>
+              <line class="pr-evo-axis" :x1="svpChart.box.left" :x2="svpChart.box.right" :y1="svpChart.box.bottom" :y2="svpChart.box.bottom" aria-hidden="true"></line>
+              <text v-for="t in svpChart.xLabels" :key="t.label" class="pr-evo-tick" :x="t.x" :y="svpChart.box.bottom + 15" text-anchor="middle" aria-hidden="true">{{ t.label }}</text>
+              <path v-for="l in svpChart.lines" :key="l.key" class="pr-svp-line" :class="'is-' + l.key" :d="l.d" aria-hidden="true"></path>
+              <g v-for="m in svpChart.months" :key="m.month" class="pr-svp-month" :class="{ 'is-past': m.past }" tabindex="0" role="img" :aria-label="m.ariaLabel">
+                <rect class="pr-svp-band" :x="m.x" :y="svpChart.box.top" :width="m.w" :height="svpChart.box.bottom - svpChart.box.top"></rect>
+                <title>{{ m.title }}</title>
+              </g>
+            </svg>
+            <span v-if="svpNoProjects" class="pr-ph-fc-note">{{ svpNoProjectsText }}</span>
+          </template>
         </section>
 
         <div v-if="!phRows.length" class="pr-card"><div class="pr-movements-empty">No {{ state.phk === 'project' ? 'projects' : 'proposals' }} in Pipeline {{ state.year }}.</div></div>
