@@ -3064,7 +3064,7 @@ describe('pipeline-reporting.html Phasing tab source', () => {
 
     it('draws a bar per month with the compact amount, past months marked, 44px high, and the exact notes', () => {
       expect(phoneBlock).toContain('{{ state.year }} by month · all in EUR');
-      expect(phoneBlock).toContain('Tap a month to see its proposals.<template v-if="phWeights"> {{ phWeightsNote }}</template>');
+      expect(phoneBlock).toContain('Tap a month to see its proposals.<template v-if="phWeights">{{ \' \' + phWeightsNote }}</template>');
       expect(phoneBlock).not.toContain('Real values · weighting not applied here yet');
       expect(phoneBlock).toMatch(/v-for="b in phBars"/);
       expect(phoneBlock).toMatch(/class="pr-ph-bar"[^>]*:class="\{ 'is-past': b\.past \}"|:class="\{ 'is-past': b\.past \}"[^>]*class="pr-ph-bar"/);

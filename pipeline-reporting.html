@@ -1308,7 +1308,7 @@
                 </li>
               </ul>
             </section>
-            <p class="pr-ph-phone-note">Tap a month to see its proposals.<template v-if="phWeights"> {{ phWeightsNote }}</template></p>
+            <p class="pr-ph-phone-note">Tap a month to see its proposals.<template v-if="phWeights">{{ ' ' + phWeightsNote }}</template></p>
           </div>
 
           <div v-if="phSheet" class="pr-sheet-scrim" @mousedown.self="closePhSheet"></div>

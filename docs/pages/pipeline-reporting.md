@@ -54,6 +54,8 @@ Admin-only page (admin **or** sysadmin; any other role is sent to `/pipeline.htm
 
 Boards PR-09, PR-13, PR-14, PR-19, PR-21, PR-24, PR-25b, PR-25f, PR-25g, PR-25h were compared with renders on the branch stack at 1440, 1024 and 390. What stays different:
 - Total / Weighted in Phasing, Clients, Over the year and the drawer (PR-18, PR-23, PR-15, PR-16, PR-17, PR-22, PR-13): the boards draw the Total reading only, with the pill "Real values · weighting not applied here yet" where the page now shows the weights note in Weighted and nothing in Total; the Weighted column, the "Weighted fee" header and the "weighted · real" titles have no board.
+- Phasing toolbar (PR-18): the board's dashed placeholder reserved for the Total / Weighted switch is not drawn; the weights note sits at the right of the Proposal | Project row. At 1024px the note drops to its own row below it. On a phone (PR-23) the note follows "Tap a month to see its proposals." in the same line of text.
+- Sold vs planned has no board. Its card head wraps at 1024px into title and subtitle, then the two `md-seg` groups with the legend, then the summary line; nothing overlaps. The month bands sit behind both lines.
 - A target-change label in the chart is a haloed text; the boards draw it in a bordered white box.
 - The overlay behind a modal or the drawer is `--overlay-scrim`, a little darker than the boards.
 - The failed Snapshots row is on `--surface-light`; the boards use a pink tint no token has.
