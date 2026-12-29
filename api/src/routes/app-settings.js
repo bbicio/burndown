@@ -211,9 +211,15 @@ router.put('/stage-weights', requireAuth, requireAdmin, async (req, res, next) =
     if (bad) return res.status(400).json({ error: bad.error, field: bad.field, code: SETTING_RULE_CODE });
     await versionedWrite(pool, {
       type: 'pipeline_stage_weights', id: 1, expectedVersion: body.version, userId: req.user.id, action: 'update',
-      write: c => c.query(
-        'UPDATE pipeline_stage_weights SET sip = $1, expected = $2, anticipated = $3, committed = $4, updated_at = NOW(), updated_by = $5 WHERE id = 1',
-        [...STAGE_KEYS.map(k => body[k]), req.user.id]),
+      write: async c => {
+        const values = [...STAGE_KEYS.map(k => body[k]), req.user.id];
+        await c.query(
+          'UPDATE pipeline_stage_weights SET sip = $1, expected = $2, anticipated = $3, committed = $4, updated_at = NOW(), updated_by = $5 WHERE id = 1',
+          values);
+        await c.query(
+          'INSERT INTO pipeline_stage_weight_history (sip, expected, anticipated, committed, effective_from, entered_by) VALUES ($1, $2, $3, $4, NOW(), $5)',
+          values);
+      },
     });
     res.json(await readStageWeights());
   } catch (err) {

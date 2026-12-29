@@ -296,6 +296,7 @@ erDiagram
   pipeline_year_targets }o--|| pipeline_years : "pipeline_year_id"
   pipeline_year_targets }o--o| users : "entered_by"
   pipeline_stage_weights }o--o| users : "updated_by"
+  pipeline_stage_weight_history }o--o| users : "entered_by"
   terms_versions }o--o| users : "published_by"
 ```
 
@@ -384,6 +385,13 @@ pipeline_stage_weights (              -- migration 041: single row (id = 1), a s
   updated_by UUID REFERENCES users(id) ON DELETE SET NULL
 )
 -- Seeded 1 / 70 / 90 / 100; Draft and Canceled have no column (0 by definition).
+
+pipeline_stage_weight_history (       -- migration 044: append-only, one row per accepted save of the weights
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  sip SMALLINT, expected SMALLINT, anticipated SMALLINT, committed SMALLINT,  -- same CHECKs as pipeline_stage_weights
+  effective_from TIMESTAMPTZ NOT NULL,   -- '-infinity' on the seed row
+  entered_by UUID REFERENCES users(id) ON DELETE SET NULL
+)
 
 pipeline_snapshots (                  -- migration 042: append-only snapshot header
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -129,3 +129,21 @@ test('snapshotLabelError', () => {
   assert.equal(snapshotLabelError('x'.repeat(81)), 'Label must be at most 80 characters.');
   assert.equal(snapshotLabelError(42), 'Label must be text.');
 });
+
+const { weightsAt } = require('./pipeline-reporting');
+
+test('weightsAt picks the latest row in force at the instant, boundary included', () => {
+  const history = [
+    { sip: 1, expected: 60, anticipated: 80, committed: 100, effectiveFrom: '2026-06-01T10:00:00Z' },
+    { sip: 1, expected: 70, anticipated: 90, committed: 100, effectiveFrom: '-infinity' },
+  ];
+  const pick = (at) => weightsAt(history, at);
+  assert.deepEqual(pick('2026-05-31T23:59:59Z'), { sip: 1, expected: 70, anticipated: 90, committed: 100 });
+  assert.deepEqual(pick('2026-06-01T10:00:00Z'), { sip: 1, expected: 60, anticipated: 80, committed: 100 });
+  assert.deepEqual(pick('2027-01-01T00:00:00Z'), { sip: 1, expected: 60, anticipated: 80, committed: 100 });
+});
+
+test('weightsAt of an empty history is the defaults', () => {
+  assert.deepEqual(weightsAt([], '2026-06-01T00:00:00Z'), W);
+  assert.deepEqual(weightsAt(undefined, '2026-06-01T00:00:00Z'), W);
+});

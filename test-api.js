@@ -1426,7 +1426,7 @@ async function testDealHistory() {
     `SNP-23 a 429 SNAPSHOT_RATE within six POSTs, and the list did not grow (got ${limited?.status} ${JSON.stringify(limited?.data)}, ${before} → ${after})`);
 }
 
-// ── Pipeline stage weights (SW-01..SW-05), pipeline reporting cycle 1 ──
+// ── Pipeline stage weights (SW-01..SW-08), pipeline reporting cycle 1 ──
 async function testStageWeights() {
   section('Pipeline stage weights');
   const path = '/api/app-settings/stage-weights';
@@ -1438,9 +1438,11 @@ async function testStageWeights() {
   ok(initial.version > 0 || (initial.sip === 1 && initial.expected === 70 && initial.anticipated === 90 && initial.committed === 100),
     'SW-01 an untouched row holds the defaults 1 / 70 / 90 / 100');
   const logCount = async () => (await sql(`SELECT count(*)::int AS n FROM change_log WHERE entity_type = 'pipeline_stage_weights'`))?.[0]?.n;
+  const histCount = async () => (await sql(`SELECT count(*)::int AS n FROM pipeline_stage_weight_history`))?.[0]?.n;
   try {
     // SW-02
     const logBefore = await logCount();
+    const histBefore = await histCount();
     const next = { sip: 2, expected: 60, anticipated: 80, committed: 95 };
     const p2 = await api('PUT', path, { ...next, version: initial.version }, adminCookie);
     ok(p2.status === 200 && keys.every(k => p2.data?.[k] === next[k]) && p2.data?.version === initial.version + 1,
@@ -1449,9 +1451,15 @@ async function testStageWeights() {
     const g2 = await api('GET', path, null, adminCookie);
     ok(keys.every(k => g2.data?.[k] === next[k]) && g2.data?.version === initial.version + 1, 'SW-02 GET returns what was saved');
 
+    // SW-06
+    const histRows = await sql(`SELECT sip, expected, anticipated, committed FROM pipeline_stage_weight_history ORDER BY effective_from DESC LIMIT 1`);
+    ok((await histCount()) === histBefore + 1 && keys.every(k => histRows?.[0]?.[k] === next[k]),
+      `SW-06 an accepted PUT adds one history row holding the sent weights (got ${JSON.stringify(histRows?.[0])})`);
+
     // SW-03
     const current = g2.data;
     const logMid = await logCount();
+    const histMid = await histCount();
     const bad = [
       [{ ...next, anticipated: 50 }, 'anticipated'],
       [{ ...next, expected: 1 }, 'expected'],
@@ -1473,6 +1481,13 @@ async function testStageWeights() {
     // SW-04
     const r4 = await api('PUT', path, { ...next, version: current.version - 1 }, adminCookie);
     ok(r4.status === 409 && r4.data?.code === 'STALE' && r4.data?.version === current.version, `SW-04 an old version → 409 STALE with the current version (got ${r4.status})`);
+
+    // SW-07
+    ok((await histCount()) === histMid, 'SW-07 a refused PUT (400 and 409) adds no history row');
+
+    // SW-08
+    const inf = await sql(`SELECT count(*)::int AS n FROM pipeline_stage_weight_history WHERE effective_from = '-infinity'`);
+    ok(inf?.[0]?.n >= 1, 'SW-08 the history holds a row effective from -infinity');
 
     // SW-05
     const plain = await getPlainUserCookie();
