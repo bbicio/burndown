@@ -11,7 +11,9 @@
   const NO_CLIENT_FILTERS = () => ({ stages: [], ownerId: null, currency: null });
 
   const POPOVER_WIDTH = 240;       // px, as .pr-evo-pop in the stylesheet
-  const POPOVER_HEIGHT = 200;      // px, an upper estimate used only to keep it inside the card
+  const SVP_POPOVER_WIDTH = 340;   // px, as .pr-svp-pop in the stylesheet
+  const SVP_POPOVER_HEIGHT = 110;  // px, the Sold vs planned popover's estimate (heading + three rows)
+  const POPOVER_HEIGHT = 200;    // px, an upper estimate used only to keep it inside the card
   const POPOVER_MARGIN = 8;        // px kept free between the popover and the card edges
   const PHONE_QUERY = '(max-width: 767.98px)';   // the same breakpoint as the stylesheet's phone block
 
@@ -53,7 +55,7 @@
         currencies: [],
         currentYear,
         state: {
-          year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview', phk: 'proposal', amt: 'eur',
+          year: url.year !== null ? url.year : currentYear, asOf: 'today', compare: null, reading: 'total', tab: 'overview', phk: 'proposal', amt: 'eur', phc: 'forecast', phm: 'cumulative',
           cview: 'pot',            // the Clients tab's view: 'pot' (By client) | 'owner' (By owner)
           evo: { view: 'stacked', mix: false, onRequest: false, lost: false },   // the Evolution card's view and options
           mov: url.mov === 'year' ? 'year' : 'between',   // the Movements card's view: 'between' | 'year'
@@ -63,7 +65,8 @@
         gridStages: [],          // [] = every stage and "Left the year"
         gridClient: null,        // null = all clients
         pinnedDetail: null,      // the month or on-request snapshot whose detail is pinned (id, or null); drawn by the detail region
-        hoverDetail: null,       // the popover: { id, left, top } of the hovered or focused chart shape, or null
+        svpHover: null,          // the Sold vs planned tooltip: { month, left, top } of the hovered or focused month area, or null
+        hoverDetail: null,      // the popover: { id, left, top } of the hovered or focused chart shape, or null
         phone: false,            // below 768px: the detail is a bottom sheet and there is no popover
         now: null,               // reading at state.asOf
         then: null,              // reading at state.compare, or null
@@ -89,6 +92,7 @@
         drawer: { open: false, loading: false, error: '', costGridId: null, answer: null },   // deal history (PR-13)
         potDrawer: { open: false, potId: null },   // POT details (Clients tab); one drawer is open at a time
         phasing: { cache: {}, loading: false, error: null },   // Phasing tab: the readings by `year|asOf|kind`, the read in flight, its failure
+        svp: { loading: false, error: null },   // Sold vs planned: the read of the kind the tab did not ask for, its failure (shown inside the card)
         phFilter: { stages: [], clientId: '', potId: '' },     // Phasing filters; never in the URL, reset by a year or As of change
         phFiltersOpen: false,    // tablet: the filter row of the Phasing toolbar is open
         phSheet: null,           // phone: the open bottom sheet, null | 'filters' | 'undated' | { month }
@@ -188,13 +192,13 @@
         return window.clientsByPot({
           deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
           filters: this.clientFilters, pipelineTarget: this.now && this.now.target ? this.now.target.amount : null,
-          currencies: this.currencies, stageSince: this.clientsPots.stageSince,
+          currencies: this.currencies, stageSince: this.clientsPots.stageSince, weights: this.clWeights,
         });
       },
       // By owner, from the same deals and filters; null with the POT read (the tab shows both views from one load).
       ownerModel() {
         if (!this.clientsModel) return null;
-        return window.clientsByOwner({ deals: this.nowDeals.deals, filters: this.clientFilters, currencies: this.currencies });
+        return window.clientsByOwner({ deals: this.nowDeals.deals, filters: this.clientFilters, currencies: this.currencies, weights: this.clWeights });
       },
       // What the Stage, Owner and Currency menus offer: the stages, owners and currencies of the open deals.
       clientOptions() {
@@ -223,6 +227,10 @@
       clEmptyFiltered() {
         return this.clFiltered && !!this.nowDeals && window.applyFilters(this.nowDeals.deals, this.clientFilters).length === 0;
       },
+      // The header of the Clients total column and the word before the figure on a phone card.
+      clTotalWord() { return this.clWeights ? 'Weighted' : 'Total'; },
+      clTotalHead() { return this.clWeights ? 'Weighted' : 'Total amount'; },
+      clAchHead() { return this.clWeights ? 'POT achievement · C + A · real values' : 'POT achievement · C + A'; },
       noPotSub() {
         const n = this.clientsModel.noPot;
         return n.clientCount + (n.clientCount === 1 ? ' client' : ' clients') + ' without a POT target · '
@@ -283,7 +291,20 @@
         if (this.phReading && Array.isArray(this.phReading.months) && this.phReading.months.length) return this.phReading.months;
         return Array.from({ length: 12 }, (_, i) => this.state.year + '-' + String(i + 1).padStart(2, '0'));
       },
-      phTotals() { return window.phasingTotalsByCurrency(this.phFiltered, this.phMonths, this.state.amt === 'orig' ? 'orig' : 'eur'); },
+      // The weights of the Phasing figures: those of the reading drawn (a snapshot's own, or the current ones), null in Total.
+      phWeights() { return this.state.reading === 'weighted' && this.phReading && this.phReading.weights ? this.phReading.weights : null; },
+      phWeightsNote() { return this.phWeights ? window.weightsNoteText(this.phWeights) : ''; },
+      // The weights of the Clients figures: those of the As of reading, null in Total.
+      clWeights() { return this.state.reading === 'weighted' && this.now && this.now.weights ? this.now.weights : null; },
+      clWeightsNote() { return this.clWeights ? window.weightsNoteText(this.clWeights) : ''; },
+      // The weights of Over the year: the current ones of the grid's answer, null in Total.
+      gridWeights() {
+        const d = this.yearGrid && this.yearGrid.data;
+        return this.state.reading === 'weighted' && d && d.weights ? d.weights : null;
+      },
+      phTotals() { return window.phasingTotalsByCurrency(this.phFiltered, this.phMonths, this.state.amt === 'orig' ? 'orig' : 'eur', this.phWeights); },
+      // The same rows on real values: the other half of a Total row's title in Weighted.
+      phTotalsReal() { return this.phWeights ? window.phasingTotalsByCurrency(this.phFiltered, this.phMonths, this.state.amt === 'orig' ? 'orig' : 'eur', null) : []; },
       // The currencies other than EUR of the rows shown: what the footer says was converted at the version rate.
       phForeign() {
         return [...new Set(this.phFiltered.map(r => String(r.currency || 'EUR').trim() || 'EUR').filter(c => c !== 'EUR'))].sort();
@@ -326,26 +347,75 @@
         return out;
       },
       phChartHeight() { return this.phChartWidth >= 900 ? 170 : 136; },
-      phForecast() {
-        if (!this.phReady || this.phNoRecording || !this.phAsOfIso || !window.buildForecastChart) return null;
-        const series = window.forecastSeries({
+      // The Forecast lines: in Weighted each snapshot line is read with the weights of its own snapshot (the snapshot list),
+      // the As of line with the weights of its reading.
+      phForecastSeries() {
+        if (!this.phReady || this.phNoRecording || !this.phAsOfIso) return null;
+        const lineWeights = {};
+        if (this.phWeights) for (const s of this.phForecastSnapshots) if (s.weights) lineWeights[s.id] = s.weights;
+        return window.forecastSeries({
           main: this.phReading, others: this.phForecastReadings, asOfIso: this.phAsOfIso, year: this.state.year, filters: this.phFilterEff,
           deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+          weights: this.phWeights, lineWeights,
         });
-        return window.buildForecastChart({ series, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies });
+      },
+      phForecastWeightsDiffer() { return !!this.phWeights && !!this.phForecastSeries && this.phForecastSeries.weightsDiffer === true; },
+      phForecast() {
+        if (!this.phForecastSeries || !window.buildForecastChart) return null;
+        return window.buildForecastChart({ series: this.phForecastSeries, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies });
+      },
+
+      // ── Sold vs planned (js/lib/pipeline-phasing.js soldVsPlannedSeries, js/lib/pipeline-forecast-chart.js) ──
+      // The As of readings of both kinds, whichever kind the table shows; null while one is not in the cache.
+      svpProposalReading() { return this.phasing.cache[this.state.year + '|' + this.state.asOf + '|proposal'] || null; },
+      svpProjectReading() { return this.phasing.cache[this.state.year + '|' + this.state.asOf + '|project'] || null; },
+      svpReady() { return this.phReady && !this.phNoRecording && !!this.svpProposalReading && !!this.svpProjectReading; },
+      // The phased rows of each set, before the filters (the "no project phasing" note reads these) and after them.
+      svpProposalsAll() { return this.svpRowsOf(this.svpProposalReading); },
+      svpProjectsAll() { return this.svpRowsOf(this.svpProjectReading); },
+      svpNoProjects() { return this.svpReady && this.svpProjectsAll.length === 0; },
+      svpNoProjectsText() { return 'No project phasing in ' + this.state.year + '.'; },
+      // The two sets are independent (no matching); the filters of the tab apply to both, the weights are those of the reading.
+      svpSeries() {
+        if (!this.svpReady) return null;
+        return window.soldVsPlannedSeries({
+          proposalRows: window.filterPhasing(this.svpProposalsAll, this.phFilterEff),
+          projectRows: window.filterPhasing(this.svpProjectsAll, this.phFilterEff),
+          months: this.phMonths, weights: this.phWeights, mode: this.state.phm === 'monthly' ? 'monthly' : 'cumulative',
+        });
+      },
+      svpSummary() {
+        const s = this.svpSeries;
+        if (!s) return '';
+        const money = (n) => window.formatMoney(n, 'EUR', this.currencies, { rounded: true });
+        return 'Proposals ' + money(s.totals.proposals) + ' · Projects ' + money(s.totals.projects) + ' · Difference ' + money(s.totals.difference);
+      },
+      svpChart() {
+        if (!this.svpSeries || !window.buildSoldPlannedChart) return null;
+        return window.buildSoldPlannedChart({
+          series: this.svpSeries, width: this.phChartWidth, height: this.phChartHeight, currencies: this.currencies,
+          asOfMonth: this.phAsOfMonth, mode: this.state.phm === 'monthly' ? 'monthly' : 'cumulative',
+        });
+      },
+
+      // The month under the pointer or the focus, as the HTML tooltip's model (heading + one row per series).
+      svpHoverModel() {
+        const chart = this.state.phc === 'svp' ? this.svpChart : this.phForecast;
+        if (!this.svpHover || !chart) return null;
+        return chart.months.find(m => m.month === this.svpHover.month) || null;
       },
 
       // ── Phasing tab on a phone (below 768px): the twelve month bars and the bottom sheets ──
       // One bar per month of the rows shown, in EUR whatever Amounts says; months before the As of month are past.
       phBars() {
         if (!this.phReady) return [];
-        return window.monthBars(this.phFiltered, this.phMonths, this.phAsOfIso || '');
+        return window.monthBars(this.phFiltered, this.phMonths, this.phAsOfIso || '', this.phWeights);
       },
       phBarMax() { return Math.max(0, ...this.phBars.map(b => b.amountEur)); },
       // The proposals (projects) of the month the sheet is open on, largest first.
       phMonthRows() {
         const s = this.phSheet;
-        return s && typeof s === 'object' ? window.monthProposals(this.phFiltered, s.month) : [];
+        return s && typeof s === 'object' ? window.monthProposals(this.phFiltered, s.month, this.phWeights) : [];
       },
       phSheetTitle() {
         const s = this.phSheet;
@@ -442,7 +512,7 @@
       gridModel() {
         const g = this.yearGrid;
         if (!g || !g.data || g.year !== this.state.year) return null;
-        return window.yearGridRows(g.data, { sort: this.gridSort, stages: this.gridStages, client: this.gridClient, currencies: this.currencies });
+        return window.yearGridRows(g.data, { sort: this.gridSort, stages: this.gridStages, client: this.gridClient, currencies: this.currencies, weights: this.gridWeights });
       },
 
       gridSortOptions() { return GRID_SORTS; },
@@ -469,7 +539,7 @@
       // ── Deal history drawer ──
       dealModel() {
         if (!this.drawer.answer) return null;
-        return window.buildDealHistory(this.drawer.answer, { todayIso: this.todayIso, currencies: this.currencies });
+        return window.buildDealHistory(this.drawer.answer, { todayIso: this.todayIso, currencies: this.currencies, weighted: this.state.reading === 'weighted' });
       },
       dealLinePoints() { return this.dealModel ? this.dealModel.line.points.map(p => p.x + ',' + p.y).join(' ') : ''; },
 
@@ -481,6 +551,7 @@
         return window.potDetails({
           potId: this.potDrawer.potId, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
           stageSince: this.clientsPots.stageSince, projects: this.clientsPots.projects || [], currencies: this.currencies,
+          weights: this.clWeights,
         });
       },
       // Only a target above zero is a target: a zero or missing one is drawn as no target, never as "Over target".
@@ -523,7 +594,7 @@
         this._onPhoneChange = e => {
           this.phone = e.matches;
           if (!e.matches) return;
-          this.hoverDetail = null;
+          this.hoverDetail = null; this.svpHover = null;
           if (this.pinnedDetail) this.$nextTick(() => this.focusSheet());   // the region has become the sheet
         };
         this._phoneQuery.addEventListener('change', this._onPhoneChange);
@@ -672,6 +743,7 @@
           year: s.year, asOf: s.asOf === 'today' ? null : s.asOf, compare: s.compare, reading: s.reading,
           tab: s.tab === 'snapshots' || s.tab === 'clients' || s.tab === 'phasing' ? s.tab : null, cview: s.cview === 'owner' ? 'owner' : null,
           phk: s.phk === 'project' ? 'project' : null, amt: s.amt === 'orig' ? 'orig' : null,
+          phc: s.phc === 'svp' ? 'svp' : null, phm: s.phm === 'monthly' ? 'monthly' : null,
           evo: e.view === 'lines' || e.view === 'table' ? e.view : null,
           mix: e.mix ? '1' : null, ondemand: e.onRequest ? '1' : null, lost: e.lost ? '1' : null,
           mov: s.mov === 'year' ? 'year' : null,
@@ -705,6 +777,7 @@
         this._clientsCounter.next();   // an answer still on its way belongs to the selection being left
         this._phasingToken = this._phasingCounter.next();   // the same for the Phasing reads; its cache belongs to the selection too
         this.phasing = { cache: {}, loading: false, error: null };
+        this.svp = { loading: false, error: null };
         this.phUndatedOpen = false;
         this.clientsLoading = false;
         try {
@@ -731,7 +804,7 @@
           // the tab and the Clients view are the user's current ones: selectTab/setClView keep `_lastUrl` up to date
           const keep = this._lastUrl || url;
           const state = window.resolveReportingState({
-            url: { ...url, tab: keep.tab, cview: keep.cview, phk: keep.phk, amt: keep.amt, year, reading: this._userReading || url.reading },
+            url: { ...url, tab: keep.tab, cview: keep.cview, phk: keep.phk, amt: keep.amt, phc: keep.phc, phm: keep.phm, year, reading: this._userReading || url.reading },
             years: yearNumbers, snapshots: snapRes.snapshots, storedYear: stored, currentYear: this.currentYear,
           });
           this.years = years;
@@ -780,7 +853,7 @@
       selectYear(year) {
         this.closeMenu(true);
         this.statusMessage = ''; this.retryMessage = '';
-        this.pinnedDetail = null; this.hoverDetail = null;
+        this.pinnedDetail = null; this.hoverDetail = null; this.svpHover = null;
         this.closePotDetails(false);
         this.phSheet = null;
         if (year === this.state.year) return;
@@ -817,7 +890,7 @@
       // Changes the tab and the URL; Clients reads the POTs of the selection when it does not have them yet, Phasing its readings.
       selectTab(tab) {
         if (!TAB_SELECTABLE.includes(tab) || tab === this.state.tab) return;
-        this.phSheet = null;
+        this.phSheet = null; this.svpHover = null;
         this.state = { ...this.state, tab };
         // Before the first load succeeds, Retry reloads `_lastUrl`: it keeps the tab picked meanwhile.
         if (this._lastUrl) this._lastUrl = { ...this._lastUrl, tab };
@@ -846,6 +919,7 @@
         const kind = this.phKind;
         if (ids.every(id => this.phasing.cache[this.state.year + '|' + id + '|' + kind])) {
           this.phasing = { ...this.phasing, loading: false, error: null };
+          this.ensureSvp();
           return;
         }
         this.phasing = { ...this.phasing, loading: true, error: null };
@@ -853,12 +927,60 @@
           await Promise.all(ids.map(id => this.readPhasing(id, kind)));
           if (!latest()) return;
           this.phasing = { ...this.phasing, loading: false };
+          this.ensureSvp();
         } catch (e) {
           if (!latest()) return;
           this.phasing = { ...this.phasing, loading: false, error: e || new Error('The phasing could not be loaded.') };
         }
       },
       retryPhasing() { return this.ensurePhasing(); },
+      // Sold vs planned needs the As of readings of both kinds: the kind of the table is ensurePhasing's, the other one is
+      // read here and only when missing. Its failure stays in the card (`svp.error`); the rest of the tab is unchanged.
+      // A read is written to the cache only while its selection is current (readPhasing); the answer is used the same way.
+      async ensureSvp() {
+        if (this.loading || this.phone || this.state.phc !== 'svp' || this.phNoRecording || !this.phReading) return;
+        const year = this.state.year;
+        const asOf = this.state.asOf;
+        const missing = ['proposal', 'project'].filter(k => !this.phasing.cache[year + '|' + asOf + '|' + k]);
+        const seq = this._svpSeq = (this._svpSeq || 0) + 1;
+        if (!missing.length) {
+          this.svp = { loading: false, error: null };
+          return;
+        }
+        const token = this._phasingToken;
+        this.svp = { loading: true, error: null };
+        try {
+          await Promise.all(missing.map(k => this.readPhasing(asOf, k)));
+          if (seq !== this._svpSeq) return;
+          this.svp = { loading: false, error: null };
+        } catch (e) {
+          if (seq !== this._svpSeq) return;
+          this.svp = { loading: false, error: token === this._phasingToken ? (e || new Error('The phasing could not be loaded.')) : null };
+        }
+      },
+      retrySvp() { return this.ensureSvp(); },
+      // Forecast evolution | Sold vs planned and Cumulative | Monthly: the state and the URL; Sold vs planned reads what is missing.
+      selectPhasingChart(phc) {
+        if (!['forecast', 'svp'].includes(phc) || phc === this.state.phc) return;
+        this.svpHover = null;
+        this.state = { ...this.state, phc };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, phc: phc === 'svp' ? 'svp' : null };
+        this.syncUrl();
+        this.ensureSvp();
+      },
+      selectSvpMode(phm) {
+        if (!['cumulative', 'monthly'].includes(phm) || phm === this.state.phm) return;
+        this.state = { ...this.state, phm };
+        if (this._lastUrl) this._lastUrl = { ...this._lastUrl, phm: phm === 'monthly' ? 'monthly' : null };
+        this.syncUrl();
+      },
+      // The phased rows of one reading (any kind) joined with the deals and POTs of this selection.
+      svpRowsOf(reading) {
+        if (!reading || !this.nowDeals || !this.clientsPots) return [];
+        return window.phasingRows({
+          reading, deals: this.nowDeals.deals, pots: this.clientsPots.pots, clientGroups: this.clientsPots.clientGroups,
+        }).filter(r => r.phased !== false);
+      },
       // One reading of the year of the page, from the cache or one request; the cache is written only while the
       // selection that asked is still the current one. Returns the answer either way: the caller checks it is current.
       async readPhasing(asOf, kind) {
@@ -867,7 +989,16 @@
         const cached = this.phasing.cache[key];
         if (cached) return cached;
         const token = this._phasingToken;
-        const answer = await Api.pipelineReporting.phasing(year, asOf, kind);
+        // one request per reading and selection at a time: a second caller (a double click) waits for the first
+        const pending = this._phasingPending = this._phasingPending || {};
+        const pk = token + '|' + key;
+        if (!pending[pk]) {
+          const request = Api.pipelineReporting.phasing(year, asOf, kind);
+          const done = () => { delete pending[pk]; };
+          pending[pk] = request;
+          Promise.resolve(request).then(done, done);
+        }
+        const answer = await pending[pk];
         if (this._phasingCounter.isLatest(token)) this.phasing = { ...this.phasing, cache: { ...this.phasing.cache, [key]: answer } };
         return answer;
       },
@@ -897,31 +1028,42 @@
       setPhPot(id) { this.phFilter = { ...this.phFilter, potId: id || '' }; this.closeMenu(true); },
       clearPhFilters() { this.phFilter = { stages: [], clientId: '', potId: '' }; },
       // Cells: the row's amount of the month in the chosen mode, as a whole number without the symbol; the full amount is the title.
-      phAmount(r, month) {
-        const m = r.months && r.months[month];
-        if (!m) return 0;
-        return Number(this.state.amt === 'orig' ? m.amountOriginal : m.amountEur) || 0;
-      },
+      // In Weighted a cell is the weighted amount (phWeights) and its title gives both amounts.
+      phAmount(r, month) { return window.phasingCell(r, month, this.state.amt === 'orig' ? 'orig' : 'eur', this.phWeights).amount; },
+      phRealAmount(r, month) { return window.phasingCell(r, month, this.state.amt === 'orig' ? 'orig' : 'eur', null).amount; },
       phCurrency(r) { return this.state.amt === 'orig' ? (r.currency || 'EUR') : 'EUR'; },
       phText(v, code) {
         return Math.abs(v) < 0.5 ? '—' : window.formatMoney(v, code, this.currencies, { rounded: true, symbol: false });
       },
-      phTitle(v, code) {
+      phTitle(v, code, real) {
+        if (this.phWeights && real !== undefined) {
+          return Math.abs(real) < 0.5 ? null
+            : window.formatMoney(v, code, this.currencies) + ' weighted · ' + window.formatMoney(real, code, this.currencies) + ' real';
+        }
         return Math.abs(v) < 0.5 ? null : window.formatMoney(v, code, this.currencies);
       },
       phCell(r, month) { return this.phText(this.phAmount(r, month), this.phCurrency(r)); },
-      phCellTitle(r, month) { return this.phTitle(this.phAmount(r, month), this.phCurrency(r)); },
+      phCellTitle(r, month) { return this.phTitle(this.phAmount(r, month), this.phCurrency(r), this.phRealAmount(r, month)); },
       phRowSum(r) {
         let total = 0;
         for (const m of this.phMonths) total += this.phAmount(r, m);
         return total;
       },
+      phRowRealSum(r) {
+        let total = 0;
+        for (const m of this.phMonths) total += this.phRealAmount(r, m);
+        return total;
+      },
       phRowTotal(r) { return this.phText(this.phRowSum(r), this.phCurrency(r)); },
-      phRowTotalTitle(r) { return this.phTitle(this.phRowSum(r), this.phCurrency(r)); },
+      phRowTotalTitle(r) { return this.phTitle(this.phRowSum(r), this.phCurrency(r), this.phRowRealSum(r)); },
       // A Total row (js/lib/pipeline-phasing.js, phasingTotalsByCurrency): `key` is a month or 'total'.
       phTotalValue(t, key) { return key === 'total' ? t.total : t.months[key] || 0; },
+      phTotalRealValue(t, key) {
+        const real = this.phTotalsReal.find(x => x.currency === t.currency);
+        return real ? this.phTotalValue(real, key) : 0;
+      },
       phTotalCell(t, key) { return this.phText(this.phTotalValue(t, key), t.currency); },
-      phTotalTitle(t, key) { return this.phTitle(this.phTotalValue(t, key), t.currency); },
+      phTotalTitle(t, key) { return this.phTitle(this.phTotalValue(t, key), t.currency, this.phTotalRealValue(t, key)); },
       phTotalLabel(t) {
         return this.state.amt === 'orig' ? t.currency + ' · ' + t.count + (t.count === 1 ? ' row' : ' rows') : 'all in EUR · rows shown';
       },
@@ -979,6 +1121,12 @@
       },
       // A row of the month sheet: its EUR amount in that month, whole units with the symbol.
       phSheetAmount(r) { return window.formatMoney(r.amountEur, 'EUR', this.currencies, { rounded: true }); },
+      // The month sheet's amount in Weighted: both amounts in the title.
+      phSheetRowTitle(r) {
+        return this.phWeights
+          ? window.formatMoney(r.amountEur, 'EUR', this.currencies) + ' weighted · ' + window.formatMoney(r.realEur, 'EUR', this.currencies) + ' real'
+          : null;
+      },
       // `which` is 'filters', 'undated' or { month }; the opener gets the focus back when the sheet closes.
       openPhSheet(which, ev) {
         this.closeMenu(false);
@@ -1116,6 +1264,8 @@
       // The id of the detail row a toggle controls (aria-controls).
       clId(key) { return 'pr-cl-d-' + String(key).replace(/[^A-Za-z0-9_-]/g, '-'); },
       // The achievement bar: the widths of the Committed and Anticipated parts against the POT target, in %, never past 100 together.
+      // The Total column: in Weighted the weighted total of the row (the column is then titled "Weighted"), else the real total.
+      clTot(o) { return this.clWeights && o.weightedText !== undefined ? o.weightedText : o.totalText; },
       achBar(r) {
         if (!(r.target > 0)) return { c: 0, a: 0 };
         const c = Math.min(100, Math.round(r.committed / r.target * 1000) / 10);
@@ -1214,6 +1364,26 @@
         });
       },
       hideHover() { this.hoverDetail = null; },
+      // Sold vs planned: the tooltip of a month area, placed under the area inside the card (as showHover does for the Evolution).
+      showSvpHover(m, ev) {
+        const card = this.$refs.phForecastCard;
+        if (this.phone || !m || !card || !ev || !ev.currentTarget) return;
+        const s = ev.currentTarget.getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        const w = Math.min(SVP_POPOVER_WIDTH, c.width - 2 * POPOVER_MARGIN);
+        const left = Math.max(POPOVER_MARGIN, Math.min(s.left - c.left + s.width / 2 - w / 2, c.width - w - POPOVER_MARGIN));
+        const top = Math.max(POPOVER_MARGIN, Math.min(s.top - c.top + s.height * 0.45, c.height - SVP_POPOVER_HEIGHT - POPOVER_MARGIN));
+        this.svpHover = { month: m.month, left, top };
+        this.$nextTick(() => {
+          const pop = document.getElementById('pr-svp-pop');
+          const h = pop ? pop.offsetHeight : 0;
+          if (!(h > 0) || !this.svpHover || this.svpHover.month !== m.month) return;
+          const clamped = Math.max(POPOVER_MARGIN, Math.min(top, c.height - h - POPOVER_MARGIN));
+          if (clamped !== this.svpHover.top) this.svpHover = { month: m.month, left, top: clamped };
+        });
+      },
+      hideSvpHover() { this.svpHover = null; },
+      svpDescribedBy(month) { return this.svpHover && this.svpHover.month === month ? 'pr-svp-pop' : null; },
       describedBy(id) { return this.hoverDetail && this.hoverDetail.id === id ? 'pr-evo-pop' : null; },
       closeDetail() {
         const id = this.pinnedDetail;
@@ -1235,6 +1405,7 @@
         if (this.potDrawer.open) { e.preventDefault(); this.closePotDetails(true); return; }
         if (this.drawer.open) { e.preventDefault(); this.closeDeal(); return; }
         if (this.hoverDetail) { this.hideHover(); return; }
+        if (this.svpHover) { this.hideSvpHover(); return; }
         if (this.phone && this.pinnedDetail) { e.preventDefault(); this.closeDetail(); }
       },
       // The sheet has one control: Tab stays on it.
@@ -1452,7 +1623,9 @@
       previousTarget(rev) { return rev.change === null || rev.change === undefined ? null : rev.amount - rev.change; },
       backToToday() { return this.selectAsOf('today'); },
       // Total / Weighted changes what is shown, not what is loaded: no request.
+      // On the Snapshots tab the switch is disabled: the table shows both, and the choice stays as it was.
       setReading(reading) {
+        if (this.state.tab === 'snapshots') return;
         this._userReading = reading;
         this.state = { ...this.state, reading };
         this.syncUrl();

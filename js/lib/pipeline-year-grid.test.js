@@ -262,3 +262,30 @@ describe('a currency change and name order', () => {
     expect(r.clients.map((c) => c.name)).toEqual(['élan', 'Zeta Co']);
   });
 });
+
+describe('weighted fee', () => {
+  const W = { sip: 10, expected: 50, anticipated: 80, committed: 100 };
+  const g = grid([deal('a', 'A', 'Expected', 1000), deal('b', 'B', 'Canceled', 500)]);
+  it('weighs the fee with the current stage and titles both amounts', () => {
+    const r = yearGridRows(g, { currencies: C, weights: W }).rows;
+    const a = r.find((x) => x.name === 'A');
+    expect(a.feeShown).toBe(formatMoney(500, 'EUR', C, { rounded: true }));
+    expect(a.feeTitle).toBe(`${formatMoney(500, 'EUR', C, { rounded: true })} weighted · ${formatMoney(1000, 'EUR', C, { rounded: true })} real`);
+    expect(a.feeText).toBe(formatMoney(1000, 'EUR', C, { rounded: true }));
+  });
+  it('a stage outside the four stays real', () => {
+    const b = yearGridRows(g, { currencies: C, weights: W }).rows.find((x) => x.name === 'B');
+    expect(b.feeShown).toBe(b.feeText);
+  });
+  it('sorts by the weighted fee in Weighted and by the real fee otherwise', () => {
+    const d = grid([deal('a', 'Big SIP', 'SIP', 100000), deal('b', 'Small Com', 'Committed', 90000)]);
+    expect(names(d, { sort: 'fee', weights: W })).toEqual(['Small Com', 'Big SIP']);
+    expect(names(d, { sort: 'fee' })).toEqual(['Big SIP', 'Small Com']);
+    expect(yearGridRows(d, { currencies: C, weights: W }).rows[0]).not.toHaveProperty('sortEur');
+  });
+  it('without weights the fee is the real one', () => {
+    const a = yearGridRows(g, { currencies: C }).rows.find((x) => x.name === 'A');
+    expect(a.feeShown).toBe(a.feeText);
+    expect(a.feeTitle).toBe(a.feeText);
+  });
+});

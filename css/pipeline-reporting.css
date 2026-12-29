@@ -693,7 +693,7 @@
 .pr-sheet-scrim { display: none; }
 
 @media (max-width: 767.98px) {
-  .pr-evo-pop { display: none; }
+  .pr-evo-pop, .pr-svp-pop { display: none; }
   .pr-sheet-scrim { display: block; position: fixed; inset: 0; z-index: var(--z-modal); background: var(--overlay-scrim); }
   .pr-evo-detail.is-sheet {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-modal) + 1); max-height: 80vh; overflow-y: auto;
@@ -1030,7 +1030,7 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-ph-filterbar + .pr-ph-card { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .pr-ph-amt-top { display: none; }
 /* Forecast evolution: dashed grey lines for the month-end snapshots (oldest the lightest), the As of line in navy */
-.pr-ph-fc { gap: 8px; padding: 14px 18px; }
+.pr-ph-fc { gap: 8px; padding: 14px 18px; position: relative; }
 .pr-ph-fc-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--text-secondary); }
 .pr-ph-fc-lg { display: inline-flex; align-items: center; gap: 6px; }
 .pr-ph-fc-svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -1040,10 +1040,26 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-ph-fc-line.is-shade-1 { stroke: var(--border-dark); }
 .pr-ph-fc-line.is-shade-2 { stroke: var(--text-muted); }
 .pr-ph-fc-line.is-main { stroke: var(--brand-navy); stroke-width: 2.5; }
-.pr-ph-fc-pt { fill: transparent; stroke: none; }
+.pr-ph-fc-pt { fill: transparent; stroke: none; pointer-events: none; }
 .pr-ph-fc-pt.is-main { fill: var(--brand-navy); }
-.pr-ph-fc-pt.is-snapshot:hover { fill: var(--text-muted); }
 .pr-ph-fc-note { font-size: 11px; color: var(--text-muted); }
+/* Sold vs planned: Proposals and Projects lines, a hover/focus band per month (past months shaded) */
+.pr-svp-line { fill: none; stroke-width: 2.5; pointer-events: none; }
+.pr-svp-line.is-proposals { stroke: var(--chart-phasing); }
+.pr-svp-line.is-projects { stroke: var(--chart-committed); }
+.pr-svp-summary { font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--text-primary); }
+.pr-svp-sk { height: 170px; }
+.pr-svp-band { fill: transparent; stroke: none; }
+.pr-svp-month.is-past .pr-svp-band { fill: var(--surface-light); opacity: 0.6; }
+.pr-svp-month:hover .pr-svp-band { fill: var(--surface-subtle); opacity: 0.8; }
+.pr-svp { position: relative; }
+.pr-svp-pop { width: min(340px, calc(100% - 16px)); }
+.pr-svp-pop .pr-svp-line { stroke-width: 2.5; }
+.pr-svp-pop-nosw { display: inline-block; width: 18px; flex: 0 0 auto; }
+.pr-svp-pop-cum { min-width: 0; white-space: nowrap; }
+.pr-svp-pop-cum strong { color: var(--brand-navy); font-weight: var(--weight-semibold); }
+.pr-svp-month:focus { outline: none; }
+.pr-svp-month:focus-visible .pr-svp-band { fill: none; stroke: var(--brand-navy); stroke-width: 2; }
 .pr-ph-filters-btn, .pr-ph-short { display: none; }
 .pr-ph-undated { position: relative; }
 .pr-ph-undated-btn { height: 30px; border-style: dashed; color: var(--brand-navy); background: var(--surface-light); }
@@ -1061,7 +1077,6 @@ body.pr-sheet-open { overflow: hidden; }
 .pr-ph-pop-name:hover { color: var(--brand-magenta); }
 .pr-ph-pop-client { color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
 .pr-ph-pop-fee { font-weight: var(--weight-semibold); color: var(--text-primary); text-align: right; }
-.pr-ph-reserved { display: inline-block; flex: 0 0 auto; width: 150px; height: 28px; border: 1px dashed var(--border-light); border-radius: var(--radius-md); box-sizing: border-box; }
 
 .pr-ph-card { overflow: visible; }   /* the Client and POT menus of row 2 open over the table */
 .pr-ph-scroll { position: relative; min-width: 0; overflow-x: auto; }
@@ -1099,7 +1114,7 @@ body.pr-sheet-open { overflow: hidden; }
   .pr-ph-long { display: none; }
   .pr-ph-short { display: inline; }
   .pr-ph-undated-btn { height: 40px; }
-  .pr-ph-reserved, .pr-ph-label { display: none; }
+  .pr-ph-label { display: none; }
   .pr-ph-table { min-width: 1060px; }
   .pr-ph-table .pr-ph-name { width: 230px; }
   .pr-ph-table .pr-ph-stage { display: none; }

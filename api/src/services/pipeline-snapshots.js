@@ -10,7 +10,7 @@ const { potTargetAt } = require('../lib/pot-target-at');
 const { buildYearGrid } = require('../lib/pipeline-year-grid');
 const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];
 const {
-  targetInForce, coverage, toBeIdentified, lastMonthEnd, isLate, aggregateDeals,
+  targetInForce, coverage, toBeIdentified, lastMonthEnd, isLate, aggregateDeals, weightsAt,
 } = require('../lib/pipeline-reporting');
 const { stageEvents, inStageSince, daysInStage, romeDayEnd, eventInstant } = require('../lib/deal-history');
 const { phasingByVersion, projectMonths, roundMonth, phasingReading } = require('../lib/phasing');
@@ -34,6 +34,15 @@ function dealRowsSql() {
     JOIN cost_grids cg ON cg.id = pv.cost_grid_id
     LEFT JOIN clients cl ON cl.id = pv.client_id
     WHERE pv.pipeline_year IS NOT NULL`;
+}
+
+// The whole stage weight history, one query; effectiveFrom as pg returns it ('-infinity' is the number -Infinity).
+async function weightHistory(db) {
+  const { rows } = await db.query(
+    'SELECT sip, expected, anticipated, committed, effective_from FROM pipeline_stage_weight_history');
+  return rows.map((r) => ({
+    sip: r.sip, expected: r.expected, anticipated: r.anticipated, committed: r.committed, effectiveFrom: r.effective_from,
+  }));
 }
 
 async function currentWeights(db) {
@@ -349,7 +358,8 @@ async function readYearGrid(year) {
   const monthEnds = heads.map((h) => ({
     snapshotId: h.id, asOf: h.as_of, takenAt: new Date(h.taken_at).toISOString(), rows: byId.get(h.id),
   }));
-  return buildYearGrid({ year, todayIso: todayInRome(), monthEnds, live: liveRows.map(yearRow) });
+  const grid = buildYearGrid({ year, todayIso: todayInRome(), monthEnds, live: liveRows.map(yearRow) });
+  return { ...grid, weights: await currentWeights(pool) };
 }
 
 async function targetAt(year, date) {
@@ -414,7 +424,8 @@ async function readPhasing({ year, snapshotId, kind }) {
     }));
   }
   const reading = phasingReading({ year, kind, phasingRecorded: header ? header.phasing_recorded : true, deals, rows });
-  return { asOf: header ? header.as_of : todayInRome(), snapshotId: header ? header.id : null, kind, ...reading };
+  const weights = header ? weightsOf(header) : await currentWeights(pool);
+  return { asOf: header ? header.as_of : todayInRome(), snapshotId: header ? header.id : null, kind, weights, ...reading };
 }
 
 const iso = (v) => (v instanceof Date ? v.toISOString() : v);
@@ -503,7 +514,14 @@ async function readDealHistory(costGridId) {
     if (rows[0]) pot = { name: rows[0].name, kind: rows[0].kind };
   }
 
-  const events = [...stageRows, ...snapEvents].sort((a, b) => eventInstant(b) - eventInstant(a));
+  const history = await weightHistory(pool);
+  const weightOfStage = (stage, at) => {
+    const column = STAGE_WEIGHT_COLUMN[stage];
+    return column ? weightsAt(history, at)[column.slice(2)] : null;
+  };
+  const events = [...stageRows, ...snapEvents].sort((a, b) => eventInstant(b) - eventInstant(a))
+    .map((e) => (e.type === 'snapshot' ? e : { ...e, weight: weightOfStage(e.stage ?? e.to, e.at) }));
+  if (current) current.weight = weightOfStage(current.stage, new Date());
   return {
     costGridId, proposalName, clientName, ownerName, pot, current,
     inStageSince: current ? inStageSince(stageRows, current.versionId, current.stage) : { date: null, recorded: false },

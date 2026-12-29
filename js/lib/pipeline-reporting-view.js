@@ -25,6 +25,8 @@ export function parseReportingUrl(search) {
     mov: p.get('mov'),
     phk: p.get('phk'),
     amt: p.get('amt'),
+    phc: p.get('phc'),
+    phm: p.get('phm'),
   };
 }
 
@@ -70,7 +72,9 @@ export function resolveReportingState({ url, years, snapshots, storedYear, curre
   const mov = u.mov === 'year' ? 'year' : 'between';
   const phk = u.phk === 'project' ? 'project' : 'proposal';
   const amt = u.amt === 'orig' ? 'orig' : 'eur';
-  return { year, asOf, compare, reading, tab, cview, evo, mov, phk, amt };
+  const phc = u.phc === 'svp' ? 'svp' : 'forecast';
+  const phm = u.phm === 'monthly' ? 'monthly' : 'cumulative';
+  return { year, asOf, compare, reading, tab, cview, evo, mov, phk, amt, phc, phm };
 }
 
 export function reportingSearch(state, snapshots) {
@@ -86,6 +90,8 @@ export function reportingSearch(state, snapshots) {
     parts.push('tab=phasing');
     if (state.phk === 'project') parts.push('phk=project');
     if (state.amt === 'orig') parts.push('amt=orig');
+    if (state.phc === 'svp') parts.push('phc=svp');
+    if (state.phm === 'monthly') parts.push('phm=monthly');
   }
   if (state.cview === 'owner') parts.push('cview=owner');
   const evo = state.evo;
@@ -118,6 +124,19 @@ export function createRequestCounter() {
     next() { last += 1; return last; },
     isLatest(token) { return token === last; },
   };
+}
+
+// The amount weighed by the weight of its stage (a whole-number percentage); no weights or a stage
+// outside the four weighted ones leaves the real amount. Never rounded: rounding is for display.
+const WEIGHT_KEY = { SIP: 'sip', Expected: 'expected', Anticipated: 'anticipated', Committed: 'committed' };
+export function weighAmount(amount, stage, weights) {
+  const k = WEIGHT_KEY[stage];
+  if (!weights || !k || typeof weights[k] !== 'number') return amount;
+  return amount * weights[k] / 100;
+}
+
+export function weightsNoteText(w) {
+  return 'Weighted · SIP ' + w.sip + ' · Exp ' + w.expected + ' · Ant ' + w.anticipated + ' · Com ' + w.committed + ' %';
 }
 
 // ---- Overview tiles and stage bar ----
@@ -400,4 +419,6 @@ if (typeof window !== 'undefined') {
   window.createRequestCounter = createRequestCounter;
   window.buildTiles = buildTiles;
   window.buildStageBar = buildStageBar;
+  window.weighAmount = weighAmount;
+  window.weightsNoteText = weightsNoteText;
 }

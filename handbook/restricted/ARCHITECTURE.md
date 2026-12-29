@@ -296,6 +296,7 @@ erDiagram
   pipeline_year_targets }o--|| pipeline_years : "pipeline_year_id"
   pipeline_year_targets }o--o| users : "entered_by"
   pipeline_stage_weights }o--o| users : "updated_by"
+  pipeline_stage_weight_history }o--o| users : "entered_by"
   terms_versions }o--o| users : "published_by"
 ```
 
@@ -384,6 +385,13 @@ pipeline_stage_weights (              -- migration 041: single row (id = 1), a s
   updated_by UUID REFERENCES users(id) ON DELETE SET NULL
 )
 -- Seeded 1 / 70 / 90 / 100; Draft and Canceled have no column (0 by definition).
+
+pipeline_stage_weight_history (       -- migration 044: append-only, one row per accepted save of the weights
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  sip SMALLINT, expected SMALLINT, anticipated SMALLINT, committed SMALLINT,  -- same CHECKs as pipeline_stage_weights
+  effective_from TIMESTAMPTZ NOT NULL,   -- '-infinity' on the seed row
+  entered_by UUID REFERENCES users(id) ON DELETE SET NULL
+)
 
 pipeline_snapshots (                  -- migration 042: append-only snapshot header
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1171,9 +1179,9 @@ Append-only, no `PUT`/`PATCH`/`DELETE`; detail in `docs/api/pipeline-snapshots.m
 | GET | /api/pipeline-reporting/reading?year=&asOf= | admin | Per-stage counts and totals, `total`, `weighted`, target in force at `asOf`, `coverage`, `toBeIdentified`; `asOf` = `today` or a snapshot id (`404` otherwise) |
 | GET | /api/pipeline-reporting/deals?year=&asOf= | admin | The deal rows of a snapshot or live, Canceled included |
 | GET | /api/pipeline-reporting/pots?year=&asOf= | admin | The year's POTs with the target in force at the date (Today: the amount; a snapshot: the target at the end of its day in Europe/Rome, a POT created later is left out), their kind, name, their target history up to the date and, for a group, its member names of today without the clients that have a POT of their own at the date, plus the year's projects as they are today (each with the versions of the year it is linked to and its program), the group of today of each client among the deals of that date, and how long each deal of that date has been in its stage; `400` for a bad `year`, `404` for an invalid or unknown `asOf` |
-| GET | /api/pipeline-reporting/deal-history?costGridId= | admin | One proposal's history: stage changes from the change log, its snapshot rows, the live deal (`current`, `null` out of the pipeline), POT, in-stage-since; `400` for a non-UUID id, `404` when nothing is known |
-| GET | /api/pipeline-reporting/year-grid?year= | admin | The Movements-over-the-year grid: one column per month (month-end snapshot, or live for today's month while it has none), a live `baseline` column for a year not started yet, and one row per deal of the pipeline year with its stage, currency and fee per column; `400` for a bad `year` |
-| GET | /api/pipeline-reporting/phasing?year=&asOf=&kind= | admin | Monthly phasing of the year's proposals (`kind=proposal`) or projects (`kind=project`) as of a snapshot or today, Canceled listed but out of the totals; `400` for a bad `year`/`kind`, `404` for an unknown `asOf` |
+| GET | /api/pipeline-reporting/deal-history?costGridId= | admin | One proposal's history: stage changes from the change log, its snapshot rows, the live deal (`current`, `null` out of the pipeline), POT, in-stage-since, a `weight` on each event and on `current`; `400` for a non-UUID id, `404` when nothing is known |
+| GET | /api/pipeline-reporting/year-grid?year= | admin | The Movements-over-the-year grid: one column per month (month-end snapshot, or live for today's month while it has none), a live `baseline` column for a year not started yet, and one row per deal of the pipeline year with its stage, currency and fee per column, plus the current `weights`; `400` for a bad `year` |
+| GET | /api/pipeline-reporting/phasing?year=&asOf=&kind= | admin | Monthly phasing of the year's proposals (`kind=proposal`) or projects (`kind=project`) as of a snapshot or today with the `weights` of that reading, Canceled listed but out of the totals; `400` for a bad `year`/`kind`, `404` for an unknown `asOf` |
 
 ### Client Groups
 

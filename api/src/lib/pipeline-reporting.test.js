@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { targetInForce, weightedAmount, toBeIdentified, coverage, validateWeights } = require('./pipeline-reporting');
+const { targetInForce, weightedAmount, toBeIdentified, coverage, validateWeights, weightsAt } = require('./pipeline-reporting');
 
 const W = { sip: 1, expected: 70, anticipated: 90, committed: 100 };
 
@@ -128,4 +128,37 @@ test('snapshotLabelError', () => {
   assert.equal(snapshotLabelError('x'.repeat(80)), null);
   assert.equal(snapshotLabelError('x'.repeat(81)), 'Label must be at most 80 characters.');
   assert.equal(snapshotLabelError(42), 'Label must be text.');
+});
+
+test('weightsAt picks the latest row in force at the instant, boundary included', () => {
+  const history = [
+    { sip: 1, expected: 60, anticipated: 80, committed: 100, effectiveFrom: '2026-06-01T10:00:00Z' },
+    { sip: 1, expected: 70, anticipated: 90, committed: 100, effectiveFrom: '-infinity' },
+  ];
+  const pick = (at) => weightsAt(history, at);
+  assert.deepEqual(pick('2026-05-31T23:59:59Z'), { sip: 1, expected: 70, anticipated: 90, committed: 100 });
+  assert.deepEqual(pick('2026-06-01T10:00:00Z'), { sip: 1, expected: 60, anticipated: 80, committed: 100 });
+  assert.deepEqual(pick('2027-01-01T00:00:00Z'), { sip: 1, expected: 60, anticipated: 80, committed: 100 });
+});
+
+test('weightsAt reads the number -Infinity (as node-postgres returns it) in any position, and Date instances', () => {
+  const base = { sip: 1, expected: 70, anticipated: 90, committed: 100, effectiveFrom: -Infinity };
+  const later = { sip: 1, expected: 60, anticipated: 80, committed: 100, effectiveFrom: new Date('2026-06-01T10:00:00Z') };
+  const before = { sip: 1, expected: 70, anticipated: 90, committed: 100 };
+  const after = { sip: 1, expected: 60, anticipated: 80, committed: 100 };
+  for (const history of [[base, later], [later, base]]) {
+    assert.deepEqual(weightsAt(history, '2026-05-31T23:59:59Z'), before);
+    assert.deepEqual(weightsAt(history, '2026-06-01T10:00:00Z'), after);
+    assert.deepEqual(weightsAt(history, '2027-01-01T00:00:00Z'), after);
+  }
+});
+
+test('weightsAt skips a row whose effectiveFrom is not a date', () => {
+  const history = [{ sip: 5, expected: 5, anticipated: 5, committed: 5, effectiveFrom: 'garbage' }];
+  assert.deepEqual(weightsAt(history, '2026-06-01T00:00:00Z'), W);
+});
+
+test('weightsAt of an empty history is the defaults', () => {
+  assert.deepEqual(weightsAt([], '2026-06-01T00:00:00Z'), W);
+  assert.deepEqual(weightsAt(undefined, '2026-06-01T00:00:00Z'), W);
 });

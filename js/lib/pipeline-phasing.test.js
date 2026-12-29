@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   phasingRows, filterPhasing, phasingStageCounts, phasingFilterOptions, phasingTotalsByCurrency,
-  undatedDeals, forecastWindow, forecastSeries, monthBars, monthProposals,
+  undatedDeals, forecastWindow, forecastSeries, monthBars, monthProposals, phasingCell, soldVsPlannedSeries,
 } from './pipeline-phasing.js';
 import { filterPhasingRows, phasingTotals } from './master-pipelines.js';
 
@@ -245,5 +245,105 @@ describe('ordering with reversed input', () => {
     const o = phasingFilterOptions(rev(), pots);
     expect(o.clients.map((c) => c.name)).toEqual(['Acme', 'Birch', 'Cedar']);
     expect(o.pots.map((p) => p.name)).toEqual(['Acme POT', 'Group POT']);
+  });
+});
+
+describe('weighted figures', () => {
+  const W = { sip: 1, expected: 70, anticipated: 90, committed: 100 };
+  const W100 = { sip: 100, expected: 100, anticipated: 100, committed: 100 };
+  it('eur totals are weighted per stage and unchanged with null weights', () => {
+    const t = phasingTotalsByCurrency(rows(), MONTHS, 'eur', W)[0];
+    expect(t.months['2027-01']).toBeCloseTo(100 + 70, 6);
+    expect(t.months['2027-02']).toBeCloseTo(300 + 1, 6);
+    expect(t.months['2027-03']).toBeCloseTo(35, 6);
+    expect(t.total).toBeCloseTo(506, 6);
+    expect(phasingTotalsByCurrency(rows(), MONTHS, 'eur', null)).toEqual(phasingTotalsByCurrency(rows(), MONTHS, 'eur'));
+  });
+  it('all weights at 100 give the Total figures', () => {
+    expect(phasingTotalsByCurrency(rows(), MONTHS, 'eur', W100)).toEqual(phasingTotalsByCurrency(rows(), MONTHS, 'eur'));
+    expect(phasingTotalsByCurrency(rows(), MONTHS, 'orig', W100)).toEqual(phasingTotalsByCurrency(rows(), MONTHS, 'orig'));
+  });
+  it('original currency is weighted per currency', () => {
+    const t = phasingTotalsByCurrency(rows(), MONTHS, 'orig', W);
+    expect(t.map((x) => x.currency)).toEqual(['EUR', 'GBP', 'JPY']);
+    expect(t[1].total).toBeCloseTo(120 * 0.7, 6);
+    expect(t[2].total).toBeCloseTo(160, 6);
+  });
+  it('phasingCell gives the weighted and the real amount', () => {
+    const beta = byName(rows(), 'Beta');
+    expect(phasingCell(beta, '2027-01', 'eur', W)).toEqual({ amount: 70, real: 100 });
+    expect(phasingCell(beta, '2027-01', 'orig', W).real).toBe(80);
+    expect(phasingCell(beta, '2027-01', 'eur', null)).toEqual({ amount: 100, real: 100 });
+    expect(phasingCell(beta, '2027-09', 'eur', W)).toEqual({ amount: 0, real: 0 });
+  });
+  it('month bars and month proposals are weighted', () => {
+    expect(monthBars(rows(), MONTHS, '2027-02-10', W)[0].amountEur).toBeCloseTo(170, 6);
+    expect(monthBars(rows(), MONTHS, '2027-02-10')[0].amountEur).toBe(200);
+    const p = monthProposals(rows(), '2027-02', W);
+    expect(p.map((r) => [r.name, r.amountEur, r.realEur])).toEqual([['Alpha', 300, 300], ['Gamma', 1, 100]]);
+  });
+  it('month proposals keep a row whose weight is 0 (real amount > 0), so Total and Weighted list the same deals', () => {
+    const zero = { ...W, sip: 0 };
+    const total = monthProposals(rows(), '2027-02');
+    const weighted = monthProposals(rows(), '2027-02', zero);
+    expect(weighted.map((r) => r.name)).toEqual(total.map((r) => r.name));
+    expect(weighted.find((r) => r.name === 'Gamma')).toMatchObject({ amountEur: 0, realEur: 100 });
+  });
+  it('forecastSeries weighs each line with its own weights', () => {
+    const early = { kind: 'proposal', months: MONTHS, entities: [
+      { costGridId: 'cg2', entityId: 'v2', name: 'Beta', stage: 'Expected', currency: 'EUR', currencyRate: 1, phased: true, months: { '2027-01': m(100, 100) } },
+    ] };
+    const args = { main: reading, others: [{ id: 's1', asOf: '2027-01-31', reading: early }], asOfIso: '2027-03-15', year: 2027, filters: {}, deals, pots, clientGroups };
+    const other = { ...W, expected: 50 };
+    const s = forecastSeries({ ...args, weights: W, lineWeights: { s1: other } });
+    expect(s.main.points[0].amountEur).toBeCloseTo(170, 6);
+    expect(s.lines[0].points[0].amountEur).toBeCloseTo(50, 6);
+    expect(s.weightsDiffer).toBe(true);
+    expect(forecastSeries({ ...args, weights: W, lineWeights: { s1: { ...W } } }).weightsDiffer).toBe(false);
+    const plain = forecastSeries(args);
+    expect(plain.weightsDiffer).toBe(false);
+    expect(plain.main.points[0].amountEur).toBe(200);
+  });
+});
+
+describe('soldVsPlannedSeries', () => {
+  const W = { sip: 1, expected: 70, anticipated: 90, committed: 100 };
+  const row = (name, stage, ms) => ({ name, stage, months: Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, { amountOriginal: v, amountEur: v }])) });
+  const proposalRows = [row('P1', 'SIP', { '2027-01': 1000 }), row('P2', 'Committed', { '2027-01': 100, '2027-02': 200, '2027-03': 300 })];
+  const projectRows = [row('J2', 'Committed', { '2027-01': 50, '2027-02': 50, '2027-03': 100 })];
+  const months = MONTHS.slice(0, 3);
+  it('a SIP proposal without project is only in Proposals; a Committed project counts at 100%', () => {
+    const s = soldVsPlannedSeries({ proposalRows, projectRows, months, weights: W, mode: 'monthly' });
+    expect(s.months[0]).toEqual({ month: '2027-01', proposals: 110, projects: 50, proposalsMonth: 110, projectsMonth: 50, difference: -60 });
+  });
+  it('cumulative and monthly over three months', () => {
+    const c = soldVsPlannedSeries({ proposalRows, projectRows, months, weights: W, mode: 'cumulative' });
+    expect(c.months.map((x) => x.proposals)).toEqual([110, 310, 610]);
+    expect(c.months.map((x) => x.projects)).toEqual([50, 100, 200]);
+    expect(c.months.map((x) => x.proposalsMonth)).toEqual([110, 200, 300]);
+    expect(c.months.map((x) => x.difference)).toEqual([-60, -210, -410]);
+    expect(c.totals).toEqual({ proposals: 610, projects: 200, difference: -410 });
+    const mo = soldVsPlannedSeries({ proposalRows, projectRows, months, weights: W, mode: 'monthly' });
+    expect(mo.months.map((x) => x.proposals)).toEqual([110, 200, 300]);
+    expect(mo.months.map((x) => x.difference)).toEqual([-60, -150, -200]);
+    expect(mo.totals).toEqual(c.totals);
+  });
+  it('weights at 100 equal the real sums; null weights are real', () => {
+    const w100 = { sip: 100, expected: 100, anticipated: 100, committed: 100 };
+    const a = soldVsPlannedSeries({ proposalRows, projectRows, months, weights: w100, mode: 'monthly' });
+    const b = soldVsPlannedSeries({ proposalRows, projectRows, months, weights: null, mode: 'monthly' });
+    expect(a).toEqual(b);
+    expect(a.totals.proposals).toBe(1600);
+  });
+  it('a project in another currency counts its amountEur', () => {
+    const usd = [{ name: 'U', stage: 'Committed', currency: 'USD', months: { '2027-01': { amountOriginal: 999, amountEur: 80 } } }];
+    const s = soldVsPlannedSeries({ proposalRows: [], projectRows: usd, months, weights: W, mode: 'monthly' });
+    expect(s.months[0].projects).toBe(80);
+  });
+  it('no project rows gives zero projects everywhere', () => {
+    const s = soldVsPlannedSeries({ proposalRows, projectRows: [], months, weights: W, mode: 'cumulative' });
+    expect(s.months.every((x) => x.projects === 0 && x.projectsMonth === 0)).toBe(true);
+    expect(s.totals.projects).toBe(0);
+    expect(s.totals.difference).toBe(-610);
   });
 });
