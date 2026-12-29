@@ -2881,7 +2881,7 @@ describe('pipeline-reporting.html Phasing tab source', () => {
   it('has the compact tablet toolbar: a Filters button with the count and a short not phased label', () => {
     expect(panel).toMatch(/class="pr-btn pr-ph-filters-btn"/);
     expect(panel).toContain('Filters · {{ phFilterCount }}');
-    expect(panel).toContain("phUndated.length === 1 ? 'deal without dates is' : 'deals without dates are'");
+    expect(panel).toMatch(/class="pr-ph-long">\{\{ phUndatedText \}\}</);
     expect(panel).toMatch(/class="pr-ph-short"[^>]*>\{\{ phUndated\.length \}\} not phased</);
   });
 
@@ -2948,7 +2948,7 @@ describe('pipeline-reporting.html Phasing tab source', () => {
     const forecast = panel.indexOf('aria-label="Forecast evolution"');
     const row2 = panel.indexOf('class="pr-ph-filterbar"');
     const chips = panel.indexOf('v-for="s in phStages"');
-    const amounts = panel.indexOf('aria-label="Amounts"');
+    const amounts = panel.lastIndexOf('aria-label="Amounts"');   // the row 2 switch; row 1 has a tablet copy
     const table = panel.indexOf('<table class="pr-ph-table"');
     expect(row1).toBeGreaterThan(-1);
     expect(row1).toBeLessThan(seg);
@@ -2959,6 +2959,27 @@ describe('pipeline-reporting.html Phasing tab source', () => {
     expect(row2).toBeLessThan(chips);
     expect(chips).toBeLessThan(amounts);
     expect(amounts).toBeLessThan(table);
+  });
+
+  it('puts the currency switch in row 1 and opens the Filters panel under row 1 on a tablet (PR-23)', () => {
+    // markup: a tablet copy of the switch in row 1, the Filters button controlling the row 2 element
+    const row1 = panel.slice(panel.indexOf('class="pr-ph-toolbar"'), panel.indexOf('aria-label="Forecast evolution"'));
+    expect(row1).toMatch(/class="md-seg pr-seg pr-ph-seg pr-ph-amt-top"[^>]*aria-label="Amounts"/);
+    expect(row1).toContain('aria-controls="pr-ph-filterbar"');
+    expect(panel).toMatch(/<div v-if="phRows\.length" id="pr-ph-filterbar" class="pr-ph-filterbar" :class="\{ 'is-open': phFiltersOpen \}">/);
+    // row 2 is a sibling of the Forecast card and of the table card, not inside the card
+    const bar = panel.indexOf('id="pr-ph-filterbar"');
+    expect(panel.lastIndexOf('<div v-if="phRows.length" class="pr-card pr-ph-card">')).toBeGreaterThan(bar);
+    expect(panel.slice(panel.lastIndexOf('<div v-if="phRows.length" class="pr-card pr-ph-card">') - 12)).not.toContain('pr-ph-filterbar');
+    // css: desktop hides the copy; on a tablet the copy shows, row 2 is hidden until Filters opens it and sits right under row 1
+    expect(css).toMatch(/\.pr-ph-amt-top\s*\{\s*display: none;/);
+    const at = css.indexOf('@media (max-width: 1279.98px)', css.indexOf('.pr-ph-card {'));
+    const tablet = css.slice(at, css.indexOf('@media (max-width: 767.98px)', at));
+    expect(tablet).toMatch(/\.pr-ph-amt-top\s*\{\s*display: inline-flex;/);
+    expect(tablet).toMatch(/\.pr-ph-filterbar\s*\{\s*display: none;\s*order: -1;/);
+    expect(tablet).toMatch(/\.pr-ph-toolbar\s*\{\s*order: -2;/);
+    expect(tablet).toMatch(/\.pr-ph-filterbar\.is-open\s*\{\s*display: flex;/);
+    expect(tablet).toMatch(/\.pr-ph-filterbar > \.pr-ph-seg\s*[,{]/);   // the row 2 switch is hidden there
   });
 
   it('keeps the Real values note visible on a tablet', () => {
@@ -3331,12 +3352,27 @@ describe('pipeline-reporting Phasing tab behaviour', () => {
       ctx.state = state({ phk: 'project' });
       apiStub.pipelineReporting.phasing.mockImplementation(async (year, asOf, kind) => reading([entity('Q', 'Committed')], { kind }));
       await ctx.ensurePhasing();
-      slow.reject(new Error('old failure'));
+      // the stale read now ANSWERS with data: only the isLatest guard of readPhasing keeps it out of the cache
+      slow.resolve(reading([entity('STALE', 'Committed')], { kind: 'proposal' }));
       await first;
       expect(ctx.phasing.error).toBeNull();
       expect(ctx.phasing.cache['2027|m-jan|proposal']).toBeUndefined();
       expect(ctx.phasing.cache['2027|m-jan|project']).toBeDefined();
       expect(ctx.phForecast.lines.filter((l) => l.kind === 'snapshot')).toHaveLength(2);
+    });
+
+    it('a late Forecast failure of the old selection shows no error banner', async () => {
+      const slow = deferred();
+      apiStub.pipelineReporting.phasing = vi.fn((year, asOf, kind) => (asOf === 'm-jan' && kind === 'proposal' ? slow.promise : Promise.resolve(reading([entity('P', 'Committed')], { kind }))));
+      const ctx = at('2027-03-15');
+      const first = ctx.ensurePhasing();
+      await Promise.resolve();
+      ctx.state = state({ phk: 'project' });
+      await ctx.ensurePhasing();
+      slow.reject(new Error('old failure'));
+      await first;
+      expect(ctx.phasing.error).toBeNull();
+      expect(ctx.phasing.loading).toBe(false);
     });
 
     it('has no Forecast without a date for As of, and on a snapshot that recorded no phasing', async () => {

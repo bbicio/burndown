@@ -1068,11 +1068,15 @@
             <button type="button" class="md-seg-btn" :class="{ active: phKind === 'proposal' }" :aria-pressed="phKind === 'proposal'" @click="selectPhasingKind('proposal')">Proposal phasing</button>
             <button type="button" class="md-seg-btn" :class="{ active: phKind === 'project' }" :aria-pressed="phKind === 'project'" @click="selectPhasingKind('project')">Project phasing</button>
           </div>
-          <button type="button" class="pr-btn pr-ph-filters-btn" :aria-expanded="phFiltersOpen" aria-controls="pr-ph-filters" @click="phFiltersOpen = !phFiltersOpen">Filters · {{ phFilterCount }}</button>
+          <button type="button" class="pr-btn pr-ph-filters-btn" :aria-expanded="phFiltersOpen" aria-controls="pr-ph-filterbar" @click="phFiltersOpen = !phFiltersOpen">Filters · {{ phFilterCount }}</button>
+          <div class="md-seg pr-seg pr-ph-seg pr-ph-amt-top" role="group" aria-label="Amounts">
+            <button type="button" class="md-seg-btn" :class="{ active: state.amt !== 'orig' }" :aria-pressed="state.amt !== 'orig'" @click="selectPhasingAmounts('eur')">All in EUR</button>
+            <button type="button" class="md-seg-btn" :class="{ active: state.amt === 'orig' }" :aria-pressed="state.amt === 'orig'" @click="selectPhasingAmounts('orig')">Original currency</button>
+          </div>
           <span class="pr-spacer"></span>
           <div class="pr-ph-undated">
             <button type="button" class="pr-btn pr-ph-undated-btn" ref="phUndatedBtn" v-if="state.phk !== 'project' && phUndated.length > 0" aria-haspopup="dialog" :aria-expanded="phUndatedOpen" @click="togglePhUndated">
-              <span class="pr-ph-long">{{ phUndated.length }} {{ phUndated.length === 1 ? 'deal without dates is' : 'deals without dates are' }} not phased</span>
+              <span class="pr-ph-long">{{ phUndatedText }}</span>
               <span class="pr-ph-short">{{ phUndated.length }} not phased</span>
             </button>
             <div v-if="phUndatedOpen && state.phk !== 'project' && phUndated.length > 0" class="pr-ph-pop" role="dialog" aria-label="Deals without dates">
@@ -1123,9 +1127,9 @@
 
         <div v-if="!phRows.length" class="pr-card"><div class="pr-movements-empty">No {{ state.phk === 'project' ? 'projects' : 'proposals' }} in Pipeline {{ state.year }}.</div></div>
 
-        <div v-else class="pr-card pr-ph-card">
-         <div class="pr-ph-filterbar">
-          <div id="pr-ph-filters" class="pr-ph-filters" :class="{ 'is-open': phFiltersOpen }">
+        <!-- row 2 (PR-18); on a tablet it is the panel that "Filters · N" opens, directly under row 1 -->
+        <div v-if="phRows.length" id="pr-ph-filterbar" class="pr-ph-filterbar" :class="{ 'is-open': phFiltersOpen }">
+          <div id="pr-ph-filters" class="pr-ph-filters">
             <span class="pr-ph-label">Stage</span>
             <div class="pr-ph-chips" role="group" aria-label="Stage">
               <button v-for="s in phStages" :key="s" type="button" class="pr-ph-chip" :class="[stageClass(s), { 'is-on': phFilterEff.stages.includes(s) }]"
@@ -1171,7 +1175,9 @@
             <button type="button" class="md-seg-btn" :class="{ active: state.amt !== 'orig' }" :aria-pressed="state.amt !== 'orig'" @click="selectPhasingAmounts('eur')">All in EUR</button>
             <button type="button" class="md-seg-btn" :class="{ active: state.amt === 'orig' }" :aria-pressed="state.amt === 'orig'" @click="selectPhasingAmounts('orig')">Original currency</button>
           </div>
-         </div>
+        </div>
+
+        <div v-if="phRows.length" class="pr-card pr-ph-card">
           <div class="pr-ph-scroll">
             <table class="pr-ph-table" :aria-label="(state.phk === 'project' ? 'Project' : 'Proposal') + ' phasing by month'">
               <thead>
