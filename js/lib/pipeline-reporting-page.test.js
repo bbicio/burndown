@@ -1781,7 +1781,7 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
     expect(clients).toBeGreaterThan(-1);
     expect(phasing).toBeGreaterThan(clients);
     expect(pageScript).toBeGreaterThan(phasing);
-    expect(raw).toContain('<script type="module" src="js/lib/pipeline-reporting-view.js?v=9"></script>');
+    expect(raw).toContain('<script type="module" src="js/lib/pipeline-reporting-view.js?v=10"></script>');
     expect(raw).toContain('<link rel="stylesheet" href="css/pipeline-reporting.css?v=15">');
     expect(raw).not.toMatch(/pipeline-reporting-view\.js\?v=7|pipeline-reporting\.js\?v=1[67]|pipeline-reporting\.css\?v=1[34]/);
   });

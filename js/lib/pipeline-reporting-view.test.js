@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   parseReportingUrl, resolveReportingState, reportingSearch,
   compareCandidates, defaultCompare, yearPill, offersLabel, buildTiles, buildStageBar, buildSnapshotRows,
-  buildEvolutionRows,
+  buildEvolutionRows, weighAmount, weightsNoteText,
 } from './pipeline-reporting-view.js';
 import { buildEvolutionSeries } from './pipeline-evolution-series.js';
 import { formatMoney } from './money.js';
@@ -20,7 +20,7 @@ describe('parseReportingUrl', () => {
     expect(parseReportingUrl('?year=2027&asOf=abc&compare=def&reading=weighted&tab=overview'))
       .toEqual({
         year: 2027, asOf: 'abc', compare: 'def', reading: 'weighted', tab: 'overview',
-        cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null, phk: null, amt: null,
+        cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null, phk: null, amt: null, phc: null, phm: null,
       });
   });
   it('reads the cview parameter', () => {
@@ -35,7 +35,7 @@ describe('parseReportingUrl', () => {
     expect(parseReportingUrl('?year=abc').year).toBeNull();
     expect(parseReportingUrl('?year=20271').year).toBeNull();
     expect(parseReportingUrl('')).toEqual({
-      year: null, asOf: null, compare: null, reading: null, tab: null, cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null, phk: null, amt: null,
+      year: null, asOf: null, compare: null, reading: null, tab: null, cview: null, evo: null, mix: null, ondemand: null, lost: null, mov: null, phk: null, amt: null, phc: null, phm: null,
     });
   });
   it('reads the Evolution card parameters', () => {
@@ -87,7 +87,7 @@ describe('resolveReportingState', () => {
     expect(st).toEqual({
       year: 2026, asOf: 'today', compare: 'nov', reading: 'total', tab: 'overview', cview: 'pot',
       evo: { view: 'stacked', mix: false, onRequest: false, lost: false },
-      mov: 'between', phk: 'proposal', amt: 'eur',
+      mov: 'between', phk: 'proposal', amt: 'eur', phc: 'forecast', phm: 'cumulative',
     });
   });
   it('resolves mov: year only for year, between otherwise', () => {
@@ -183,6 +183,27 @@ describe('reportingSearch', () => {
     expect(reportingSearch({ ...p, phk: 'proposal', amt: 'eur' }, snaps)).toBe('?year=2027&tab=phasing');
     expect(reportingSearch({ ...p, phk: 'project', amt: 'orig' }, snaps)).toBe('?year=2027&tab=phasing&phk=project&amt=orig');
     expect(reportingSearch({ ...p, reading: 'weighted', phk: 'project' }, snaps)).toBe('?year=2027&reading=weighted&tab=phasing&phk=project');
+  });
+  it('reads phc and phm, unknown values fall back to forecast and cumulative', () => {
+    const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
+    expect(parseReportingUrl('?tab=phasing&phc=svp&phm=monthly')).toMatchObject({ phc: 'svp', phm: 'monthly' });
+    const r = (o) => resolveReportingState({ ...base2, url: parseReportingUrl(o) });
+    expect(r('?tab=phasing&phc=svp&phm=monthly')).toMatchObject({ phc: 'svp', phm: 'monthly' });
+    expect(r('?tab=phasing&phc=zzz&phm=zzz')).toMatchObject({ phc: 'forecast', phm: 'cumulative' });
+    expect(r('?tab=phasing')).toMatchObject({ phc: 'forecast', phm: 'cumulative' });
+  });
+  it('writes phc=svp and phm=monthly only with the Phasing tab and when not default', () => {
+    const p = { ...st, tab: 'phasing' };
+    expect(reportingSearch({ ...p, phc: 'forecast', phm: 'cumulative' }, snaps)).toBe('?year=2027&tab=phasing');
+    expect(reportingSearch({ ...p, phc: 'svp', phm: 'monthly' }, snaps)).toBe('?year=2027&tab=phasing&phc=svp&phm=monthly');
+    expect(reportingSearch({ ...p, phc: 'svp' }, snaps)).toBe('?year=2027&tab=phasing&phc=svp');
+    expect(reportingSearch({ ...st, phc: 'svp', phm: 'monthly' }, snaps)).toBe('?year=2027');
+  });
+  it('round-trips phc and phm', () => {
+    const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
+    const s = '?year=2027&tab=phasing&phk=project&amt=orig&phc=svp&phm=monthly';
+    const state = resolveReportingState({ ...base2, url: parseReportingUrl(s) });
+    expect(reportingSearch(state, snaps)).toBe(s);
   });
   it('round-trips the Phasing tab', () => {
     const base2 = { years: [2026, 2027], snapshots: snaps, storedYear: null, currentYear: 2026 };
@@ -587,5 +608,26 @@ describe('buildEvolutionRows', () => {
     expect(rows({ today: null, currentYear: 2027 }).rows).toEqual([]);
     const m = rows({ includeOnRequest: false, snapshots: [esnap('x', '2026-11-12', 'on_request')] });
     expect(m.rows.map(r => r.id)).toEqual(['today']);
+  });
+});
+
+describe('weighAmount and weightsNoteText', () => {
+  const w = { sip: 1, expected: 70, anticipated: 90, committed: 100 };
+  it('weighs an amount by the weight of its stage', () => {
+    expect(weighAmount(100000, 'Anticipated', w)).toBe(90000);
+    expect(weighAmount(100000, 'SIP', w)).toBe(1000);
+    expect(weighAmount(100000, 'Expected', w)).toBe(70000);
+    expect(weighAmount(100000, 'Committed', w)).toBe(100000);
+  });
+  it('keeps the real amount without weights or for another stage', () => {
+    expect(weighAmount(100000, 'Anticipated', null)).toBe(100000);
+    expect(weighAmount(100000, 'Canceled', w)).toBe(100000);
+    expect(weighAmount(100000, 'Draft', w)).toBe(100000);
+  });
+  it('does not round', () => {
+    expect(weighAmount(1001, 'SIP', w)).toBeCloseTo(10.01, 10);
+  });
+  it('words the weights note', () => {
+    expect(weightsNoteText(w)).toBe('Weighted · SIP 1 · Exp 70 · Ant 90 · Com 100 %');
   });
 });
