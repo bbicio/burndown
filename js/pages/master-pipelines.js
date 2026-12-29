@@ -415,6 +415,13 @@ window.__cfgApp = Vue.createApp({
       this.todayLocal = window.todayLocal();
       this.tf = { show: true, yearId: py.id, amountText: '', stored: null, reason: '', effectiveDate: this.todayLocal, error: null, loading: false };
     },
+    // The summary's "Set target": the form lives on the list, so read the year before leaving the level.
+    openTargetFromSummary() {
+      const py = this.activePipeline;
+      if (!py) return;
+      this.go({});
+      this.openTargetForm(py);
+    },
     closeTargetForm() { this.tf.show = false; this.tf.yearId = null; this.tf.error = null; },
     onTfAmountFocus() {
       const v = window.readMoneyInput(this.tf.amountText, 'EUR', window.__currencies);

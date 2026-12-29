@@ -180,7 +180,27 @@ describe('Pipeline summary (layout A)', () => {
   });
 
   it('offers Set target, which opens the target form, when the year has none', () => {
-    expect(summaryCard).toMatch(/class="mdp-link mdp-gap-link" @click="go\(\{\}\); openTargetForm\(activePipeline\)">Set target</);
+    expect(summaryCard).toMatch(/class="mdp-link mdp-gap-link" @click="openTargetFromSummary\(\)">Set target</);
+  });
+
+  it('Set target keeps the year when going to the list (activePipeline becomes null) and opens the form', () => {
+    const grab = name => {
+      const m = new RegExp('\\r?\\n    ' + name + '\\(([^)]*)\\) \\{\\r?\\n([\\s\\S]*?)\\r?\\n    \\},?\\r?\\n').exec(js);
+      return new Function(...m[1].split(',').map(s => s.trim()).filter(Boolean), m[2]);
+    };
+    const ctx = {
+      level: 'pots', year: 2027, hist: {}, tf: { show: false, yearId: null }, todayLocal: '',
+      get activePipeline() { return this.level === 'list' ? null : { id: 'py-1', year: 2027 }; },
+      go() { this.level = 'list'; },
+      closeHistory() {},
+    };
+    ctx.openTargetForm = grab('openTargetForm').bind(ctx);
+    ctx.openTargetFromSummary = grab('openTargetFromSummary').bind(ctx);
+    window.todayLocal = () => '2026-12-30';
+    ctx.openTargetFromSummary();
+    expect(ctx.level).toBe('list');
+    expect(ctx.tf.show).toBe(true);
+    expect(ctx.tf.yearId).toBe('py-1');
   });
 
   it('pipeline is the sum of the four stages, equal to the tiles without Canceled', () => {
