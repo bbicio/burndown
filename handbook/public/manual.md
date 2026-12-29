@@ -151,7 +151,7 @@ The year menu lists the pipeline years you can see, with the number of offers ea
 
 ### POT progress
 
-The POT tab compares the client's (or client group's) target for the offer's year with its offers of that year. It shows the percentage reached by Committed plus Anticipated, a bar split by stage, the figures for Committed, Anticipated and Total, and the **GAP TO TARGET** (**OVER TARGET** once exceeded). Lists below name the contributing offers and, greyed out, the SIP and Expected ones that do not count yet.
+The POT tab compares the client's (or client group's) target for the offer's year with its offers of that year. It shows the percentage reached by Committed plus Anticipated, a bar split by stage, the figures for Committed, Anticipated and Total, **PIPELINE (ALL STAGES)** (Committed, Anticipated, Expected and SIP together) and **WEIGHTED** (the same offers at today's stage weights; "—" when the weights cannot be read), and the **GAP TO TARGET** (**OVER TARGET** once exceeded). Lists below name the contributing offers and, greyed out, the SIP and Expected ones that do not count yet.
 
 ### The offer editor
 

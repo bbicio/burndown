@@ -107,7 +107,7 @@
 | P-09 | New Proposal hidden on inactive year | Admin views an inactive year board | "+ New Proposal" button not displayed | |
 | P-10 | Detail panel opens | Click a cost grid card | Panel opens (480px, 2026-10-07) on the Overview tab, with header, version segments and the Overview · Tasks · Linked projects · POT tabs | |
 | P-11 | Detail panel closes | Click the ✕ in the panel header | Panel closes; full board visible | |
-| P-12 | POT tab — with target | Open detail for CG whose client has a POT this year, tab POT | Percentage, segmented bar (Committed/Anticipated/Expected/SIP) with "Target" notch, 2×2 grid, Contributing and Other lists | |
+| P-12 | POT tab — with target | Open detail for CG whose client has a POT this year, tab POT | Percentage, segmented bar (Committed/Anticipated/Expected/SIP) with "Target" notch, six figure boxes (Committed, Anticipated, Total C+A, Pipeline, Weighted, Gap), Contributing and Other lists | |
 | P-13 | POT tab — no target | Open detail for CG whose client has no POT this year, tab POT | "No POT target for {target} in {year}." | |
 | P-14 | Edit button | Click ✏️ Edit in detail panel | Navigates to `/costgrid.html?cgId=...&verId=...` | |
 | P-15 | Share button | Click 🔗 Share in detail panel | Share modal opens | |
@@ -182,6 +182,7 @@
 | P-84 | New proposal stays in the year being viewed (2026-11-04) | Open `/pipeline.html?year=2027` (create the year in Master Data → Pipelines if absent), click `+ New Proposal`, fill client, dates and a task, then `Publish to SIP` | After the reload the proposal is in the SIP column of Pipeline 2027, and not in the one of the current year. `test-api.js` `PYP-01`, `PYP-03` | ✓ (partly) |
 | P-85 | Clone stays in the year being viewed (2026-11-04) | On Pipeline 2027 click `Clone` on a card, then publish the copy | The copy is published in 2027. `test-api.js` `PYP-01`, `PYP-03` | ✓ (partly) |
 | P-86 | The selected year is remembered (2026-11-04) | Pick 2027 from the year menu, open Portfolio from the navigation, then Pipeline from the navigation or the breadcrumb; repeat in a new tab; then open `/pipeline.html?year=2026` | Pipeline 2027 opens each time without `?year=`; an explicit `?year=2026` wins. With the key `PDash_pipelineYear` removed (or set to `2031`), or `localStorage` blocked in a private window, the board opens on the current year with no error. `js/lib/pipeline-year.test.js` | ✓ (vitest) |
+| P-87 | POT tab — Pipeline and Weighted as a plain user (2026-12-29) | Sign in as a user without the admin role; open a proposal whose client has a POT this year, tab POT; compare PIPELINE (ALL STAGES) with the four stage amounts in the legend | The tab shows PIPELINE (ALL STAGES) (Committed + Anticipated + Expected + SIP, "all stages") and WEIGHTED ("at today's weights") beside TOTAL (C+A) and the gap; the percentage, the bar and the gap are as before; if the weights cannot be read, WEIGHTED shows "—" with the tooltip "Stage weights not available" and the rest of the tab still loads. `js/lib/pipeline-pot-tab-weighted.test.js` | ✓ (vitest) |
 ---
 
 ## 4. Cost Grid Editor
