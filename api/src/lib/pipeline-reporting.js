@@ -103,12 +103,17 @@ const DEFAULT_WEIGHTS = { sip: 1, expected: 70, anticipated: 90, committed: 100 
 // The stage weights in force at an instant: the row with the latest effectiveFrom <= at ('-infinity' is
 // always in force). An empty history answers the defaults.
 function weightsAt(history, at) {
-  const time = (v) => (v === '-infinity' ? -Infinity : new Date(v).getTime());
+  const time = (v) => {
+    if (typeof v === 'number') return v;
+    if (v === '-infinity') return -Infinity;
+    if (v instanceof Date) return v.getTime();
+    return new Date(v).getTime();
+  };
   const t = new Date(at).getTime();
   let best = null;
   for (const r of history || []) {
     const from = time(r.effectiveFrom);
-    if (from > t) continue;
+    if (Number.isNaN(from) || from > t) continue;
     if (!best || from > best.from) best = { from, row: r };
   }
   const w = best ? best.row : DEFAULT_WEIGHTS;
