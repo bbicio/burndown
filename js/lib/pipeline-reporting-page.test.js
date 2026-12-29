@@ -3581,6 +3581,27 @@ describe('pipeline-reporting Phasing tab behaviour', () => {
       expect(apiStub.pipelineReporting.phasing).not.toHaveBeenCalled();
     });
 
+    it('a Forecast read still running when the width becomes phone cannot later replace the bars with its error', async () => {
+      let failMonthEnd;
+      apiStub.pipelineReporting.phasing = vi.fn((year, asOf, kind) => {
+        if (asOf === 'today') return Promise.resolve(reading(ents, { kind }));
+        return new Promise((resolve, reject) => { failMonthEnd = reject; });
+      });
+      const ctx = instance({ phone: false, state: state(), todayIso: '2027-03-15', snapshots: snaps, nowDeals: { deals: [deal('Big')] } });
+      const wide = ctx.ensurePhasing();
+      await Promise.resolve(); await Promise.resolve();
+      expect(ctx.phasing.loading).toBe(true);
+      ctx.phone = true;
+      opts.watch.phone.call(ctx, true);
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+      expect(ctx.phasing.loading).toBe(false);
+      expect(ctx.phReady).toBe(true);
+      failMonthEnd(new Error('month-end read failed'));
+      await wide;
+      expect(ctx.phasing.error).toBeNull();
+      expect(ctx.phReady).toBe(true);
+    });
+
     it('draws twelve month bars in EUR with the compact amount, scaled on the highest month, past months marked', () => {
       const ctx = withRows();
       const bars = ctx.phBars;

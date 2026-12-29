@@ -566,10 +566,11 @@
       phSheet(open) { document.body.classList.toggle('pr-sheet-open', !!open); },
       // A phone that grows wide closes its sheet and draws the chart: its Forecast readings are read now.
       // A screen that narrows to a phone needs only the As of reading: a Forecast read that failed on the wide screen
-      // must not keep its error over the bars, so the selection is asked again (the As of reading is usually cached).
+      // must not keep its error over the bars, nor one still running fail over them later, so the selection is asked
+      // again (the As of reading is usually cached; the reads still running become stale).
       phone(now) {
         if (now) {
-          if (this.state.tab === 'phasing' && !this.loading && this.phasing.error) this.ensurePhasing();
+          if (this.state.tab === 'phasing' && !this.loading && (this.phasing.error || this.phasing.loading)) this.ensurePhasing();
           return;
         }
         this.phSheet = null;
