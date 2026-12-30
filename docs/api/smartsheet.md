@@ -26,7 +26,7 @@ Refusals: `409 { error }` when the project is already linked (checked before any
 3. `copyTemplate(sheetName(code, name))`, `missingTemplateColumns` on the columns it returns, `addRows`.
 4. One `versionedWrite` `create` inserts the link and the baseline rows.
 
-Any failure after the copy deletes the copy and answers `502 The sheet could not be created. Try again`; when the delete fails too, `502 The sheet could not be completed and PDash could not delete it: <sheet name>`. A template that lacks columns answers its own `400` after the copy is deleted.
+A failure after the copy deletes the copy and answers `502 The sheet could not be created. Try again`, or the `409` of a project linked meanwhile; when the delete fails too, `502 The sheet could not be completed and PDash could not delete it: <sheet name>`. A template that lacks columns answers its own `400` after the copy is deleted.
 
 ## Link
 

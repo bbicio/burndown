@@ -18,7 +18,7 @@ The integration suite exercises topic extraction against a local stub instead of
 
 ## Smartsheet stub (2026-12-30)
 
-`test-api.js` starts a second stub, a fake Smartsheet, at `http://test:4020/2.0`. The generated override sets, for `api`, `SMARTSHEET_TOKEN: test-token`, `SMARTSHEET_BASE_URL`, `SMARTSHEET_WORKSPACE_ID: "1"`, `SMARTSHEET_TEMPLATE_ID: "2"` and `SMARTSHEET_SERVICE_ACCOUNT: pdash-service@example.test`, and for `test`, `SMARTSHEET_STUB_ENABLED=1` (the `SS-*` cases are skipped without it). The stub accepts only `Bearer test-token` and records every request. Which sheet answers what is chosen by its id.
+`test-api.js` starts another stub, a fake Smartsheet, at `http://test:4020/2.0`. The generated override sets, for `api`, `SMARTSHEET_TOKEN: test-token`, `SMARTSHEET_BASE_URL`, `SMARTSHEET_WORKSPACE_ID: "1"`, `SMARTSHEET_TEMPLATE_ID: "2"` and `SMARTSHEET_SERVICE_ACCOUNT: pdash-service@example.test`, and for `test`, `SMARTSHEET_STUB_ENABLED=1` (the `SS-*` cases are skipped without it). The stub accepts only `Bearer test-token` and records every request. Which sheet answers what is chosen by its id.
 
 ## Backend unit tests (2026-11-10, gate1-tests)
 
