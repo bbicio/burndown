@@ -52,11 +52,12 @@ describe('portfolio Smartsheet menu', () => {
   it('shows a refused write through smartsheetFailure, never the raw outcome message', () => {
     const fns = js.slice(js.indexOf('async ssCreate'), js.indexOf('async loadDashboardTags'));
     expect(fns.match(/this\.ssFail\(out, /g)).toHaveLength(3);
+    expect(fns).toMatch(/await this\.ssFail\(out, null\);\s*if \(this\.ssStatus\?\.link\) this\.closeLinkModal\(\)/);
     expect(fns).not.toContain('out.message');
     expect(js).toContain('window.smartsheetFailure(out)');
   });
   it('keeps the "by <name>" part of the status line on one line', () => {
-    expect(html).toMatch(/class="text-nowrap"> by \{\{ ssStatusBy \}\}/);
+    expect(html).toMatch(/class="text-nowrap">\{\{ ssStatusTail \}\}/);
   });
   it('carries the cache-busting versions', () => {
     const served = rawReadFileSync(path.join(root, 'portfolio.html'), 'utf8');

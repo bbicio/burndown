@@ -106,6 +106,7 @@
         ssNotice: null,
         ssRef: '',
         ssLinkError: '',
+        ssLinkReload: false,
         view: 'overview',
         portfolioSort: 'name',
         portfolioClientFilter: [],
@@ -148,12 +149,9 @@
       ssStatusLine() {
         return window.smartsheetStatusLine(this.ssStatus?.link || null, d => window.formatDayText(window.romeDay(d)));
       },
-      // The status line without its trailing "by <name>", which the page keeps on one line.
-      ssStatusBy() { return this.ssStatus?.link?.linkedBy?.name || ''; },
-      ssStatusHead() {
-        const by = this.ssStatusBy;
-        return by && this.ssStatusLine.endsWith(` by ${by}`) ? this.ssStatusLine.slice(0, -(` by ${by}`).length) : this.ssStatusLine;
-      },
+      // The status line split at its last separator: the tail ("linked <date> by <name>") never wraps inside.
+      ssStatusHead() { const l = this.ssStatusLine, i = l.lastIndexOf(' · '); return i < 0 ? l : l.slice(0, i + 3); },
+      ssStatusTail() { const l = this.ssStatusLine, i = l.lastIndexOf(' · '); return i < 0 ? '' : l.slice(i + 3); },
       ssPermalink() {
         return window.safePermalink(this.ssStatus?.link?.permalink);
       },
@@ -1164,8 +1162,18 @@
       ssFail(out, asNotice) {
         const f = window.smartsheetFailure(out);
         if (asNotice) this.ssNotice = { text: f.text, retry: f.retry && asNotice === 'create', reload: f.reload };
-        else this.ssLinkError = f.text;
-        if (f.reread) this.loadSmartsheet(this.dashboardProjectId, true);
+        else { this.ssLinkError = f.text; this.ssLinkReload = f.reload; }
+        return f.reread ? this.loadSmartsheet(this.dashboardProjectId, true) : undefined;
+      },
+      closeLinkModal() {
+        this.ssLinkError = '';
+        this.ssLinkReload = false;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('smartsheetLinkModal')).hide();
+      },
+      // Reload inside the Link dialog: re-read the status; a link found closes the dialog.
+      async ssLinkReloadClick() {
+        await this.loadSmartsheet(this.dashboardProjectId, true);
+        if (this.ssStatus?.link) this.closeLinkModal(); else this.ssLinkError = '';
       },
       ssPath(suffix) { return `/projects/${encodeURIComponent(this.dashboardProjectId)}/smartsheet${suffix}`; },
       ssAdopt(out) {
@@ -1186,21 +1194,22 @@
       },
       ssOpenLinkModal() {
         this.ssRef = '';
-        this.ssLinkError = '';
+        this.ssLinkError = ''; this.ssLinkReload = false;
         this.ssNotice = null;
         bootstrap.Modal.getOrCreateInstance(document.getElementById('smartsheetLinkModal')).show();
       },
       async ssLink() {
         if (this.ssBusy) return;
         this.ssBusy = true;
-        this.ssLinkError = '';
+        this.ssLinkError = ''; this.ssLinkReload = false;
         try {
           const out = await window.apiSave('POST', this.ssPath('/link'), { ref: this.ssRef });
           if (out.kind === 'ok') {
             this.ssAdopt(out);
             bootstrap.Modal.getOrCreateInstance(document.getElementById('smartsheetLinkModal')).hide();
           } else {
-            this.ssFail(out, null);
+            await this.ssFail(out, null);
+            if (this.ssStatus?.link) this.closeLinkModal();
           }
         } finally {
           this.ssBusy = false;

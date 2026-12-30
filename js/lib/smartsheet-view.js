@@ -14,7 +14,8 @@ export function smartsheetMenu({ role, status }) {
 export function smartsheetStatusLine(link, fmtDate) {
   if (!link) return 'Not connected';
   const verb = link.origin === 'created' ? 'created' : 'linked';
-  return `Connected · ${link.sheetName} · ${verb} ${fmtDate(link.linkedAt)} by ${link.linkedBy?.name || ''}`.trimEnd();
+  const by = link.linkedBy?.name ? ` by ${link.linkedBy.name}` : '';
+  return `Connected · ${link.sheetName} · ${verb} ${fmtDate(link.linkedAt)}${by}`;
 }
 
 export function safePermalink(url) {

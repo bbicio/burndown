@@ -73,3 +73,11 @@ describe('romeDay', () => {
     expect(romeDay('nope')).toBe('');
   });
 });
+
+describe('smartsheetStatusLine without a name', () => {
+  it('omits "by" when linkedBy is missing or has no name', () => {
+    const base = { sheetName: 'Plan', origin: 'linked', linkedAt: '2026-12-30' };
+    expect(smartsheetStatusLine({ ...base, linkedBy: null }, () => 'D')).toBe('Connected · Plan · linked D');
+    expect(smartsheetStatusLine({ ...base, linkedBy: { name: '' } }, () => 'D')).toBe('Connected · Plan · linked D');
+  });
+});

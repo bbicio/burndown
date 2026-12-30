@@ -359,7 +359,7 @@
             <span v-if="dashboardProject?.startDate && dashboardProject?.endDate">{{ monthLabelLong(dashboardProject.startDate) }} – {{ monthLabelLong(dashboardProject.endDate) }}</span>
             <span v-for="t in dashboardTags" :key="t.item_id" class="pf-badge-neutral">{{ t.label }}</span>
           </div>
-          <div v-if="ssMenu.visible" class="ph-sub pr-meta pr-ss-status"><span>{{ ssStatusHead }}<span v-if="ssStatusBy" class="text-nowrap"> by {{ ssStatusBy }}</span></span></div>
+          <div v-if="ssMenu.visible" class="ph-sub pr-meta pr-ss-status"><span>{{ ssStatusHead }}<span v-if="ssStatusTail" class="text-nowrap">{{ ssStatusTail }}</span></span></div>
           <div v-if="ssNotice" class="alert alert-warning py-1 px-2 mt-2 mb-0 pr-ss-notice" role="alert">{{ ssNotice.text }}
             <button v-if="ssNotice.retry" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="ssCreate()">Try again</button>
             <button v-if="ssNotice.reload" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="ssReload()">Reload</button>
@@ -392,7 +392,7 @@
           <div class="modal-body pt-1">
             <label class="form-label" for="smartsheetRef">Sheet link or ID</label>
             <input id="smartsheetRef" class="form-control" type="text" v-model="ssRef" autocomplete="off">
-            <div v-if="ssLinkError" class="text-danger mt-2 pr-ss-error" role="alert">{{ ssLinkError }}</div>
+            <div v-if="ssLinkError" class="text-danger mt-2 pr-ss-error" role="alert">{{ ssLinkError }}<button v-if="ssLinkReload" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="ssLinkReloadClick()">Reload</button></div>
           </div>
           <div class="modal-footer border-0 pt-2">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
