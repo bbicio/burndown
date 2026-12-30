@@ -152,7 +152,30 @@ async function programSnapshot(client, id) {
   return { ...rows[0], shares: shares.rows };
 }
 
+// The link of a project to its Smartsheet sheet, as GET /api/projects/:id/smartsheet answers it.
+async function projectSmartsheetLinkSnapshot(client, id) {
+  const { rows } = await client.query(
+    `SELECT l.id, l.sheet_id AS "sheetId", l.sheet_name AS "sheetName", l.permalink, l.origin,
+            l.linked_at AS "linkedAt", l.linked_by AS "linkedById",
+            u.first_name || ' ' || u.last_name AS "linkedByName", l.version,
+            (SELECT COUNT(*)::int FROM project_smartsheet_baseline b WHERE b.link_id = l.id) AS "baselineCount"
+     FROM project_smartsheet_links l
+     LEFT JOIN users u ON u.id = l.linked_by
+     WHERE l.id = $1`, [id]
+  );
+  const r = rows[0];
+  if (!r) return null;
+  const { linkedById, linkedByName, ...rest } = r;
+  return { ...rest, linkedBy: linkedById ? { id: linkedById, name: linkedByName } : null };
+}
+
 const entities = {
+  project_smartsheet_link: {
+    table: 'project_smartsheet_links',
+    staleMessage: 'This Smartsheet link was changed by someone else since you opened it.',
+    notFoundMessage: 'Smartsheet link not found',
+    snapshot: projectSmartsheetLinkSnapshot,
+  },
   cost_grid: {
     table: 'cost_grids',
     staleMessage: 'This proposal was changed by someone else since you opened it.',

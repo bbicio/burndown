@@ -13,6 +13,7 @@ const { versionedWrite, NotFoundError } = require('../services/versioned-write')
 const { PROJECT_COLUMNS, PROJECT_FROM, entities } = require('../services/saved-entities');
 const { ruleError } = require('../services/cost-grid-save');
 const { projectSaveBodyError, applyProjectSave, respondWriteError } = require('../services/project-save');
+const { canAccess } = require('../services/project-access');
 const projectSnapshot = entities.project.snapshot;
 let _createNotification;
 
@@ -22,17 +23,6 @@ const router = express.Router();
 const refuse = (res, error) => res.status(400).json({ error, code: rules.RULE_CODE });
 
 // ── HELPERS ───────────────────────────────────────────────────────────────────
-
-async function canAccess(userId, role, projectId) {
-  if (isAdminRole(role)) return true;
-  const { rows } = await query(
-    `SELECT 1 FROM projects p
-     LEFT JOIN resource_shares rs ON rs.resource_type = 'project' AND rs.resource_id = p.id AND rs.user_id = $1
-     WHERE p.id = $2 AND (p.owner_id = $1 OR rs.user_id IS NOT NULL)`,
-    [userId, projectId]
-  );
-  return rows.length > 0;
-}
 
 async function canEdit(userId, role, projectId) {
   if (isAdminRole(role)) return true;

@@ -5,7 +5,8 @@
 //   conflict — 409 STALE: { message, version }; the page offers Reload
 //   rule     — a *_RULE refusal: { code, message }
 //   error    — any other 4xx (JSON or not), a 401: { status, message, data } (data: the parsed body, or null)
-//   unknown  — timeout, network, any 5xx, a 2xx that is not JSON: the write may have happened
+//   unknown  — timeout, network, any 5xx, a 2xx that is not JSON: the write may have happened;
+//              { message, status, data } (status: undefined without an HTTP answer, data: the parsed body or null)
 // opts.background: true keeps the write out of the save overlay (apiFetch's `background`).
 // Loaded as an ES module (<script type="module" src="js/lib/save.js?v=N">) and bridged onto `window`.
 
@@ -18,7 +19,7 @@ export async function apiSave(method, path, body, opts) {
   } catch (err) {
     const status = err?.status;
     if (err?.timeout || err?.network || status >= 500 || (err?.nonJson && status < 400)) {
-      return { kind: 'unknown', message: UNKNOWN_MESSAGE };
+      return { kind: 'unknown', message: UNKNOWN_MESSAGE, status, data: err?.data ?? null };
     }
     const data = err?.data;
     const message = data?.error || err?.message || (status ? `HTTP ${status}` : 'Unknown error');

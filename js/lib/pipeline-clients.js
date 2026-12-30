@@ -5,7 +5,7 @@
 // Spec 2026-12-23 pipeline-reporting-c6a-clients, section 4. Bridged onto `window` for classic scripts.
 import { achievement } from './master-pipelines.js?v=3';
 import { formatMoney } from './money.js?v=8';
-import { formatDayText } from './dates.js?v=9';
+import { formatDayText } from './dates.js?v=10';
 import { weighAmount } from './pipeline-reporting-view.js?v=10';
 
 const OPEN_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];

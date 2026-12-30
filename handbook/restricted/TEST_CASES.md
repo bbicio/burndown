@@ -1588,6 +1588,32 @@ Spec: `docs/superpowers/specs/2026-12-21-pipeline-reporting-c4-overview-design.m
 
 ---
 
+## 37. Smartsheet link (2026-12-30)
+
+Spec: `docs/superpowers/specs/2026-12-30-smartsheet-c1-create-link-design.md`. Route contract: [docs/api/smartsheet.md](../../docs/api/smartsheet.md). The cases run in `test-api.js` against a Smartsheet stub on port 4020 (only through `scripts/run-tests.sh`).
+
+| ID | Scenario | Steps | Expected | Auto |
+|---|---|---|---|---|
+| SS-01 | A new project has no Smartsheet link | `GET /api/projects/:id/smartsheet` as admin on a project never linked | `200 { configured: true, link: null }` | ✓ |
+| SS-02 | Create writes only the allowed cells | As admin `POST …/create` on a project generated from a proposal with phases and tasks | `201`, `origin: created`, `baselineCount` above 0; phase rows carry only Task Name, task rows only Task Name/Start/Finish/PDash task ID, milestone rows only Task Name/Start/Duration/Milestone; a second Create answers `409 This project is already linked to a Smartsheet sheet` | ✓ |
+| SS-03 | A project without a proposal puts every task under Other tasks | Create on a project with no proposal and one task | `201`; the only phase row is `Other tasks` | ✓ |
+| SS-04 | A plain user cannot write | As a user: Create, Link and unlink | `403` each | ✓ |
+| SS-05 | A bad reference is refused | Link with `not a link` | `400 SMARTSHEET_RULE`, `Paste a Smartsheet sheet link or sheet ID` | ✓ |
+| SS-06 | A sheet links to one project only | Link a free sheet (`201`, `origin: linked`, `baselineCount` 0), then the same sheet by ID and by link on a second project | `409 This sheet is already linked to project <code>` | ✓ |
+| SS-07 | A sheet the service account cannot open | Link a sheet Smartsheet answers 404 for | `400` naming the service account | ✓ |
+| SS-08 | A sheet without two date columns | Link a sheet with one date column | `400 The sheet needs a start and a finish date column` | ✓ |
+| SS-09 | Smartsheet fails with an HTML body | Link a sheet Smartsheet answers 500 with an HTML body for | `502 SMARTSHEET_UNAVAILABLE`; neither the body nor the token appears in the answer | ✓ |
+| SS-10 | Unlink | Unlink with an old `version`, then with the current one | `409 STALE`, then `200` and `GET` answers `link: null`; Smartsheet receives no `DELETE` | ✓ |
+| SS-11 | A failed Create deletes its copy | Create on a project with a task while Smartsheet answers 500 to the row requests after the copy | `502 The sheet could not be created. Try again`; Smartsheet receives exactly one `DELETE` of the copy; `GET` answers `link: null` | ✓ |
+| SS-12 | A copy that cannot be deleted is named | The same Create while the `DELETE` also answers 500 | `502 The sheet could not be completed and PDash could not delete it: <sheet name>`; `GET` answers `link: null` | ✓ |
+| SS-13 | A template copy lacking a column is refused | Create while the copy lacks the Duration column | `400 SMARTSHEET_RULE The Smartsheet template lacks these columns: Duration`; the copy is deleted; `GET` answers `link: null` | ✓ |
+| SS-M1 | The menu is for administrators | Open a project's Dashboard in portfolio.html as a plain user, then as an admin | The user sees no Smartsheet button and no status line; the admin sees the `Smartsheet` button after Configure/Load Actuals/Planning/Share and the line `Not connected` | |
+| SS-M2 | Link an existing sheet | As admin choose Smartsheet, `Link existing sheet…`, paste a refused text, then a sheet link | The refusal shows inside the dialog; a valid link closes it and the line reads `Connected · <sheet> · linked <date> by <name>`; the menu offers `Open in Smartsheet` and `Unlink` | |
+| SS-M3 | Create in Smartsheet | As admin on an unlinked project choose `Create in Smartsheet` | A spinner shows in the button; then the line reads `Connected · <code name> · created <date> by <name>` and `Open in Smartsheet` opens the sheet in a new tab with its tasks and dates | |
+| SS-M4 | Unlink | Choose `Unlink` and confirm; repeat with the link changed from another tab | The confirmation reads `Unlink this project from "<sheet>"? The sheet stays in Smartsheet.`; after it the line reads `Not connected` and the sheet is untouched in Smartsheet; the stale attempt shows its message with `Reload` | |
+
+---
+
 ## 17. Regression — Cross-feature
 
 | ID | Scenario | Steps | Expected | Auto |

@@ -75,6 +75,8 @@ Configure and Load Actuals are hidden for viewers (see §18.3). Load Actuals rem
 - Cards lay out in a 2-column grid — a program group spans the full row width, its own child projects render in a nested 2-column grid, and ungrouped projects fill the remaining cells two per row (2026-09)
 - The list view's URL stays in sync with the project being viewed (`?projectId=<id>` while on a detail view, bare `/portfolio.html` on the list), matching every other page that links into this view (2026-09)
 
+**Smartsheet (2026-12-30):** the project view offers administrators a `Smartsheet` menu in the header actions and a status line (`Not connected`, or `Connected · <sheet> · created|linked <date> by <name>`). `Create in Smartsheet` copies the template sheet for the project and writes its phases, tasks and dates; `Link existing sheet…` connects a sheet by link or ID; `Open in Smartsheet` opens it in a new tab; `Unlink` removes the connection and leaves the sheet in Smartsheet. Hours, amounts, rates, roles and people are never written to the sheet. The button is disabled with `Smartsheet is not configured` when the service has no configuration. Routes: [docs/api/smartsheet.md](../api/smartsheet.md).
+
 ### 6.1a Program Dashboard (2026-10-08)
 
 **Purpose:** Answer, for one program, the questions the per-project views cannot: is the program as a whole on budget, is it on schedule, and which of its projects needs attention first. It aggregates the program's projects rather than adding any new data — everything is computed from the same project configuration and uploaded actuals the Portfolio already uses, so there is no separate program-level budget to maintain.

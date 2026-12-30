@@ -205,3 +205,13 @@ Spec `docs/superpowers/specs/2026-11-03-breakdown-v2-design.md`, plan `docs/supe
 - Accepted deviations from boards 7.4f and 7.4i: the filter menu title is in sentence case, the checkboxes are native, the desktop "All" row shows no hours, the filter sheet has no "All" row, and the sheets close with a "Close" text button, as `.pb-sheet` does.
 - Accepted deviation from board 7.4j: on a smartphone the breakdown export icon and the Period button share a row under the segmented control, instead of Period sitting beside the "Breakdown" title.
 - Icons `filter`, `arrow-up` and `arrow-down` were added to `js/lib/icons.js`.
+
+## Smartsheet menu (2026-12-30)
+
+Spec `docs/superpowers/specs/2026-12-30-smartsheet-c1-create-link-design.md`, route contract [docs/api/smartsheet.md](../api/smartsheet.md).
+
+- The project view's `ph-actions` row carries a `Smartsheet` dropdown, and a status line under the project meta, for admin and sysadmin only. `showDashboard` calls `loadSmartsheet(pid)`, which reads `GET /api/projects/:id/smartsheet` into `ssStatus`; a failed read leaves `ssStatus` null and the button absent.
+- The menu and the status line come from the pure `smartsheetMenu` / `smartsheetStatusLine` of `js/lib/smartsheet-view.js`: not linked offers `Create in Smartsheet` and `Link existing sheet…`, linked offers `Open in Smartsheet` and `Unlink`, not configured shows the button disabled with the title `Smartsheet is not configured`. Dates in the status line come from `formatDayText`.
+- Open is an `<a target="_blank" rel="noopener">` and renders only when `safePermalink` accepts the permalink. The sheet name and every other Smartsheet text are text bindings, never `v-html`.
+- The three writes go through `apiSave`: Create (spinner in the button), Link (modal `#smartsheetLinkModal`, the refusal is shown inline), Unlink (`showConfirm`, then `DELETE` with the link's `version`; `409 STALE` shows `Reload`). After an `ok` the page adopts `data.link`.
+- A refusal is shown through `smartsheetFailure`: the `502`/`503` texts of the Smartsheet routes (`SMARTSHEET_UNAVAILABLE`, `SMARTSHEET_NOT_CONFIGURED`, which `apiSave` answers as `unknown` with `data`) are shown as they are, Create with `Try again`; any other `unknown` shows the lost-answer text with `Reload` and re-reads the status; a `409` re-reads the status without `Try again`. The status line shows `linked_at` as its Europe/Rome day (`toRomeDay`, `js/lib/dates.js`), and its last part (`created|linked <date> by <name>`) does not wrap.

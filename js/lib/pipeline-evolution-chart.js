@@ -5,7 +5,7 @@
 // for the measured card width (`CHART_BOX` before the first measure).
 // Native ES module with a window bridge; read the bridge only after DOMContentLoaded.
 import { formatMoney, formatMoneyCompact } from './money.js?v=8';
-import { formatDayText } from './dates.js?v=9';
+import { formatDayText } from './dates.js?v=10';
 import { targetInForce } from './pipeline-evolution-series.js?v=3';
 
 export const CHART_BOX = { width: 1000, height: 300, left: 64, right: 880, top: 36, bottom: 260 };

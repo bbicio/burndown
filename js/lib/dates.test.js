@@ -3,11 +3,20 @@ import {
   isMonth, isDay, toYmd, toIso, monthFirstDay, monthLastDay, isOrdered, periodError,
   parseDayText, formatDayText, parseMonthText, formatMonthText, parseDateInput, isWithin,
   taskPeriodError, taskDateBounds, periodBounds, outOfPeriodTasks, outOfPeriodMessage, periodState,
-  actualDay, effectiveDateError, todayLocal
+  actualDay, effectiveDateError, todayLocal, toRomeDay
 } from './dates.js';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+
+describe('toRomeDay', () => {
+  it('turns a timestamp into its Europe/Rome day and lets a day pass', () => {
+    expect(toRomeDay('2026-12-30T23:30:00Z')).toBe('2026-12-31');
+    expect(toRomeDay('2026-12-30T10:00:00Z')).toBe('2026-12-30');
+    expect(toRomeDay('2026-12-30')).toBe('2026-12-30');
+    expect(toRomeDay('nope')).toBe('');
+  });
+});
 
 describe('actualDay (B-083)', () => {
   it('reads YYYY-MM-DD as the local calendar day at local midnight', () => {
