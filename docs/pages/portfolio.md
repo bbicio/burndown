@@ -218,7 +218,7 @@ Spec `docs/superpowers/specs/2026-12-30-smartsheet-c1-create-link-design.md`, ro
 
 ## Sold, Spent and Variance from the tasks (2026-12-30, portfolio-sold-from-tasks)
 
-- Cards and rows take Sold, Spent and Variance from `projectMoney()` (`js/lib/portfolio-calc.js`), the definition the project Dashboard's Budget tile and the Program Dashboard use: Sold = Σ sold hours × rate of the billable tasks, Spent = Σ hours × rate of the billable actuals, with no limit on months or dates. No phasing and no proposal fee is read.
+- Cards and rows take Sold, Spent and Variance from `projectMoney()` (`js/lib/portfolio-calc.js`), the definition the project Dashboard's Budget tile and the Program Dashboard use: Sold = Σ sold hours × rate of the billable tasks, Spent = Σ hours × rate of the billable actuals, with no limit on months or dates. These three figures read no phasing and no proposal fee.
 - `cardData(cfg)` returns `{ hasData, hasDuration, hasBudget, totalSold, totalSpent, totalVar, budgetBadgeHtml }`; `hasBudget` is `totalSold > 0`. Sold reads `—` without `hasBudget` and no longer depends on the project having dates; Spent reads `—` without actuals; Variance shows when `hasBudget && hasData`. The bar is `cardSpentPct(card)` = `spentPercent(totalSpent, totalSold)`, `No budget` without sold.
 - `programSummary(cfgs)` returns `{ grandSold, grandSpent, grandVar, hasBudget, currency }` from `sumProjectMoney()`: a child without sold hours still adds its spend, as in `programTotals` of the Program Dashboard, so the program card and the dashboard's Budget tile show the same totals. Sold and Variance read `—` without `hasBudget`.
 - The Summary table (`pinnedSummary`) and the burndown's planned line still read the phasing; `budgetBadgeHtml` is unchanged.

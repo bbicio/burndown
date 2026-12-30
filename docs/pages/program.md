@@ -14,8 +14,8 @@ Spec: `docs/superpowers/specs/2026-10-08-program-dashboard-design.md`. Plan:
 
 - **New page, not a third Portfolio view** (D1) — explicit user request.
 - **No new backend** (D2) — every number is computed client-side from `config.projects` (already
-  visibility-filtered by the API), `timesheetData` and `projectMoney()`, the same inputs
-  `portfolio.html` already uses. `GET /api/reporting/programs/:id`, proposed in the raw brief, was
+  visibility-filtered by the API) and `timesheetData`, the same inputs `portfolio.html` already
+  uses, through the same `projectMoney()`. `GET /api/reporting/programs/:id`, proposed in the raw brief, was
   never built — see `api/src/routes/reporting.js`'s own dead-code comments (D13) for why a server
   endpoint for this kind of number was already a bad idea before this cycle.
 - **`Sold` = Σ task budget** (`soldHours × hourlyRate` of the billable tasks), from `projectMoney()`
