@@ -405,6 +405,17 @@
             <div class="pb-amount-value">{{ formatMoney(potState.view.total, 'EUR', currencies) }}</div>
           </div>
           <div class="pb-pot-box">
+            <div class="pb-label">PIPELINE (ALL STAGES)</div>
+            <div class="pb-amount-value">{{ formatMoney(potState.view.pipeline, 'EUR', currencies) }}</div>
+            <div class="pb-amount-eur">all stages</div>
+          </div>
+          <div class="pb-pot-box">
+            <div class="pb-label">WEIGHTED</div>
+            <div v-if="potState.view.weighted === null" class="pb-amount-value" title="Stage weights not available">—</div>
+            <div v-else class="pb-amount-value">{{ formatMoney(potState.view.weighted, 'EUR', currencies) }}</div>
+            <div class="pb-amount-eur">at today's weights</div>
+          </div>
+          <div class="pb-pot-box">
             <div class="pb-label">{{ potState.view.gap.over ? 'OVER TARGET' : 'GAP TO TARGET' }}</div>
             <div class="pb-amount-value" :class="{ 'pb-pot-over': potState.view.gap.over }">{{ potState.view.gap.over ? '+ ' : '' }}{{ formatMoney(potState.view.gap.value, 'EUR', currencies) }}</div>
             <div class="pb-amount-eur">{{ Math.round(potState.view.gap.pctOfTarget) }}% of target</div>
@@ -512,7 +523,7 @@
 <script defer src="js/roles.js?v=2"></script>
 <script type="module" src="js/lib/cfg-parse.js?v=1"></script>
 <script type="module" src="js/lib/costgrid-calc.js?v=18"></script>
-<script type="module" src="js/lib/pipeline-calc.js?v=7"></script>
+<script type="module" src="js/lib/pipeline-calc.js?v=8"></script>
 <script type="module" src="js/lib/dates.js?v=9"></script>
 <script type="module" src="js/lib/pipeline-year.js?v=1"></script>
 <script type="module" src="js/lib/cg-draft.js?v=1"></script>
@@ -528,7 +539,7 @@
 
 <script type="module" src="js/pages/pipeline-overrides.js?v=1"></script>
 
-<script src="js/pages/pipeline.js?v=2"></script>
+<script src="js/pages/pipeline.js?v=3"></script>
 
 </body>
 </html>

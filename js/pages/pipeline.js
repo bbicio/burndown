@@ -52,6 +52,7 @@ Vue.createApp({
       currencies: [],
       formatMoney: window.formatMoney,
       potState: null,
+      stageWeights: null, // { sip, expected, anticipated, committed }; null until read
       clientGroups: [],
       filterSearch: '',
       filterOwnerIds: [],
@@ -419,11 +420,17 @@ Vue.createApp({
       const targetName = group ? group.name : getClientName(clientId);
 
       try {
-        const summary = await Api.pots.summary(params);
+        // The stage weights are read once per page; a failed read leaves them null and the next opening retries.
+        // A weights failure never turns the POT tab into an error.
+        const weightsRead = this.stageWeights
+          ? Promise.resolve(this.stageWeights)
+          : Promise.resolve().then(() => Api.stageWeights.get()).catch(() => null);
+        const [summary, weights] = await Promise.all([Api.pots.summary(params), weightsRead]);
+        if (weights) this.stageWeights = weights;
         // A newer openDetailPanel() may have replaced the selection while the request was in flight.
         if (isStale()) return;
         if (!summary.pot) { this.potState = { kind: 'noTarget', targetName, year }; return; }
-        this.potState = { kind: 'ok', targetName, year, view: pbPotView(summary) };
+        this.potState = { kind: 'ok', targetName, year, view: pbPotView(summary, this.stageWeights) };
       } catch (e) {
         if (isStale()) return;
         this.potState = { kind: 'error' };

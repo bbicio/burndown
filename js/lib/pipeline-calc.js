@@ -3,6 +3,8 @@
 // zero DOM/global dependencies and can be unit-tested in isolation — same pattern as
 // js/lib/portfolio-calc.js's computeKpis(data, cfg, billableData, billableTasks, findRate, today).
 
+import { pipelineTotals } from './pipeline-weights.js?v=1';
+
 // Price-bracket boundaries for the pipeline board's filter bar. Lower bound inclusive,
 // upper bound exclusive — a value exactly at a boundary falls into the higher bucket.
 const PB_PRICE_BUCKETS = [
@@ -264,7 +266,8 @@ function pbNum(x) {
 }
 
 // View model of the POT tab from GET /api/pots/summary.
-export function pbPotView(summary) {
+// weights ({ sip, expected, anticipated, committed } or null) give `weighted`; null without them.
+export function pbPotView(summary, weights) {
   const s = summary || {};
   const target = pbNum(s.pot && s.pot.amount);
   const c = pbNum(s.committed_total);
@@ -291,7 +294,10 @@ export function pbPotView(summary) {
     value: pbNum(p.value),
   }));
   const pick = stages => rows.filter(r => stages.includes(r.stage)).sort((x, y) => y.value - x.value);
+  const pt = pipelineTotals({ SIP: sip, Expected: e, Anticipated: a, Committed: c }, weights);
   return {
+    pipeline: pt.total,
+    weighted: pt.weighted,
     pct: pctOf(total),
     segments,
     targetPos: scale > 0 ? target / scale * 100 : 0,

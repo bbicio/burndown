@@ -1533,7 +1533,8 @@ async function testStageWeights() {
     // SW-05
     const plain = await getPlainUserCookie();
     if (plain) {
-      ok((await api('GET', path, null, plain)).status === 403, 'SW-05 GET as a plain user → 403');
+      const gp = await api('GET', path, null, plain);
+      ok(gp.status === 200 && keys.every(k => Number.isInteger(gp.data?.[k])), 'SW-05 GET as a plain user → 200 with the four weights');
       ok((await api('PUT', path, { ...next, version: current.version }, plain)).status === 403, 'SW-05 PUT as a plain user → 403');
     } else fail('SW-05 setup: no plain-user session');
   } finally {

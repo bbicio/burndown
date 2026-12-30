@@ -75,9 +75,9 @@
     .mdp-card-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--card-head-pad); }
     .mdp-card-title { font-size: 15px; font-weight: var(--weight-bold); color: var(--brand-navy); margin: 0; flex: 1 1 auto; }
     .mdp-summary { padding: var(--card-pad); }
-    .mdp-sum-grid { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3fr) minmax(150px, 1fr); gap: var(--space-5); align-items: center; }
-    .mdp-sum-grid.is-empty { display: none; }
-    .mdp-sum-gap { text-align: right; }
+    .mdp-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-bottom: var(--space-4); }
+    .mdp-kpi { min-width: 0; }
+    .mdp-kpi .mdp-muted.is-over { color: var(--color-success-text); }
     .mdp-eyebrow { font-size: 10px; font-weight: var(--weight-bold); text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
     .mdp-big { font-size: var(--text-2xl); font-weight: var(--weight-bold); color: var(--brand-navy); line-height: 1.2; }
     .mdp-big.is-over { color: var(--color-success-text); }
@@ -92,13 +92,15 @@
     .mdp-seg-e { background: color-mix(in srgb, var(--pipeline-expected-color) 55%, var(--surface-white)); }
     .mdp-seg-s { background: repeating-linear-gradient(45deg, var(--pipeline-sip-color) 0 2px, var(--pipeline-sip-bg) 2px 5px); }
     .mdp-tick { position: absolute; top: 12px; bottom: -3px; width: 2px; background: var(--brand-navy); }
-    .mdp-tick-label { position: absolute; top: -14px; right: -14px; font-size: 11px; font-weight: var(--weight-bold); color: var(--brand-navy); }
+    .mdp-tick-label { position: absolute; top: -14px; right: -14px; font-size: 11px; font-weight: var(--weight-bold); color: var(--brand-navy); white-space: nowrap; }
+    .mdp-tick-target { background: var(--brand-magenta); }
+    .mdp-tick-target .mdp-tick-label { top: auto; bottom: -16px; right: -14px; color: var(--brand-magenta); }
+    .mdp-sum-progress .mdp-track { padding-bottom: 16px; margin-bottom: 20px; }
     .mdp-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
     .mdp-legend b { color: var(--brand-navy); margin-left: 4px; }
     .mdp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
     .mdp-callout { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--surface-light); border-radius: var(--radius-sm); font-size: 11.5px; color: var(--text-muted); }
     .mdp-stage-block { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-light); }
-    .mdp-sum-grid.is-empty + .mdp-stage-block { margin-top: 0; padding-top: 0; border-top: 0; }
     .mdp-stage-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-2); }
     .mdp-stage-tile { border-radius: var(--radius-md); padding: var(--space-3); }
     .mdp-stage-tile.is-zero { opacity: .6; }
@@ -132,8 +134,7 @@
     .mdp-text-input:focus { outline: 0; border-color: var(--brand-magenta); box-shadow: 0 0 0 3px var(--focus-ring); }
     .mdp-outside { display: flex; align-items: flex-start; gap: var(--space-2); }
     @media (max-width: 1023.98px) {
-      .mdp-sum-grid { grid-template-columns: 1fr; }
-      .mdp-sum-gap { text-align: left; }
+      .mdp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .mdp-stage-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
@@ -268,16 +269,30 @@
     .mdp-pcard-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-4); border-top: 1px solid var(--border-light); }
     .mdp-pot-card-m { padding: var(--space-3) var(--space-4); }
     .mdp-pot-card-m .mdp-pcard-top, .mdp-pot-card-m .mdp-pcard-body { padding-left: 0; padding-right: 0; }
+    .mdp-pot-table td.is-num { white-space: nowrap; }
+    @media (min-width: 1280px) and (max-width: 1599.98px) {
+      .mdp-list-table th, .mdp-list-table td, .mdp-pot-table th, .mdp-pot-table td { padding-left: var(--space-2); padding-right: var(--space-2); }
+      .mdp-list-table .mdp-ach, .mdp-pot-table .mdp-ach { min-width: 120px; }
+      .mdp-list-table .mdp-bar, .mdp-pot-table .mdp-bar { min-width: 90px; }
+      .mdp-pot-table .mdp-name-cell { max-width: 220px; }
+      .mdp-col-pots, .mdp-col-ca { display: none; }
+    }
     .mdp-act-wide { display: inline-flex; }
+    .mdp-wt-inline, .mdp-pot-wt-inline { display: none; }
     @media (max-width: 1279.98px) {
-      .mdp-col-pot, .mdp-act-wide { display: none; }
+      .mdp-col-pot, .mdp-col-wt, .mdp-pot-col-wt, .mdp-act-wide { display: none; }
+      .mdp-wt-inline, .mdp-pot-wt-inline { display: block; }
       .mdp-pot-inline { display: block; }
+      .mdp-menu-narrow { display: list-item; }
+    }
+    @media (min-width: 1280px) and (max-width: 1439.98px) {
+      .mdp-col-pot, .mdp-col-wt, .mdp-act-wide { display: none; }
+      .mdp-wt-inline, .mdp-pot-inline { display: block; }
       .mdp-menu-narrow { display: list-item; }
     }
     @media (min-width: 1024px) and (max-width: 1279.98px) {
       .mdp-col-pots, .mdp-col-ca { display: none; }
-      .mdp-sum-grid { grid-template-columns: 1fr; gap: var(--space-3); }
-      .mdp-sum-gap { text-align: left; }
+      .mdp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
       .mdp-stage-tiles { display: flex; overflow-x: auto; }
       .mdp-stage-tile { flex: 0 0 150px; }
       .mdp-phasing-btn { display: none; }
@@ -327,7 +342,7 @@
       .mdp-dr-bar .btn { min-height: 46px; width: 100%; }
       .mdp-dr-tiles { gap: var(--space-2); }
       .mdp-title { font-size: 20px; }
-      .mdp-sum-grid { gap: var(--space-3); }
+      .mdp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -395,6 +410,8 @@
                 <th>Visibility</th>
                 <th class="is-num">Pipeline target</th>
                 <th class="is-num mdp-col-pot">POT target</th>
+                <th class="is-num">Pipeline</th>
+                <th class="is-num mdp-col-wt">Weighted</th>
                 <th>Achievement · C + A</th>
                 <th class="is-num mdp-col-pots">POTs</th>
                 <th></th>
@@ -426,6 +443,16 @@
                 </td>
                 <td class="is-num fw-semibold mdp-col-pot">
                   {{ +(yearTotals[py.year] || {}).pot_total > 0 ? formatMoney(yearTotals[py.year].pot_total, 'EUR', activeCurrencies) : '—' }}
+                </td>
+                <td class="is-num fw-semibold">
+                  {{ formatMoney(figures(yearStageTotals(py.year)).total, 'EUR', activeCurrencies) }}
+                  <span class="mdp-sub mdp-wt-inline">Weighted
+                    <span v-if="figures(yearStageTotals(py.year)).weighted != null">{{ weightedText(figures(yearStageTotals(py.year)).weighted) }}</span>
+                    <span v-else title="Stage weights not available">—</span></span>
+                </td>
+                <td class="is-num mdp-col-wt">
+                  <span v-if="figures(yearStageTotals(py.year)).weighted != null">{{ weightedText(figures(yearStageTotals(py.year)).weighted) }}</span>
+                  <span v-else title="Stage weights not available">—</span>
                 </td>
                 <td>
                   <template v-if="+(yearTotals[py.year] || {}).pot_total > 0">
@@ -467,7 +494,7 @@
                   </span>
                 </td>
               </tr>
-              <tr class="mdp-inline-row" v-if="(tf.show && tf.yearId === py.id) || hist.yearId === py.id"><td colspan="7">
+              <tr class="mdp-inline-row" v-if="(tf.show && tf.yearId === py.id) || hist.yearId === py.id"><td colspan="9">
 <div class="mdp-tpanel mdp-tform-panel" v-if="tf.show && tf.yearId === py.id" role="group" :aria-label="'Edit pipeline target, Pipeline ' + py.year">
   <div class="mdp-tform">
     <label class="mdp-field">
@@ -706,41 +733,60 @@
 
       <!-- Summary card -->
       <section class="mdp-card mdp-summary">
-        <div class="mdp-sum-grid" :class="{ 'is-empty': !pots.length }">
-          <div class="mdp-sum-target" v-if="pots.length">
-            <div class="mdp-eyebrow">Total POT target</div>
-            <div class="mdp-big">{{ formatMoney(potTotal, 'EUR', activeCurrencies) }}</div>
-            <div class="mdp-muted">{{ pots.length }} {{ pots.length === 1 ? 'POT' : 'POTs' }}</div>
+        <div class="mdp-kpis">
+          <div class="mdp-kpi">
+            <div class="mdp-eyebrow">Pipeline target</div>
+            <template v-if="summaryKpis.pipelineTarget.amount != null">
+              <div class="mdp-big">{{ formatMoney(summaryKpis.pipelineTarget.amount, 'EUR', activeCurrencies) }}</div>
+              <div class="mdp-muted" :class="{ 'is-over': summaryKpis.pipelineTarget.over > 0 }">{{ summaryKpis.pipelineTarget.over > 0 ? 'Over target ' + formatMoney(summaryKpis.pipelineTarget.over, 'EUR', activeCurrencies) : 'Gap ' + formatMoney(summaryKpis.pipelineTarget.gap, 'EUR', activeCurrencies) }}<template v-if="summaryKpis.pipelineTarget.pct != null"> · {{ summaryKpis.pipelineTarget.pct }}%</template></div>
+            </template>
+            <template v-else>
+              <div class="mdp-big">—</div>
+              <button type="button" class="mdp-link mdp-gap-link" @click="openTargetFromSummary()">Set target</button>
+            </template>
           </div>
-          <div class="mdp-sum-progress" v-if="pots.length">
-            <div class="mdp-sum-line">
-              <span class="mdp-eyebrow">Committed + Anticipated</span>
-              <span class="mdp-med">{{ formatMoney(caTotal, 'EUR', activeCurrencies) }}</span>
-              <span class="mdp-muted" v-if="achievement(caTotal, potTotal) != null">{{ achievement(caTotal, potTotal) }}% of target</span>
+          <div class="mdp-kpi">
+            <div class="mdp-eyebrow">POT total</div>
+            <div class="mdp-big">{{ summaryKpis.potTotal.amount != null ? formatMoney(summaryKpis.potTotal.amount, 'EUR', activeCurrencies) : '—' }}</div>
+            <div class="mdp-muted" :class="{ 'is-over': summaryKpis.potTotal.over > 0 }">
+              <template v-if="summaryKpis.potTotal.amount != null">{{ summaryKpis.potTotal.count }} {{ summaryKpis.potTotal.count === 1 ? 'POT' : 'POTs' }} · {{ summaryKpis.potTotal.over > 0 ? 'Over target ' + formatMoney(summaryKpis.potTotal.over, 'EUR', activeCurrencies) : 'Gap ' + formatMoney(summaryKpis.potTotal.gap, 'EUR', activeCurrencies) }}<template v-if="summaryKpis.potTotal.pct != null"> · {{ summaryKpis.potTotal.pct }}%</template></template>
+              <template v-else>Gap —</template>
             </div>
-            <div class="mdp-track">
-              <div class="mdp-bar mdp-bar-big">
-                <span class="mdp-seg mdp-seg-c" :style="{ width: scalePct(stageTotal('Committed')) + '%' }"></span>
-                <span class="mdp-seg mdp-seg-a" :style="{ width: scalePct(stageTotal('Anticipated')) + '%' }"></span>
-                <span class="mdp-seg mdp-seg-e" :style="{ width: scalePct(stageTotal('Expected')) + '%' }"></span>
-                <span class="mdp-seg mdp-seg-s" :style="{ width: scalePct(stageTotal('SIP')) + '%' }"></span>
-              </div>
-              <span class="mdp-tick" :style="{ left: scalePct(potTotal) + '%' }"><span class="mdp-tick-label">Target</span></span>
-            </div>
-            <div class="mdp-legend">
-              <span><i class="mdp-dot mdp-seg-c"></i>Committed <b>{{ formatMoney(stageTotal('Committed'), 'EUR', activeCurrencies) }}</b></span>
-              <span><i class="mdp-dot mdp-seg-a"></i>Anticipated <b>{{ formatMoney(stageTotal('Anticipated'), 'EUR', activeCurrencies) }}</b></span>
-              <span><i class="mdp-dot mdp-seg-e"></i>Expected <b>{{ formatMoney(stageTotal('Expected'), 'EUR', activeCurrencies) }}</b></span>
-              <span><i class="mdp-dot mdp-seg-s"></i>SIP <b>{{ formatMoney(stageTotal('SIP'), 'EUR', activeCurrencies) }}</b></span>
-            </div>
-            <div class="mdp-callout">Progress and gap to target count Committed + Anticipated only. SIP and Expected are shown as upcoming pipeline.</div>
           </div>
-          <div class="mdp-sum-gap" v-if="pots.length">
-            <div class="mdp-eyebrow">{{ gapInfo.over > 0 ? 'Over target' : 'Gap to target' }}</div>
-            <div class="mdp-big" :class="{ 'is-over': gapInfo.over > 0 }">{{ formatMoney(gapInfo.over > 0 ? gapInfo.over : gapInfo.gap, 'EUR', activeCurrencies) }}</div>
-            <div class="mdp-muted" v-if="achievement(caTotal, potTotal) != null">{{ gapInfo.over > 0 ? achievement(caTotal, potTotal) - 100 : 100 - achievement(caTotal, potTotal) }}% of target</div>
-            <div class="mdp-caption">Target − (C + A)</div>
+          <div class="mdp-kpi">
+            <div class="mdp-eyebrow">Pipeline</div>
+            <div class="mdp-big">{{ formatMoney(summaryKpis.pipeline, 'EUR', activeCurrencies) }}</div>
+            <div class="mdp-muted">all stages</div>
           </div>
+          <div class="mdp-kpi">
+            <div class="mdp-eyebrow">Weighted</div>
+            <div class="mdp-big"><span v-if="summaryKpis.weighted == null" title="Stage weights not available">—</span><template v-else>{{ weightedText(summaryKpis.weighted) }}</template></div>
+            <div class="mdp-muted">at today's weights</div>
+          </div>
+          <div class="mdp-kpi">
+            <div class="mdp-eyebrow">Committed + Anticipated</div>
+            <div class="mdp-big">{{ formatMoney(summaryKpis.ca, 'EUR', activeCurrencies) }}</div>
+            <div class="mdp-muted">{{ summaryKpis.pipelineTarget.pct != null ? summaryKpis.pipelineTarget.pct + '% of Pipeline target' : '— of Pipeline target' }} · {{ summaryKpis.potTotal.pct != null ? summaryKpis.potTotal.pct + '% of POT total' : '— of POT total' }}</div>
+          </div>
+        </div>
+        <div class="mdp-sum-progress">
+          <div class="mdp-track">
+            <div class="mdp-bar mdp-bar-big">
+              <span class="mdp-seg mdp-seg-c" :style="{ width: scalePct(stageTotal('Committed')) + '%' }"></span>
+              <span class="mdp-seg mdp-seg-a" :style="{ width: scalePct(stageTotal('Anticipated')) + '%' }"></span>
+              <span class="mdp-seg mdp-seg-e" :style="{ width: scalePct(stageTotal('Expected')) + '%' }"></span>
+              <span class="mdp-seg mdp-seg-s" :style="{ width: scalePct(stageTotal('SIP')) + '%' }"></span>
+            </div>
+            <span class="mdp-tick" v-if="summaryKpis.potTotal.amount != null" :style="{ left: scalePct(summaryKpis.potTotal.amount) + '%' }"><span class="mdp-tick-label">POT total</span></span>
+            <span class="mdp-tick mdp-tick-target" v-if="summaryKpis.pipelineTarget.amount != null" :style="{ left: scalePct(summaryKpis.pipelineTarget.amount) + '%' }"><span class="mdp-tick-label">Pipeline target</span></span>
+          </div>
+          <div class="mdp-legend">
+            <span><i class="mdp-dot mdp-seg-c"></i>Committed <b>{{ formatMoney(stageTotal('Committed'), 'EUR', activeCurrencies) }}</b></span>
+            <span><i class="mdp-dot mdp-seg-a"></i>Anticipated <b>{{ formatMoney(stageTotal('Anticipated'), 'EUR', activeCurrencies) }}</b></span>
+            <span><i class="mdp-dot mdp-seg-e"></i>Expected <b>{{ formatMoney(stageTotal('Expected'), 'EUR', activeCurrencies) }}</b></span>
+            <span><i class="mdp-dot mdp-seg-s"></i>SIP <b>{{ formatMoney(stageTotal('SIP'), 'EUR', activeCurrencies) }}</b></span>
+          </div>
+          <div class="mdp-callout">Progress and gaps count Committed + Anticipated only. Pipeline and Weighted include SIP and Expected.</div>
         </div>
         <div class="mdp-stage-block">
           <div class="mdp-eyebrow">Whole pipeline by stage · all clients</div>
@@ -768,6 +814,8 @@
               <th class="is-num">Target</th>
               <th class="is-num mdp-col-ca">Committed</th>
               <th class="is-num mdp-col-ca">Anticipated</th>
+              <th class="is-num">Pipeline</th>
+              <th class="is-num mdp-pot-col-wt">Weighted</th>
               <th>Achievement · C + A</th>
               <th></th>
             </tr>
@@ -785,6 +833,16 @@
                 <td class="is-num fw-semibold">{{ formatMoney(pot.amount, 'EUR', activeCurrencies) }}</td>
                 <td class="is-num mdp-c mdp-col-ca">{{ formatMoney(+pot.committed_total || 0, 'EUR', activeCurrencies) }}</td>
                 <td class="is-num mdp-a mdp-col-ca">{{ formatMoney(+pot.anticipated_total || 0, 'EUR', activeCurrencies) }}</td>
+                <td class="is-num">
+                  {{ formatMoney(figures(potStageTotals(pot)).total, 'EUR', activeCurrencies) }}
+                  <span class="mdp-sub mdp-pot-wt-inline">Weighted
+                    <span v-if="figures(potStageTotals(pot)).weighted != null">{{ weightedText(figures(potStageTotals(pot)).weighted) }}</span>
+                    <span v-else title="Stage weights not available">—</span></span>
+                </td>
+                <td class="is-num mdp-pot-col-wt">
+                  <span v-if="figures(potStageTotals(pot)).weighted != null">{{ weightedText(figures(potStageTotals(pot)).weighted) }}</span>
+                  <span v-else title="Stage weights not available">—</span>
+                </td>
                 <td>
                   <div class="mdp-ach">
                     <div class="mdp-bar">
@@ -1001,6 +1059,17 @@
 
         <div class="mdp-dr-tiles">
           <div class="mdp-dr-tile">
+            <div class="mdp-eyebrow">Pipeline</div>
+            <div class="mdp-med">{{ formatMoney(figures(potStageTotals(drawerState.data)).total, 'EUR', activeCurrencies) }}</div>
+          </div>
+          <div class="mdp-dr-tile">
+            <div class="mdp-eyebrow">Weighted</div>
+            <div class="mdp-med">
+              <span v-if="figures(potStageTotals(drawerState.data)).weighted != null">{{ weightedText(figures(potStageTotals(drawerState.data)).weighted) }}</span>
+              <span v-else title="Stage weights not available">—</span>
+            </div>
+          </div>
+          <div class="mdp-dr-tile">
             <div class="mdp-eyebrow" style="color:var(--pipeline-committed-color)">Committed</div>
             <div class="mdp-med">{{ formatMoney(drawerState.data.committed_total || 0, 'EUR', activeCurrencies) }}</div>
           </div>
@@ -1168,6 +1237,7 @@
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=26"></script>
 
-<script type="module" src="js/pages/master-pipelines.js?v=5"></script>
+<script type="module" src="js/lib/pipeline-weights.js?v=1"></script>
+<script type="module" src="js/pages/master-pipelines.js?v=6"></script>
 </body>
 </html>

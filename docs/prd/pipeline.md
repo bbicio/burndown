@@ -81,7 +81,7 @@ The detail panel's **POT** tab (2026-10-07) compares the offer's client (or clie
 
 - the percentage of the target reached by **Committed + Anticipated** (it can exceed 100%);
 - a bar split into Committed, Anticipated, Expected and SIP (SIP striped) with a "Target" mark, and a legend with each amount; only Committed + Anticipated count toward progress and gap — SIP and Expected are shown as upcoming pipeline;
-- four figures: Committed and Anticipated (each with % of target), Total (C+A), and **Gap to target** — or **Over target** in green once the target is exceeded;
+- figures: Committed and Anticipated (each with % of target), Total (C+A), **Pipeline (all stages)**, **Weighted** (at today's stage weights; "—" when they cannot be read) and **Gap to target** — or **Over target** in green once the target is exceeded;
 - **Contributing proposals** (Committed and Anticipated) and **Other proposals · not in total** (SIP and Expected, greyed), each with client, year, stage and amount. These lists include every proposal of the target, also those not shared with you, so their rows cannot be opened.
 
 When there is nothing to compare, the tab says so: Draft versions don't count toward the POT; an offer without a client has no POT; a client without a target for that year shows "No POT target for … in …".

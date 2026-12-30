@@ -87,9 +87,29 @@ window.__cfgApp = Vue.createApp({
     potTotal() { return this.pots.reduce((s, p) => s + Number(p.amount || 0), 0); },
     caTotal() { return this.stageTotal('Committed') + this.stageTotal('Anticipated'); },
     gapInfo() { return window.gapToTarget(this.potTotal, this.caTotal); },
+    // The year's stage totals from every proposal of the year (pipeline-summary), Canceled excluded.
+    summaryStageTotals() {
+      return { SIP: this.stageTotal('SIP'), Expected: this.stageTotal('Expected'), Anticipated: this.stageTotal('Anticipated'), Committed: this.stageTotal('Committed') };
+    },
+    // The five figures of the Pipeline YYYY summary; gaps and percentages count Committed + Anticipated only.
+    summaryKpis() {
+      const ca = this.caTotal;
+      const target = this.activePipeline && this.activePipeline.target ? Number(this.activePipeline.target.amount) : null;
+      const hasPots = this.pots.length > 0;
+      const f = this.figures(this.summaryStageTotals);
+      const part = (amount) => (amount == null ? { amount: null, gap: null, over: null, pct: null }
+        : { amount, ...window.gapToTarget(amount, ca), pct: window.achievement(ca, amount) });
+      return {
+        pipelineTarget: part(target),
+        potTotal: { ...part(hasPots ? this.potTotal : null), count: this.pots.length },
+        pipeline: f.total,
+        weighted: f.weighted,
+        ca,
+      };
+    },
     scaleMax() {
-      const all = this.stageTotal('Committed') + this.stageTotal('Anticipated') + this.stageTotal('Expected') + this.stageTotal('SIP');
-      return Math.max(this.potTotal, all) || 1;
+      const k = this.summaryKpis;
+      return Math.max(k.pipelineTarget.amount || 0, k.potTotal.amount || 0, k.pipeline) || 1;
     },
     stageTiles() {
       return ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled'].map(pipeline => {
@@ -210,7 +230,7 @@ window.__cfgApp = Vue.createApp({
       const row = this.pipelineSummary.find(r => r.pipeline === stage);
       return row ? +row.total || 0 : 0;
     },
-    // Position / width on the summary bar, scaled on max(target, C + A + E + SIP).
+    // Position / width on the summary bar, scaled on max(Pipeline target, POT total, full pipeline).
     scalePct(amount) { return Math.min(100, (Number(amount) || 0) / this.scaleMax * 100); },
     potName(pot) { return pot.special_label || pot.client_group_name || pot.client_name || '—'; },
     potKind(pot) { return pot.special_label ? 'General' : pot.client_group_id ? 'Group' : 'Client'; },
@@ -348,6 +368,21 @@ window.__cfgApp = Vue.createApp({
       catch (e) { this.sw.error = e.message || 'Failed to load the stage weights.'; this.sw.reloadable = true; }
     },
     async reloadWeights() { await this.loadWeights(); },
+    // Pipeline (all stages) and Weighted (at the stored weights) of a set of stage totals; weighted is null while the weights are not loaded.
+    figures(stageTotals) {
+      return window.pipelineTotals(stageTotals, this.sw.stored);
+    },
+    weightedText(v) {
+      return v == null ? '—' : window.formatMoney(v, 'EUR', this.activeCurrencies);
+    },
+    yearStageTotals(year) {
+      const t = this.yearTotals[year] || {};
+      return { SIP: +t.sip_total || 0, Expected: +t.expected_total || 0, Anticipated: +t.anticipated_total || 0, Committed: +t.committed_total || 0 };
+    },
+    potStageTotals(pot) {
+      const t = pot || {};
+      return { SIP: +t.sip_total || 0, Expected: +t.expected_total || 0, Anticipated: +t.anticipated_total || 0, Committed: +t.committed_total || 0 };
+    },
     startEditWeights() { this.sw.editing = true; this.sw.error = ''; },
     cancelEditWeights() { this.adoptWeights(this.sw.stored); },
     askSaveWeights() {
@@ -379,6 +414,13 @@ window.__cfgApp = Vue.createApp({
       this.closeHistory();
       this.todayLocal = window.todayLocal();
       this.tf = { show: true, yearId: py.id, amountText: '', stored: null, reason: '', effectiveDate: this.todayLocal, error: null, loading: false };
+    },
+    // The summary's "Set target": the form lives on the list, so read the year before leaving the level.
+    openTargetFromSummary() {
+      const py = this.activePipeline;
+      if (!py) return;
+      this.go({});
+      this.openTargetForm(py);
     },
     closeTargetForm() { this.tf.show = false; this.tf.yearId = null; this.tf.error = null; },
     onTfAmountFocus() {
