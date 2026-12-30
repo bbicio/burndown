@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { projectMoney, computeKpis, computeBurndownPoints, todayIndex, remainingAsOf, buildSummaryCols, normalizeGroupEntries, entryMatchesRow, commonCurrency, buildPortfolioRows, spentPercent, spentBarState, programAtRisk, readLayoutPreference, columnsForWidth, resolveExpandedProgramId, syncExpansionOnLayoutChange, toggleCardExpansion } from './portfolio-calc.js';
+import { projectMoney, sumProjectMoney, computeKpis, computeBurndownPoints, todayIndex, remainingAsOf, buildSummaryCols, normalizeGroupEntries, entryMatchesRow, commonCurrency, buildPortfolioRows, spentPercent, spentBarState, programAtRisk, readLayoutPreference, columnsForWidth, resolveExpandedProgramId, syncExpansionOnLayoutChange, toggleCardExpansion } from './portfolio-calc.js';
 
 describe('commonCurrency', () => {
   it('returns the currency code shared by all the projects', () => {
@@ -711,5 +711,22 @@ describe('projectMoney', () => {
     const m = projectMoney(cfg, rows, deps);
     expect(k.feesOnly).toBe(m.soldMoney);
     expect(k.consumedEur).toBe(m.spentMoney);
+  });
+});
+
+describe('programSummary rule (sumProjectMoney)', () => {
+  it('adds the spend of a child without sold money to the program, sold stays the sum of the others', () => {
+    const r = sumProjectMoney([
+      { soldMoney: 0, spentMoney: 50 },
+      { soldMoney: 1000, spentMoney: 250 },
+    ]);
+    expect(r).toEqual({ soldMoney: 1000, spentMoney: 300, hasBudget: true });
+  });
+  it('has no budget when no child sells anything, but still sums the spend', () => {
+    expect(sumProjectMoney([{ soldMoney: 0, spentMoney: 20 }, { soldMoney: 0, spentMoney: 30 }]))
+      .toEqual({ soldMoney: 0, spentMoney: 50, hasBudget: false });
+  });
+  it('is zero for an empty program', () => {
+    expect(sumProjectMoney([])).toEqual({ soldMoney: 0, spentMoney: 0, hasBudget: false });
   });
 });

@@ -472,3 +472,30 @@ describe('Breakdown v2 — tablet and smartphone', () => {
     expect(html).toContain(`this._phoneMq.removeEventListener('change', this._phoneMqHandler)`);
   });
 });
+
+describe('portfolio sold, spent and variance come from the tasks (projectMoney)', () => {
+  const page = read('js/pages/portfolio.js');
+  const fnBody = name => {
+    const i = page.indexOf(`\n      ${name}(`);
+    return page.slice(i, page.indexOf('\n      },', i));
+  };
+  it('the template no longer reads the phasing fields', () => {
+    expect(html).not.toContain('totalPhasing');
+    expect(html).not.toMatch(/\bhasPhasing\b/);
+    expect(html).not.toMatch(/stats\??\.grandEst/); // pinnedSummary keeps its own grandEst (phasing)
+  });
+  it('the project Sold cells do not depend on the project having dates (Review Focus 5)', () => {
+    const soldCells = html.split(/\r?\n/).filter(l => /pf-metric-label">Sold|class="pf-list-sold"/.test(l) && /card/.test(l));
+    expect(soldCells.length).toBeGreaterThanOrEqual(3);
+    soldCells.forEach(l => expect(l).not.toContain('hasDuration'));
+  });
+  it('cardData and programSummary call projectMoney, cardSpentPct reads totalSold', () => {
+    expect(fnBody('cardData')).toContain('projectMoney(');
+    expect(fnBody('programSummary')).toContain('projectMoney(');
+    expect(fnBody('programSummary')).toContain('sumProjectMoney(');
+    expect(fnBody('cardSpentPct')).toContain('totalSold');
+  });
+  it('pinnedSummary still reads the phasing', () => {
+    expect(fnBody('pinnedSummary')).toContain('phasing');
+  });
+});

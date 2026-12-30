@@ -15,6 +15,15 @@ export function projectMoney(cfg, rows, { billableTasks, billableData, findRate 
   return { soldMoney, spentMoney, hasBudget: soldMoney > 0 };
 }
 
+// A program's amounts: the sum of its children's projectMoney results. A child without sold money
+// still brings its spend (the same rule as program-calc.js's programTotals), so the portfolio's
+// program card and the Program Dashboard show the same totals.
+export function sumProjectMoney(list) {
+  const soldMoney = list.reduce((s, m) => s + m.soldMoney, 0);
+  const spentMoney = list.reduce((s, m) => s + m.spentMoney, 0);
+  return { soldMoney, spentMoney, hasBudget: soldMoney > 0 };
+}
+
 // `today` (optional, B-080): futureHours = the billable hours dated after it, which the Hours tile
 // counts and the burndown's Today pill does not; null without `today`.
 export function computeKpis(data, cfg, billableData, billableTasks, findRate, today = null) {
@@ -342,6 +351,7 @@ window.toggleCardExpansion = toggleCardExpansion;
 window.syncExpansionOnLayoutChange = syncExpansionOnLayoutChange;
 window.buildPortfolioRows = buildPortfolioRows;
 window.projectMoney = projectMoney;
+window.sumProjectMoney = sumProjectMoney;
 window.spentPercent = spentPercent;
 window.spentBarState = spentBarState;
 window.programAtRisk = programAtRisk;
