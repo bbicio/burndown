@@ -64,8 +64,8 @@ Sull'account developer Smartsheet (USA), il 2026-12-30, con una lettura:
   - `project_smartsheet_baseline`: `project_id` (`ON DELETE CASCADE`), `kind` (`phase` | `task` | `milestone`), `name`, `pdash_task_id` (null per fasi e milestone), `start_date`, `end_date`, `sort_order`.
 - **Rotte** sotto `/api/projects/:id/smartsheet`:
   - `GET`: lo stato del collegamento e `configured`, per chi vede il progetto;
-  - `POST …/create`, `POST …/link` (body `{ ref, version }`), `DELETE` (Unlink): `requireAuth, requireAdmin`;
-  - le tre scritture passano da `versionedWrite` sull'entità registrata del collegamento.
+  - `POST …/create`, `POST …/link` (body `{ ref }`), `DELETE` (Unlink, con la `version` del collegamento): `requireAuth, requireAdmin`;
+  - le tre scritture passano da `versionedWrite` sull'entità registrata del collegamento; Create e Link creano la riga, quindi non portano una versione e un collegamento già esistente risponde 409.
 - **Risposte d'errore:**
   - `400 { code: 'SMARTSHEET_RULE' }`: riferimento non valido, colonne mancanti nel foglio o nel template;
   - `409`: progetto già collegato, foglio già collegato a un altro progetto, `STALE`;
