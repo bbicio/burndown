@@ -288,7 +288,15 @@ export function effectiveDateError(date, today) {
   }
   return date < today ? 'Effective date must be today or later.' : null;
 }
+// A timestamp as its Europe/Rome day (YYYY-MM-DD); a plain day passes through, an unreadable value gives ''.
+export function toRomeDay(ts) {
+  if (typeof ts === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ts)) return ts;
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
+}
+
 if (typeof window !== 'undefined') {
+  window.toRomeDay = toRomeDay;
   window.todayLocal = todayLocal;
   window.effectiveDateError = effectiveDateError;
   window.actualDay = actualDay;

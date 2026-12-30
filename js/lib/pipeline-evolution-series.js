@@ -4,7 +4,7 @@
 // of the month; plus the text of a column's detail (popover, pinned detail, bottom sheet).
 // Native ES module with a window bridge; read the bridge only after DOMContentLoaded.
 import { formatMoney } from './money.js?v=8';
-import { formatDayText } from './dates.js?v=9';
+import { formatDayText } from './dates.js?v=10';
 
 const STACK = ['Committed', 'Anticipated', 'Expected', 'SIP'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

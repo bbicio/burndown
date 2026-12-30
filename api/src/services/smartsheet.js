@@ -74,7 +74,11 @@ function createClient({ config, fetchImpl = fetch, timeoutMs = 15000, log = cons
         throw unavailable(e && e.timedOut ? 'timeout' : 'network');
       }
       log.warn(`smartsheet ${method} ${path} ${res.status}`);
-      if (!res.ok) return { ok: false, status: res.status };
+      if (!res.ok) {
+        // Discard the body unread: it is never put into a message.
+        try { const c = res.body && res.body.cancel && res.body.cancel(); if (c && c.catch) c.catch(() => {}); } catch (e) { /* ignored */ }
+        return { ok: false, status: res.status };
+      }
       // The timeout also covers the body read.
       let json;
       try { json = await Promise.race([res.json(), timeout]); } catch (e) {
@@ -99,6 +103,7 @@ function createClient({ config, fetchImpl = fetch, timeoutMs = 15000, log = cons
     const r = await request('GET', `/sheets/${encodeURIComponent(String(ref))}`, { query: 'pageSize=1' });
     if (!r.ok) return r;
     const s = r.json;
+    if (s.columns !== undefined && s.columns !== null && !Array.isArray(s.columns)) throw unavailable(r.status);
     return {
       ok: true,
       sheet: {

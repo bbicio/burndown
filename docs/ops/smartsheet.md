@@ -18,6 +18,8 @@ The service account needs access to the template and the workspace, and to every
 
 A new variable reaches the container only when it is recreated; `docker compose restart api` does not re-read the environment.
 
+A Create can outlast the browser's request timeout on a large project or a slow Smartsheet: the page then shows the lost-answer message and re-reads the status; a second Create either stops at the already-linked check or deletes its own copy and answers `409`.
+
 A timeout on the copy request can leave a copy PDash does not know about: find it in the workspace by its name, `<code> <name>`, and delete it by hand.
 
 The token is never written to a response, a page or a log.

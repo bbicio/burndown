@@ -8044,16 +8044,21 @@ function startSmartsheetStub(port, state) {
           return json(200, { message: 'SUCCESS', result: { id: Number(id), name: parsed?.newName, accessLevel: 'OWNER', permalink: `https://app.smartsheet.com/sheets/copy${id}` } });
         }
         if (req.method === 'POST' && tail === '/rows') {
+          if (state.rowsStatus) return json(state.rowsStatus, { errorCode: 4000, message: 'stub rows failure' });
           const rows = Array.isArray(parsed) ? parsed : [];
           const places = new Set(rows.map(r => `${r.parentId ?? 'top'}|${r.toBottom ?? ''}`));
           if (places.size > 1) return json(400, { errorCode: 1123, message: 'Specifying multiple row locations is not yet supported' });
           return json(200, { result: rows.map(() => ({ id: ++state.rowSeq })) });
         }
-        if (req.method === 'DELETE' && !tail) return json(200, { message: 'SUCCESS', resultCode: 0 });
+        if (req.method === 'DELETE' && !tail) {
+          if (state.deleteStatus) return json(state.deleteStatus, { errorCode: 4000, message: 'stub delete failure' });
+          return json(200, { message: 'SUCCESS', resultCode: 0 });
+        }
         if (req.method === 'GET' && !tail) {
           if (ref === SS_NOT_SHARED) return json(404, { errorCode: 1006, message: 'Not Found' });
           if (ref === SS_BROKEN) { res.statusCode = 500; res.setHeader('content-type', 'text/html'); res.end('<html>secret-body</html>'); return; }
-          const columns = ref === SS_ONE_DATE ? SS_COLUMNS.filter(c => c.title !== 'Finish') : SS_COLUMNS;
+          let columns = ref === SS_ONE_DATE ? SS_COLUMNS.filter(c => c.title !== 'Finish') : SS_COLUMNS;
+          if (state.copyLacks && state.copies.includes(ref)) columns = SS_COLUMNS.filter(c => c.title !== state.copyLacks);
           return json(200, { id: Number(ref) || 1, name: `Stub sheet ${ref}`, permalink: `https://app.smartsheet.com/sheets/stub${ref}`, columns, rows: [] });
         }
         return json(404, { errorCode: 1006, message: 'Not Found' });
@@ -8188,6 +8193,41 @@ async function testSmartsheet() {
     ok(del.status === 200, `SS-10 unlink with the right version → 200 (got ${del.status})`);
     ok((await api('GET', base(p6), null, adminCookie)).data?.link === null, 'SS-10 GET → no link after unlink');
     ok(!state.requests.some(r => r.method === 'DELETE'), 'SS-10 Smartsheet received no DELETE (the sheet stays)');
+
+    // SS-11 .. SS-13: a Create whose copy cannot be completed leaves no sheet and no link
+    const failedCreate = async (suffix, setup) => {
+      const pid = await mkProject(suffix);
+      await putTasks(pid, [task('Solo', '20260301', '20260305')]);
+      Object.assign(state, { rowsStatus: 0, deleteStatus: 0, copyLacks: null });
+      setup();
+      const m = state.requests.length;
+      const copiesBefore = state.copies.length;
+      const r = await api('POST', `${base(pid)}/create`, {}, adminCookie);
+      Object.assign(state, { rowsStatus: 0, deleteStatus: 0, copyLacks: null });
+      const reqs = state.requests.slice(m);
+      const copyId = state.copies[copiesBefore];
+      const link = (await api('GET', base(pid), null, adminCookie)).data?.link;
+      return { pid, r, reqs, copyId, link };
+    };
+    const del11 = await failedCreate('e', () => { state.rowsStatus = 500; });
+    const deletes11 = del11.reqs.filter(q => q.method === 'DELETE');
+    ok(del11.r.status === 502 && del11.r.data?.error === 'The sheet could not be created. Try again',
+      `SS-11 rows fail after the copy → 502 (got ${del11.r.status} ${del11.r.data?.error})`);
+    ok(deletes11.length === 1 && deletes11[0].path === `/2.0/sheets/${del11.copyId}`,
+      `SS-11 exactly one DELETE of the copy (got ${JSON.stringify(deletes11.map(q => q.path))}, copy ${del11.copyId})`);
+    ok(del11.link === null, 'SS-11 GET → no link');
+    const del12 = await failedCreate('f', () => { state.rowsStatus = 500; state.deleteStatus = 500; });
+    ok(del12.r.status === 502 && String(del12.r.data?.error).startsWith('The sheet could not be completed and PDash could not delete it: ')
+      && String(del12.r.data?.error).includes(`SSf${tag.slice(-6)}`),
+    `SS-12 rows and DELETE fail → 502 naming the sheet (got ${del12.r.status} ${del12.r.data?.error})`);
+    ok(del12.link === null, 'SS-12 GET → no link');
+    const del13 = await failedCreate('g', () => { state.copyLacks = 'Duration'; });
+    const deletes13 = del13.reqs.filter(q => q.method === 'DELETE');
+    ok(del13.r.status === 400 && del13.r.data?.code === 'SMARTSHEET_RULE'
+      && String(del13.r.data?.error).startsWith('The Smartsheet template lacks these columns: ') && String(del13.r.data?.error).includes('Duration'),
+    `SS-13 a copy lacking a column → 400 SMARTSHEET_RULE (got ${del13.r.status} ${del13.r.data?.error})`);
+    ok(deletes13.length === 1 && deletes13[0].path === `/2.0/sheets/${del13.copyId}`, `SS-13 the copy was deleted (got ${JSON.stringify(deletes13.map(q => q.path))})`);
+    ok(del13.link === null, 'SS-13 GET → no link');
   } finally {
     server.close();
   }

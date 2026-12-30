@@ -56,13 +56,21 @@ describe('portfolio Smartsheet menu', () => {
     expect(fns).not.toContain('out.message');
     expect(js).toContain('window.smartsheetFailure(out)');
   });
+  it('adopts a write answer only while the same project is open', () => {
+    const adopt = js.slice(js.indexOf('ssAdopt(out, pid) {'), js.indexOf('async ssCreate'));
+    expect(adopt).toContain('if (this.dashboardProjectId !== pid) return;');
+    const fns = js.slice(js.indexOf('async ssCreate'), js.indexOf('async loadDashboardTags'));
+    expect(fns.match(/const pid = this\.dashboardProjectId;/g)).toHaveLength(3);
+    expect(fns.match(/this\.ssAdopt\(out, pid\)/g)).toHaveLength(3);
+    expect(js).not.toMatch(/this\.ssAdopt\(out\)/);
+  });
   it('keeps the "by <name>" part of the status line on one line', () => {
     expect(html).toMatch(/class="text-nowrap">\{\{ ssStatusTail \}\}/);
   });
   it('carries the cache-busting versions', () => {
     const served = rawReadFileSync(path.join(root, 'portfolio.html'), 'utf8');
-    expect(served).toContain('js/lib/smartsheet-view.js?v=1');
-    expect(served).toContain('js/pages/portfolio.js?v=2');
+    expect(served).toContain('js/lib/smartsheet-view.js?v=2');
+    expect(served).toContain('js/pages/portfolio.js?v=3');
     expect(served).toContain('js/lib/save.js?v=');
   });
 });

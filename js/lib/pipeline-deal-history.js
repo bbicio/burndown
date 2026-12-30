@@ -4,7 +4,7 @@
 // own entry (`fee × weight / 100`); an entry whose weight is null stays real.
 // Native ES module with a window bridge; read the bridge only after DOMContentLoaded.
 import { formatMoney } from './money.js?v=8';
-import { formatDayText } from './dates.js?v=9';
+import { formatDayText } from './dates.js?v=10';
 
 export const LINE_BOX = { width: 520, height: 90 };
 

@@ -147,7 +147,7 @@
         return window.smartsheetMenu({ role: window.__navUser?.role, status: this.ssStatus });
       },
       ssStatusLine() {
-        return window.smartsheetStatusLine(this.ssStatus?.link || null, d => window.formatDayText(window.romeDay(d)));
+        return window.smartsheetStatusLine(this.ssStatus?.link || null, d => window.formatDayText(window.toRomeDay(d)));
       },
       // The status line split at its last separator: the tail ("linked <date> by <name>") never wraps inside.
       ssStatusHead() { const l = this.ssStatusLine, i = l.lastIndexOf(' · '); return i < 0 ? l : l.slice(0, i + 3); },
@@ -1176,17 +1176,19 @@
         if (this.ssStatus?.link) this.closeLinkModal(); else this.ssLinkError = '';
       },
       ssPath(suffix) { return `/projects/${encodeURIComponent(this.dashboardProjectId)}/smartsheet${suffix}`; },
-      ssAdopt(out) {
-        // after a success the page adopts the server's answer
+      // After a success the page adopts the server's answer, unless another project was opened meanwhile.
+      ssAdopt(out, pid) {
+        if (this.dashboardProjectId !== pid) return;
         this.ssStatus = { configured: true, link: out.data.link };
       },
       async ssCreate() {
         if (this.ssBusy) return;
         this.ssBusy = true;
         this.ssNotice = null;
+        const pid = this.dashboardProjectId;
         try {
           const out = await window.apiSave('POST', this.ssPath('/create'));
-          if (out.kind === 'ok') this.ssAdopt(out);
+          if (out.kind === 'ok') this.ssAdopt(out, pid);
           else this.ssFail(out, 'create');
         } finally {
           this.ssBusy = false;
@@ -1202,10 +1204,11 @@
         if (this.ssBusy) return;
         this.ssBusy = true;
         this.ssLinkError = ''; this.ssLinkReload = false;
+        const pid = this.dashboardProjectId;
         try {
           const out = await window.apiSave('POST', this.ssPath('/link'), { ref: this.ssRef });
           if (out.kind === 'ok') {
-            this.ssAdopt(out);
+            this.ssAdopt(out, pid);
             bootstrap.Modal.getOrCreateInstance(document.getElementById('smartsheetLinkModal')).hide();
           } else {
             await this.ssFail(out, null);
@@ -1221,9 +1224,10 @@
         showConfirm(`Unlink this project from "${link.sheetName}"? The sheet stays in Smartsheet.`, async () => {
           this.ssBusy = true;
           this.ssNotice = null;
+          const pid = this.dashboardProjectId;
           try {
             const out = await window.apiSave('DELETE', this.ssPath(''), { version: link.version });
-            if (out.kind === 'ok') this.ssAdopt(out);
+            if (out.kind === 'ok') this.ssAdopt(out, pid);
             else this.ssFail(out, 'unlink');
           } finally {
             this.ssBusy = false;

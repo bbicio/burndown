@@ -182,6 +182,28 @@ test('copyTemplate: errors after the copy carry copiedSheetId, never serialized'
   }
 });
 
+test('copyTemplate: a copy read with non-array columns is a 502 carrying copiedSheetId, not a TypeError', async () => {
+  const { fetchImpl } = recorder(call => call.method === 'POST'
+    ? json(200, { result: { id: 42, name: 'N', permalink: 'p' } })
+    : json(200, { id: 42, name: 'N', permalink: 'p', columns: { not: 'an array' } }));
+  await assert.rejects(client(fetchImpl).copyTemplate('N'), e => {
+    assert.ok(e instanceof SmartsheetError);
+    assert.strictEqual(e.status, 502);
+    assert.strictEqual(e.code, 'SMARTSHEET_UNAVAILABLE');
+    assert.strictEqual(e.copiedSheetId, 42);
+    return true;
+  });
+});
+
+test('a non-ok answer has its body cancelled, never read into the message', async () => {
+  let cancelled = 0;
+  let read = 0;
+  const res = { ok: false, status: 500, json: async () => { read++; return { message: 'SECRET' }; }, body: { cancel: async () => { cancelled++; } } };
+  await assert.rejects(client(async () => res).getSheet('x'), e => e.status === 502 && !e.message.includes('SECRET'));
+  assert.strictEqual(cancelled, 1);
+  assert.strictEqual(read, 0);
+});
+
 test('copyTemplate: a copy answer without an id has no copiedSheetId; a failed copy neither', async () => {
   const noId = recorder(() => json(200, { result: {} }));
   await assert.rejects(client(noId.fetchImpl).copyTemplate('N'), e => e.status === 502 && e.copiedSheetId === undefined);

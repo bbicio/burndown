@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { smartsheetMenu, smartsheetStatusLine, safePermalink, smartsheetFailure, romeDay } from './smartsheet-view.js';
+import { smartsheetMenu, smartsheetStatusLine, safePermalink, smartsheetFailure } from './smartsheet-view.js';
 
 const link = { sheetName: 'Plan', origin: 'created', linkedAt: '2026-12-30', linkedBy: { name: 'Ada Rossi' } };
 
@@ -62,15 +62,6 @@ describe('smartsheetFailure', () => {
   });
   it('offers Try again for a rule refusal', () => {
     expect(smartsheetFailure({ kind: 'rule', code: 'SMARTSHEET_RULE', message: 'm' })).toMatchObject({ text: 'm', retry: true });
-  });
-});
-
-describe('romeDay', () => {
-  it('turns a timestamp into its Europe/Rome day and lets a day pass', () => {
-    expect(romeDay('2026-12-30T23:30:00Z')).toBe('2026-12-31');
-    expect(romeDay('2026-12-30T10:00:00Z')).toBe('2026-12-30');
-    expect(romeDay('2026-12-30')).toBe('2026-12-30');
-    expect(romeDay('nope')).toBe('');
   });
 });
 

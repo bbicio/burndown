@@ -41,15 +41,7 @@ export function smartsheetFailure(out) {
   return { text: out.message, retry: true, reload: false, reread: false };
 }
 
-// A timestamp as its Europe/Rome day (YYYY-MM-DD), as the other pages do; a day passes through.
-export function romeDay(ts) {
-  if (typeof ts === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ts)) return ts;
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
-}
-
 window.smartsheetFailure = smartsheetFailure;
-window.romeDay = romeDay;
 window.smartsheetMenu = smartsheetMenu;
 window.smartsheetStatusLine = smartsheetStatusLine;
 window.safePermalink = safePermalink;
