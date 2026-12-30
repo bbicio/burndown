@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeKpis, computeBurndownPoints, todayIndex, remainingAsOf, buildSummaryCols, normalizeGroupEntries, entryMatchesRow, commonCurrency, buildPortfolioRows, spentPercent, spentBarState, programAtRisk, readLayoutPreference, columnsForWidth, resolveExpandedProgramId, syncExpansionOnLayoutChange, toggleCardExpansion } from './portfolio-calc.js';
+import { projectMoney, computeKpis, computeBurndownPoints, todayIndex, remainingAsOf, buildSummaryCols, normalizeGroupEntries, entryMatchesRow, commonCurrency, buildPortfolioRows, spentPercent, spentBarState, programAtRisk, readLayoutPreference, columnsForWidth, resolveExpandedProgramId, syncExpansionOnLayoutChange, toggleCardExpansion } from './portfolio-calc.js';
 
 describe('commonCurrency', () => {
   it('returns the currency code shared by all the projects', () => {
@@ -648,5 +648,68 @@ describe('computeBurndownPoints — filtered € budget (B-081)', () => {
   });
   it('without a filter is unchanged: every billable task', () => {
     expect(fuSeries(fuCfg, '').totalBudgetEur).toBe(6200);
+  });
+});
+
+describe('projectMoney', () => {
+  const deps = { billableTasks, billableData, findRate };
+  const cfg = {
+    startDate: '202601', endDate: '202602',
+    tasks: [
+      { name: 'Dev', resources: [{ role: 'Developer', soldHours: 10, hourlyRate: 100 }] },
+      { name: 'Test', resources: [{ role: 'Tester', soldHours: 5, hourlyRate: 80 }] },
+      { name: 'Excluded', billable: false, resources: [{ role: 'Developer', soldHours: 100, hourlyRate: 100 }] },
+    ],
+  };
+
+  it('sells only the billable tasks (hours x rate) and flags the budget', () => {
+    const r = projectMoney(cfg, [], deps);
+    expect(r.soldMoney).toBe(1400);
+    expect(r.hasBudget).toBe(true);
+  });
+
+  it('spends only billable rows, including rows outside the project months or without a date', () => {
+    const rows = [
+      { task: 'Dev', role: 'Developer', hours: 2, date: new Date('2026-01-10') },
+      { task: 'Dev', role: 'Developer', hours: 1, date: new Date('2030-05-10') },
+      { task: 'Dev', role: 'Developer', hours: 1, date: null },
+      { task: 'Excluded', role: 'Developer', hours: 50, date: new Date('2026-01-10') },
+    ];
+    expect(projectMoney(cfg, rows, deps).spentMoney).toBe(400);
+  });
+
+  it('counts a row whose rate cannot be found as 0', () => {
+    const rows = [{ task: 'Dev', role: 'Developer', hours: 3, date: null }];
+    const r = projectMoney(cfg, rows, { ...deps, findRate: () => null });
+    expect(r.spentMoney).toBe(0);
+  });
+
+  it('answers sold 0 without throwing when the project has no tasks', () => {
+    const strict = c => c.tasks.filter(t => t.billable !== false); // like js/core.js: throws on a missing tasks
+    expect(projectMoney({}, [], { ...deps, billableTasks: strict })).toMatchObject({ soldMoney: 0, hasBudget: false });
+    expect(projectMoney({ tasks: null }, [], { ...deps, billableTasks: strict })).toMatchObject({ soldMoney: 0, hasBudget: false });
+  });
+
+  it('counts a resource without hourlyRate or soldHours as 0, never NaN', () => {
+    const c = { tasks: [{ name: 'Dev', resources: [{ role: 'A', soldHours: 10 }, { role: 'B', hourlyRate: 90 }, { role: 'C', soldHours: 2, hourlyRate: 50 }] }] };
+    expect(projectMoney(c, [], deps).soldMoney).toBe(100);
+  });
+
+  it('does not fall back to a proposal fee when no hours are sold', () => {
+    const c = { costGridRef: { cgId: 'a', versionId: 'b' }, tasks: [{ name: 'Dev', resources: [{ role: 'A', soldHours: 0, hourlyRate: 100 }] }] };
+    const r = projectMoney(c, [], deps);
+    expect(r.soldMoney).toBe(0);
+    expect(r.hasBudget).toBe(false);
+  });
+
+  it('is the one definition computeKpis reads feesOnly and consumedEur from', () => {
+    const rows = [
+      { task: 'Dev', role: 'Developer', hours: 8, date: new Date('2026-01-10') },
+      { task: 'Test', role: 'Tester', hours: 2, date: new Date('2031-01-10') },
+    ];
+    const k = computeKpis(rows, cfg, billableData, billableTasks, findRate);
+    const m = projectMoney(cfg, rows, deps);
+    expect(k.feesOnly).toBe(m.soldMoney);
+    expect(k.consumedEur).toBe(m.spentMoney);
   });
 });
