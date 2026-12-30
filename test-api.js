@@ -8006,6 +8006,193 @@ async function testMasterDataRules() {
     `MDR-08 client names are trimmed on create and rename (got "${trim.data?.name}", "${trim2.data?.name}")`);
 }
 
+// ── Smartsheet stub ───────────────────────────────────────────────────────────
+// Only runs in the isolated stack (scripts/run-tests.sh sets SMARTSHEET_STUB_ENABLED and points the api's
+// SMARTSHEET_BASE_URL at this server). Which sheet answers what is chosen by its id.
+
+const SS_COLUMNS = [
+  { id: 101, title: 'Task Name', type: 'TEXT_NUMBER' },
+  { id: 102, title: 'Start', type: 'ABSTRACT_DATETIME' },
+  { id: 103, title: 'Finish', type: 'ABSTRACT_DATETIME' },
+  { id: 104, title: 'Duration', type: 'DURATION' },
+  { id: 105, title: 'Predecessors', type: 'PREDECESSOR' },
+  { id: 106, title: 'Milestone', type: 'CHECKBOX' },
+  { id: 107, title: 'PDash task ID', type: 'TEXT_NUMBER' },
+];
+const SS_NOT_SHARED = '404404';   // GET → 404
+const SS_ONE_DATE = '808080';     // a sheet with a single date column
+const SS_BROKEN = '500500';       // GET → 500 with an HTML body
+
+function startSmartsheetStub(port, state) {
+  return new Promise(resolve => {
+    const server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', c => { body += c; });
+      req.on('end', () => {
+        let parsed = null;
+        try { parsed = JSON.parse(body); } catch { /* no body */ }
+        const url = new URL(req.url, 'http://stub');
+        state.requests.push({ method: req.method, path: url.pathname, body: parsed });
+        const json = (status, obj) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(obj)); };
+        if (req.headers.authorization !== 'Bearer test-token') return json(401, { errorCode: 1002, message: 'bad token' });
+        const m = url.pathname.match(/^\/2\.0\/sheets\/([^/]+)(\/copy|\/rows)?$/);
+        if (!m) return json(404, { errorCode: 1006, message: 'Not Found' });
+        const [, ref, tail] = m;
+        if (req.method === 'POST' && tail === '/copy') {
+          const id = String(900000 + state.copies.length + 1);
+          state.copies.push(id);
+          return json(200, { message: 'SUCCESS', result: { id: Number(id), name: parsed?.newName, accessLevel: 'OWNER', permalink: `https://app.smartsheet.com/sheets/copy${id}` } });
+        }
+        if (req.method === 'POST' && tail === '/rows') {
+          const rows = Array.isArray(parsed) ? parsed : [];
+          const places = new Set(rows.map(r => `${r.parentId ?? 'top'}|${r.toBottom ?? ''}`));
+          if (places.size > 1) return json(400, { errorCode: 1123, message: 'Specifying multiple row locations is not yet supported' });
+          return json(200, { result: rows.map(() => ({ id: ++state.rowSeq })) });
+        }
+        if (req.method === 'DELETE' && !tail) return json(200, { message: 'SUCCESS', resultCode: 0 });
+        if (req.method === 'GET' && !tail) {
+          if (ref === SS_NOT_SHARED) return json(404, { errorCode: 1006, message: 'Not Found' });
+          if (ref === SS_BROKEN) { res.statusCode = 500; res.setHeader('content-type', 'text/html'); res.end('<html>secret-body</html>'); return; }
+          const columns = ref === SS_ONE_DATE ? SS_COLUMNS.filter(c => c.title !== 'Finish') : SS_COLUMNS;
+          return json(200, { id: Number(ref) || 1, name: `Stub sheet ${ref}`, permalink: `https://app.smartsheet.com/sheets/stub${ref}`, columns, rows: [] });
+        }
+        return json(404, { errorCode: 1006, message: 'Not Found' });
+      });
+    });
+    server.listen(port, '0.0.0.0', () => resolve(server));
+  });
+}
+
+async function testSmartsheet() {
+  section('Smartsheet');
+  if (process.env.SMARTSHEET_STUB_ENABLED !== '1') { pass('SS-skip Smartsheet stub not enabled (run via scripts/run-tests.sh) — Smartsheet cases skipped'); return; }
+  if (!sysadminCookie) { ok(false, 'SS-setup sysadmin account unavailable'); return; }
+  const state = { requests: [], copies: [], rowSeq: 5000 };
+  const server = await startSmartsheetStub(4020, state);
+  try {
+    const tag = String(Date.now());
+    const base = id => `/api/projects/${id}/smartsheet`;
+    const mkProject = async suffix => {
+      const r = await api('POST', '/api/projects', { name: `__test_ss_${suffix}_${tag}__`, code: `SS${suffix}${tag.slice(-6)}` }, sysadminCookie);
+      if (r.data?.id) later('DELETE', `/api/projects/${r.data.id}`);
+      return r.data?.id;
+    };
+    const putTasks = (id, tasks) => saveProjectLegacy('PUT', `/api/projects/${id}/tasks`, tasks, sysadminCookie);
+    const task = (name, startDate, endDate) => ({ name, startDate, endDate, resources: [{ role: 'Consultant', soldHours: 8 }] });
+
+    // SS-01: a new project has no link
+    const p1 = await mkProject('a');
+    if (!ok(!!p1, 'SS-setup project created')) return;
+    const g1 = await api('GET', base(p1), null, adminCookie);
+    ok(g1.status === 200 && g1.data?.configured === true && g1.data?.link === null,
+      `SS-01 GET on a new project → configured, no link (got ${g1.status} ${JSON.stringify(g1.data)})`);
+
+    // SS-02: Create writes only the allowed cells
+    const role = await makeTestRole('SS' + tag);
+    const cg = await api('POST', '/api/cost-grids', { name: `__test_ss_cg_${tag}__` }, adminCookie);
+    if (cg.data?.id) later('POST', `/api/admin/reset/cost-grid/${cg.data.id}`);
+    const vId = cg.data?.id ? (await api('POST', `/api/cost-grids/${cg.data.id}/versions`, { label: 'ss' }, adminCookie)).data?.id : null;
+    if (!ok(!!(role.id && cg.data?.id && vId), 'SS-02 setup proposal and version')) return;
+    const vPath = `/api/cost-grids/${cg.data.id}/versions/${vId}`;
+    const ver = (await api('GET', `/api/cost-grids/${cg.data.id}/versions`, null, adminCookie)).data?.find(v => v.id === vId);
+    const sv = await api('PUT', vPath, {
+      version: ver?.version,
+      structure: {
+        phases: [{ phaseName: 'Design', tasks: [{ taskName: 'Mockups', taskStartDate: '2026-01-10', taskEndDate: '2026-01-20', hours: { [role.code]: 3 } }] }],
+        roles: [{ roleCode: role.code, rate: 10 }],
+      },
+    }, adminCookie);
+    ok(sv.status === 200, `SS-02 setup structure saved (got ${sv.status} ${sv.data?.error || ''})`);
+    const gen = await api('POST', `${vPath}/projects`, {
+      name: `__test_ss_gen_${tag}__`, startDate: '202601', endDate: '202612', description: '', ptc: [], taskIds: [], taskNames: ['Mockups', 'Extra'],
+      tasks: [task('Mockups', '20260110', '20260120'), task('Extra', '20260125', '20260130')],
+    }, adminCookie);
+    const p2 = gen.data?.id;
+    if (p2) later('DELETE', `/api/projects/${p2}`);
+    if (!ok(gen.status === 201 && !!p2, `SS-02 setup project generated from the proposal (got ${gen.status} ${gen.data?.error || ''})`)) return;
+
+    let mark = state.requests.length;
+    const c2 = await api('POST', `${base(p2)}/create`, {}, adminCookie);
+    ok(c2.status === 201 && c2.data?.link?.origin === 'created' && c2.data.link.baselineCount > 0,
+      `SS-02 Create as admin → 201 created with a baseline (got ${c2.status} ${JSON.stringify(c2.data)?.slice(0, 160)})`);
+    const rowReqs = state.requests.slice(mark).filter(r => r.method === 'POST' && /\/rows$/.test(r.path));
+    const titleOf = new Map(SS_COLUMNS.map(c => [c.id, c.title]));
+    const shapes = rowReqs.flatMap(r => r.body || []).map(row => (row.cells || []).map(c => titleOf.get(c.columnId)).sort().join('|'));
+    const allowed = {
+      phase: ['Task Name'].sort().join('|'),
+      task: ['Task Name', 'Start', 'Finish', 'PDash task ID'].sort().join('|'),
+      milestone: ['Task Name', 'Start', 'Duration', 'Milestone'].sort().join('|'),
+    };
+    ok(shapes.length > 0 && shapes.every(s => Object.values(allowed).includes(s)),
+      `SS-02 every row written has only its allowed cells (got ${JSON.stringify([...new Set(shapes)])})`);
+    ok(Object.values(allowed).every(a => shapes.includes(a)), 'SS-02 phase, task and milestone rows were all written');
+    const phaseNames = rowReqs.flatMap(r => r.body || []).filter(row => row.parentId === undefined).map(row => row.cells[0].value);
+    ok(phaseNames.includes('Design') && phaseNames.includes('Other tasks'), `SS-02 phases Design and Other tasks written (got ${JSON.stringify(phaseNames)})`);
+    const again = await api('POST', `${base(p2)}/create`, {}, adminCookie);
+    ok(again.status === 409 && again.data?.error === 'This project is already linked to a Smartsheet sheet',
+      `SS-02 a second Create → 409 (got ${again.status} ${again.data?.error})`);
+
+    // SS-03: a project without a proposal puts every task under Other tasks
+    const p3 = await mkProject('b');
+    ok((await putTasks(p3, [task('Solo', '20260301', '20260305')])).status === 200, 'SS-03 setup task saved');
+    mark = state.requests.length;
+    const c3 = await api('POST', `${base(p3)}/create`, {}, adminCookie);
+    ok(c3.status === 201 && c3.data?.link?.baselineCount === 2, `SS-03 Create without a proposal → 201 (got ${c3.status} ${JSON.stringify(c3.data)?.slice(0, 160)})`);
+    const phases3 = state.requests.slice(mark).filter(r => /\/rows$/.test(r.path)).flatMap(r => r.body || []).filter(row => row.parentId === undefined).map(row => row.cells[0].value);
+    ok(JSON.stringify(phases3) === '["Other tasks"]', `SS-03 the only phase is Other tasks (got ${JSON.stringify(phases3)})`);
+
+    // SS-04: a plain user cannot write
+    const plain = await getPlainUserCookie();
+    const p4 = await mkProject('c');
+    if (ok(!!plain, 'SS-04 setup plain user')) {
+      ok((await api('POST', `${base(p4)}/create`, {}, plain)).status === 403, 'SS-04 Create as a plain user → 403');
+      ok((await api('POST', `${base(p4)}/link`, { ref: '777001' }, plain)).status === 403, 'SS-04 Link as a plain user → 403');
+      ok((await api('DELETE', base(p4), { version: 1 }, plain)).status === 403, 'SS-04 DELETE as a plain user → 403');
+    }
+
+    // SS-05: a bad reference
+    const l5 = await api('POST', `${base(p4)}/link`, { ref: 'not a link' }, adminCookie);
+    ok(l5.status === 400 && l5.data?.code === 'SMARTSHEET_RULE' && l5.data?.error === 'Paste a Smartsheet sheet link or sheet ID',
+      `SS-05 Link with a bad reference → 400 SMARTSHEET_RULE (got ${l5.status} ${l5.data?.error})`);
+
+    // SS-06a / SS-06: link a free sheet; the same sheet cannot go to a second project
+    const sheetRef = String(700000 + (Number(tag.slice(-4)) % 1000));
+    const p6 = await mkProject('d');
+    const l6a = await api('POST', `${base(p6)}/link`, { ref: sheetRef }, adminCookie);
+    ok(l6a.status === 201 && l6a.data?.link?.origin === 'linked' && l6a.data.link.baselineCount === 0,
+      `SS-06a Link a free sheet → 201 linked, baselineCount 0 (got ${l6a.status} ${JSON.stringify(l6a.data)?.slice(0, 160)})`);
+    const code6 = `SSd${tag.slice(-6)}`;
+    const l6 = await api('POST', `${base(p4)}/link`, { ref: `https://app.smartsheet.com/sheets/${sheetRef}` }, adminCookie);
+    const l6n = await api('POST', `${base(p4)}/link`, { ref: sheetRef }, adminCookie);
+    ok(l6n.status === 409 && l6n.data?.error === `This sheet is already linked to project ${code6}`,
+      `SS-06 the same sheet on a second project → 409 (got ${l6n.status} ${l6n.data?.error})`);
+    ok(l6.status === 409, `SS-06 the same sheet by its link → 409 (got ${l6.status})`);
+
+    // SS-07 .. SS-09
+    const l7 = await api('POST', `${base(p4)}/link`, { ref: SS_NOT_SHARED }, adminCookie);
+    ok(l7.status === 400 && String(l7.data?.error).includes('pdash-service@example.test'),
+      `SS-07 a sheet the service account cannot open → 400 naming the account (got ${l7.status} ${l7.data?.error})`);
+    const l8 = await api('POST', `${base(p4)}/link`, { ref: SS_ONE_DATE }, adminCookie);
+    ok(l8.status === 400 && l8.data?.error === 'The sheet needs a start and a finish date column',
+      `SS-08 a sheet with one date column → 400 (got ${l8.status} ${l8.data?.error})`);
+    const l9 = await api('POST', `${base(p4)}/link`, { ref: SS_BROKEN }, adminCookie);
+    const text9 = JSON.stringify(l9.data);
+    ok(l9.status === 502 && l9.data?.code === 'SMARTSHEET_UNAVAILABLE' && !text9.includes('secret-body') && !text9.includes('test-token'),
+      `SS-09 Smartsheet answers 500 with HTML → 502 and no body or token in the answer (got ${l9.status} ${text9})`);
+
+    // SS-10: unlink
+    const link10 = (await api('GET', base(p6), null, adminCookie)).data?.link;
+    const stale = await api('DELETE', base(p6), { version: (link10?.version ?? 1) - 1 }, adminCookie);
+    ok(stale.status === 409 && stale.data?.code === 'STALE', `SS-10 unlink with an old version → 409 STALE (got ${stale.status} ${stale.data?.code})`);
+    const del = await api('DELETE', base(p6), { version: link10?.version }, adminCookie);
+    ok(del.status === 200, `SS-10 unlink with the right version → 200 (got ${del.status})`);
+    ok((await api('GET', base(p6), null, adminCookie)).data?.link === null, 'SS-10 GET → no link after unlink');
+    ok(!state.requests.some(r => r.method === 'DELETE'), 'SS-10 Smartsheet received no DELETE (the sheet stays)');
+  } finally {
+    server.close();
+  }
+}
+
 async function main() {
   process.stdout.write(`\n${bold('PDash API Integration Tests')} — ${BASE}\n`);
   process.stdout.write(`Admin: ${EMAIL}\n`);
@@ -8073,6 +8260,7 @@ async function main() {
     await testProjectDescriptions();
     await testTopicsApi();
     await testTopicExtraction();
+    await testSmartsheet();
     await testPlanningModel();
     await testPlanningAssistant();
     await testMailFailures();

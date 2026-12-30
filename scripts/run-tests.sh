@@ -64,12 +64,18 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       PASSWORD_BREACH_CHECK: "off"
+      SMARTSHEET_TOKEN: test-token
+      SMARTSHEET_BASE_URL: http://test:4020/2.0
+      SMARTSHEET_WORKSPACE_ID: "1"
+      SMARTSHEET_TEMPLATE_ID: "2"
+      SMARTSHEET_SERVICE_ACCOUNT: pdash-service@example.test
     depends_on:
       mailpit:
         condition: service_started
   test:
     environment:
       LLM_STUB_ENABLED: "1"
+      SMARTSHEET_STUB_ENABLED: "1"
       MAILPIT_URL: http://mailpit:8025
   mailpit:
     image: ${MAILPIT_IMAGE}
