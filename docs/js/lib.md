@@ -80,10 +80,11 @@ page showing a silently-wrong EUR total on mixed-currency data is worse than sho
 `Mixed currencies` literally. `programRange(cfgs)`: `{ startYm, endYm, startDate, endDate, months[] }`
 spanning every dated project, `null` if none are dated. `projectMetrics(cfg, rows, deps)`: one row's
 sold/spent/remaining hours+money, `consumptionPct`/`timePct`/`vsTime`, `hasBudget`/`hasActuals`/
-`started` — `deps = { findRate, billableTasks, billableData, pipelineBudget, today }`, all injected
-(no global reads) so the module stays pure. `programTotals(metrics[])`: Σspent/Σsold, never the mean
-of the rows' own percentages; a project with `soldHours === 0` contributes its spend but is excluded
-from that ratio's denominator. `timeElapsed(range, metrics[], today)`: `{ pct, startedCount,
+`started` — money from `projectMoney()` (no proposal-fee fallback since 2026-12-30), `deps = { findRate,
+billableTasks, billableData, today }`, all injected (no global reads) so the module stays pure.
+`programTotals(metrics[])`: Σspent/Σsold, never the mean of the rows' own percentages; a project with
+`soldHours === 0` contributes its spend but is excluded from that ratio's denominator; `moneyPct` is the
+same ratio on amounts (the Budget tile), `consumptionPct` on hours. `timeElapsed(range, metrics[], today)`: `{ pct, startedCount,
 totalCount }`. `needsAttention(entries, thresholds)`: `{ ids[], reasons: {[id]: string} }` — status
 `Started At Risk`, or consumption ≥85%, or `(consumption − time) > 10pt`. `sortProjectRows(rows,
 attentionIds)`: flagged first, then by start date, non-mutating.
