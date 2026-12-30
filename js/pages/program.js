@@ -16,7 +16,7 @@
     },
     computed: {
       deps() {
-        return { findRate, billableTasks, billableData, pipelineBudget: getPipelineBudget, today: this.today };
+        return { findRate, billableTasks, billableData, today: this.today };
       },
       metricsList() {
         return this.children.map(cfg => {

@@ -55,11 +55,11 @@
           <div class="pg-tile-value">{{ currency ? formatMoney(totals.spentMoney, currency, currencies) : 'Mixed currencies' }}
             <span v-if="currency" class="pg-tile-of">of {{ formatMoney(totals.soldMoney, currency, currencies) }}</span>
           </div>
-          <div class="pf-spent-bar" :class="'pf-spent-' + spentBarState(totals.consumptionPct)">
-            <div class="pf-spent-bar-fill" :style="{width: Math.min(100, totals.consumptionPct || 0) + '%'}"></div>
+          <div class="pf-spent-bar" :class="'pf-spent-' + spentBarState(totals.moneyPct)">
+            <div class="pf-spent-bar-fill" :style="{width: Math.min(100, totals.moneyPct || 0) + '%'}"></div>
           </div>
           <div class="pg-tile-foot">
-            <span>{{ totals.consumptionPct !== null ? totals.consumptionPct + '% spent' : '—' }}</span>
+            <span>{{ totals.moneyPct !== null ? totals.moneyPct + '% spent' : '—' }}</span>
             <span class="pg-tile-right pg-text-success">{{ currency ? formatMoney(totals.remainingMoney, currency, currencies) + ' left' : 'Mixed currencies' }}</span>
           </div>
         </div>
@@ -271,13 +271,13 @@
 <script defer src="js/programs.js"></script>
 <script defer src="js/shares.js?v=2"></script>
 <script type="module" src="js/lib/portfolio-calc.js?v=9"></script>
-<script type="module" src="js/lib/program-calc.js?v=4"></script>
+<script type="module" src="js/lib/program-calc.js?v=5"></script>
 <script type="module" src="js/lib/chart-today.js?v=2"></script>
 <script type="module" src="js/lib/dates.js?v=10"></script>
 <script defer src="js/api-sync.js?v=35"></script>
 <script type="module" src="js/lib/icons.js?v=8"></script>
 <script type="module" src="js/lib/save.js?v=5"></script>
 <script defer src="js/nav.js?v=26"></script>
-<script type="module" src="js/pages/program.js?v=1"></script>
+<script type="module" src="js/pages/program.js?v=2"></script>
 </body>
 </html>

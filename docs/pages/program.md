@@ -14,16 +14,15 @@ Spec: `docs/superpowers/specs/2026-10-08-program-dashboard-design.md`. Plan:
 
 - **New page, not a third Portfolio view** (D1) — explicit user request.
 - **No new backend** (D2) — every number is computed client-side from `config.projects` (already
-  visibility-filtered by the API), `timesheetData` and `getPipelineBudget()`, the same inputs
+  visibility-filtered by the API), `timesheetData` and `projectMoney()`, the same inputs
   `portfolio.html` already uses. `GET /api/reporting/programs/:id`, proposed in the raw brief, was
   never built — see `api/src/routes/reporting.js`'s own dead-code comments (D13) for why a server
   endpoint for this kind of number was already a bad idea before this cycle.
-- **`Sold` = Σ task budget** (`soldHours × hourlyRate`, falling back to the pipeline-budget fee when a
-  version has no cost-grid tasks), not the Portfolio Card/List's own phasing-based `Sold` (D3) — the
-  two happen to agree whenever phasing was actually filled in, but phasing is 0 on about a third of
-  real projects today. Portfolio's own `Sold` column is intentionally **not** changed in this cycle
-  (changing it would also have to touch its `Variance` column, a Portfolio-section decision, not a
-  Program Dashboard one).
+- **`Sold` = Σ task budget** (`soldHours × hourlyRate` of the billable tasks), from `projectMoney()`
+  (`js/lib/portfolio-calc.js`), the same definition as the project Dashboard's Budget tile and the
+  portfolio's cards. No fallback to the proposal's fee: a project without sold hours sells 0
+  (`2026-12-30`, portfolio-sold-from-tasks). The Budget tile's bar and `% spent` read
+  `programTotals().moneyPct` (spent money over sold money); the Hours tile keeps `consumptionPct`.
 - **Mixed currencies → `null`, never a silent EUR** (D4): `programCurrency()` in
   `js/lib/program-calc.js` returns `null` the moment two projects disagree, and every money figure on
   the page then renders the literal text `Mixed currencies` while hours/consumption/vs-time stay
@@ -70,7 +69,7 @@ from `portfolio-calc.js` rather than re-deriving them.
 | `programCurrency(cfgs)` | shared currency code, or `null` on a mismatch (D4) |
 | `programRange(cfgs)` | `{ startYm, endYm, startDate, endDate, months[] }` spanning every dated project, or `null` if none are dated |
 | `projectMetrics(cfg, rows, deps)` | one row's `{ soldHours, soldMoney, spentHours, spentMoney, remainingHours, remainingMoney, consumptionPct, timePct, vsTime, hasBudget, hasActuals, started }` |
-| `programTotals(metrics[])` | Σspent/Σsold — never the mean of the rows' own percentages; a project without a budget contributes its spend but not to the denominator |
+| `programTotals(metrics[])` | adds `moneyPct` (Σ spent money / Σ sold money, the Budget tile); `consumptionPct` is Σspent/Σsold — never the mean of the rows' own percentages; a project without a budget contributes its spend but not to the denominator |
 | `timeElapsed(range, metrics[], today)` | `{ pct, startedCount, totalCount }` |
 | `needsAttention(entries, thresholds)` | `{ ids[], reasons: { [id]: string } }`, D10's rule |
 | `sortProjectRows(rows, attentionIds)` | flagged rows first, then by start date; does not mutate its input |

@@ -441,7 +441,7 @@ A selector on the Breakdown card chooses the view. Each row shows what was sold,
 
 The Program Dashboard answers whether a program as a whole is on budget and on schedule, and which project needs attention first. It is opened from **Dashboard** on a program, or from the program line in a project's header. It adds nothing new to maintain: it is calculated from the projects the program contains and that you can see.
 
-It has four tiles: Budget, Hours, Time elapsed and Needs attention. A project needs attention when its status is "Started At Risk", when 85% of it is consumed, or when its consumption is more than 10 points ahead of the time elapsed. Under the tiles come the program's burndown and the projects, as a **List** with a bar for each project, or a **Timeline** with a bar positioned by the project's dates.
+It has four tiles: Budget, Hours, Time elapsed and Needs attention. The Budget tile counts the sold hours of the billable tasks at their rates; a project without sold hours counts as nothing sold, even if its proposal has a fee, and its bar and percentage are spent money over sold money. A project needs attention when its status is "Started At Risk", when 85% of it is consumed, or when its consumption is more than 10 points ahead of the time elapsed. Under the tiles come the program's burndown and the projects, as a **List** with a bar for each project, or a **Timeline** with a bar positioned by the project's dates.
 
 <details>
 <summary>Details</summary>

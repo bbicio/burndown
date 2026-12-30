@@ -89,7 +89,7 @@ Configure and Load Actuals are hidden for viewers (see §18.3). Load Actuals rem
 
 | Tile | Shows |
 |---|---|
-| Budget | Money spent of money sold across the program, a spend bar, `N% spent` and the amount left |
+| Budget | Money spent of money sold across the program (sold = Σ sold hours × rate of the billable tasks; a project without sold hours sells 0, whatever its proposal's fee), a bar and `N% spent` that are spent money over sold money, and the amount left |
 | Hours | Hours consumed of hours sold, the same bar, `N% consumed` and the hours left |
 | Time elapsed | How much of the program's own date range has passed, the range itself, how many of its projects have started, and whether consumption is running above or below elapsed time |
 | Needs attention | How many projects are flagged and the worst one with its reason; clicking the tile filters the project list to the flagged ones |

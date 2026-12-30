@@ -104,3 +104,23 @@ describe('program-calc.js\'s portfolio-calc.js import stays cache-bust-aligned (
     expect(importMatch[2]).toBe(scriptMatch[1]);
   });
 });
+
+describe('program.html Budget tile reads the amounts', () => {
+  const start = html.indexOf('pg-tile-label">Budget');
+  const budgetTile = html.slice(start, html.indexOf('pg-tile-label">Hours'));
+  const hoursTile = html.slice(html.indexOf('pg-tile-label">Hours'), html.indexOf('pg-tile-label">Time elapsed'));
+  it('uses totals.moneyPct for the bar state, width and "% spent", never consumptionPct', () => {
+    expect(start).toBeGreaterThan(0);
+    expect(budgetTile).toContain('spentBarState(totals.moneyPct)');
+    expect(budgetTile).toContain("Math.min(100, totals.moneyPct || 0)");
+    expect(budgetTile).toContain("totals.moneyPct + '% spent'");
+    expect(budgetTile).not.toContain('consumptionPct');
+  });
+  it('keeps the Hours tile on totals.consumptionPct', () => {
+    expect(hoursTile).toContain('totals.consumptionPct');
+    expect(hoursTile).not.toContain('moneyPct');
+  });
+  it('js/pages/program.js no longer passes pipelineBudget', () => {
+    expect(readFileSync(join(process.cwd(), 'js', 'pages', 'program.js'), 'utf8')).not.toContain('pipelineBudget');
+  });
+});
