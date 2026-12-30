@@ -164,3 +164,27 @@ test('deleteSheet: DELETE /sheets/{id}', async () => {
   assert.strictEqual(calls[0].method, 'DELETE');
   assert.strictEqual(calls[0].url, 'https://api.smartsheet.com/2.0/sheets/9');
 });
+
+test('timeout covers the body read: headers sent, body stalls → 502', async () => {
+  const fetchImpl = async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) });
+  await assert.rejects(client(fetchImpl, { timeoutMs: 20 }).getSheet('x'), e => e.status === 502 && e.code === 'SMARTSHEET_UNAVAILABLE' && e.upstream === 'timeout');
+});
+
+test('copyTemplate: errors after the copy carry copiedSheetId, never serialized', async () => {
+  const copyThen = readAnswer => recorder(call => call.method === 'POST' ? json(200, { result: { id: 42, name: 'N', permalink: 'p' } }) : readAnswer());
+  for (const read of [() => json(404, {}), () => json(500, {}), () => json(401, {})]) {
+    const { fetchImpl } = copyThen(read);
+    await assert.rejects(client(fetchImpl).copyTemplate('N'), e => {
+      assert.strictEqual(e.copiedSheetId, 42);
+      assert.ok(!JSON.stringify(e).includes('copiedSheetId'));
+      return true;
+    });
+  }
+});
+
+test('copyTemplate: a copy answer without an id has no copiedSheetId; a failed copy neither', async () => {
+  const noId = recorder(() => json(200, { result: {} }));
+  await assert.rejects(client(noId.fetchImpl).copyTemplate('N'), e => e.status === 502 && e.copiedSheetId === undefined);
+  const failed = recorder(() => json(500, {}));
+  await assert.rejects(client(failed.fetchImpl).copyTemplate('N'), e => e.status === 502 && e.copiedSheetId === undefined);
+});

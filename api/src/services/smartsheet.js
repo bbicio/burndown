@@ -56,29 +56,35 @@ function createClient({ config, fetchImpl = fetch, timeoutMs = 15000, log = cons
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => { controller.abort(); reject(Object.assign(new Error('timeout'), { timedOut: true })); }, timeoutMs);
     });
-    let res;
+    timeout.catch(() => {}); // the race below consumes it; avoids an unhandled rejection after an early return
     try {
-      res = await Promise.race([
-        fetchImpl(url, {
-          method,
-          headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
-          body: body === undefined ? undefined : JSON.stringify(body),
-          signal: controller.signal,
-        }),
-        timeout,
-      ]);
-    } catch (e) {
-      log.warn(`smartsheet ${method} ${path} ${e && e.timedOut ? 'timeout' : 'network'}`);
-      throw unavailable(e && e.timedOut ? 'timeout' : 'network');
+      let res;
+      try {
+        res = await Promise.race([
+          fetchImpl(url, {
+            method,
+            headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body),
+            signal: controller.signal,
+          }),
+          timeout,
+        ]);
+      } catch (e) {
+        log.warn(`smartsheet ${method} ${path} ${e && e.timedOut ? 'timeout' : 'network'}`);
+        throw unavailable(e && e.timedOut ? 'timeout' : 'network');
+      }
+      log.warn(`smartsheet ${method} ${path} ${res.status}`);
+      if (!res.ok) return { ok: false, status: res.status };
+      // The timeout also covers the body read.
+      let json;
+      try { json = await Promise.race([res.json(), timeout]); } catch (e) {
+        throw unavailable(e && e.timedOut ? 'timeout' : res.status);
+      }
+      if (json === null || typeof json !== 'object') throw unavailable(res.status);
+      return { ok: true, status: res.status, json };
     } finally {
       clearTimeout(timer);
     }
-    log.warn(`smartsheet ${method} ${path} ${res.status}`);
-    if (!res.ok) return { ok: false, status: res.status };
-    let json;
-    try { json = await res.json(); } catch (_) { throw unavailable(res.status); }
-    if (json === null || typeof json !== 'object') throw unavailable(res.status);
-    return { ok: true, status: res.status, json };
   }
 
   function failure(status, { onRead = false } = {}) {
@@ -119,12 +125,19 @@ function createClient({ config, fetchImpl = fetch, timeoutMs = 15000, log = cons
     if (!r.ok) throw failure(r.status);
     const made = r.json.result;
     if (!made || made.id === undefined || made.id === null) throw unavailable(r.status);
-    for (let attempt = 0; ; attempt++) {
-      const read = await readSheet(made.id);
-      if (read.ok) return read.sheet;
-      if (read.status === 404 && attempt < postCopyRetries) { await sleep(postCopyDelayMs); continue; }
-      throw failure(read.status);
-    }
+    // From here the copy exists: every error carries its id (non-enumerable) so the caller can delete it.
+    const withCopy = e => {
+      if (e instanceof SmartsheetError) Object.defineProperty(e, 'copiedSheetId', { value: made.id, enumerable: false, writable: true });
+      return e;
+    };
+    try {
+      for (let attempt = 0; ; attempt++) {
+        const read = await readSheet(made.id);
+        if (read.ok) return read.sheet;
+        if (read.status === 404 && attempt < postCopyRetries) { await sleep(postCopyDelayMs); continue; }
+        throw failure(read.status);
+      }
+    } catch (e) { throw withCopy(e); }
   }
 
   // plan: buildSheetPlan's result. One request for the phase rows, then one per phase (children and
