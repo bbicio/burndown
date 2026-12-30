@@ -3,10 +3,10 @@
 // Portfolio (spentPercent/spentBarState from portfolio-calc.js). See
 // docs/superpowers/specs/2026-10-08-program-dashboard-design.md §6.
 
-// ?v=8 matches program.html's own <script src="js/lib/portfolio-calc.js?v=8"> tag — bumping
+// ?v=9 matches program.html's own <script src="js/lib/portfolio-calc.js?v=9"> tag — bumping
 // one without the other would leave this import resolving to a stale cached copy while the
 // page's own direct references pick up the new one (CLAUDE.md's "Cache-busting" section).
-import { spentPercent, spentBarState, computeBurndownPoints, remainingAsOf } from './portfolio-calc.js?v=8';
+import { projectMoney, spentPercent, spentBarState, computeBurndownPoints, remainingAsOf } from './portfolio-calc.js?v=9';
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -53,20 +53,16 @@ export function programRange(cfgs) {
 }
 
 // Per-project row metrics, same definitions as the project reporting's computeKpis
-// (D3): budget from billable tasks, falling back to the pipeline budget fee.
+// (D3): amounts come from projectMoney, the one definition of sold and spent — no fallback to
+// the proposal's fee.
 export function projectMetrics(cfg, rows, deps) {
-  const { findRate, billableTasks, billableData, pipelineBudget, today } = deps;
+  const { findRate, billableTasks, billableData, today } = deps;
   const bTasks = billableTasks(cfg);
   const soldHours = bTasks.reduce((s, t) => s + t.resources.reduce((ss, r) => ss + r.soldHours, 0), 0);
-  let soldMoney = bTasks.reduce((s, t) => s + t.resources.reduce((ss, r) => ss + r.soldHours * r.hourlyRate, 0), 0);
-  if (soldMoney === 0 && cfg.costGridRef && cfg.costGridRef.versionId) {
-    const budget = pipelineBudget(cfg.costGridRef.versionId);
-    if (budget) soldMoney = budget.fee;
-  }
+  const { soldMoney, spentMoney } = projectMoney(cfg, rows, { billableTasks, billableData, findRate });
 
   const bData = billableData(rows, cfg);
   const spentHours = bData.reduce((s, r) => s + r.hours, 0);
-  const spentMoney = bData.reduce((s, r) => s + r.hours * (findRate(r, cfg) ?? 0), 0);
 
   const remainingHours = soldHours - spentHours;
   const remainingMoney = soldMoney - spentMoney;
@@ -103,8 +99,9 @@ export function programTotals(metrics) {
   const remainingHours = soldHours - spentHours;
   const remainingMoney = soldMoney - spentMoney;
   const consumptionPct = spentPercent(spentHours, soldHours);
+  const moneyPct = spentPercent(spentMoney, soldMoney); // the Budget tile, on amounts
   const vsTime = null; // computed by the caller against timeElapsed(), not a per-row average here
-  return { soldHours, soldMoney, spentHours, spentMoney, remainingHours, remainingMoney, consumptionPct, vsTime };
+  return { soldHours, soldMoney, spentHours, spentMoney, remainingHours, remainingMoney, consumptionPct, moneyPct, vsTime };
 }
 
 // Share of the program's date range elapsed, plus how many of its projects have

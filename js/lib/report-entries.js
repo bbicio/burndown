@@ -2,8 +2,8 @@
 // (Breakdown v2): months, filter, sort and filter options. The markup is the `pr-entries` component.
 // See docs/superpowers/specs/2026-11-03-breakdown-v2-design.md.
 
-// ?v=4 matches portfolio.html's <script src="js/lib/project-report-calc.js?v=4"> tag (CLAUDE.md "Cache-busting").
-import { entriesByMonth } from './project-report-calc.js?v=4';
+// ?v=5 matches portfolio.html's <script src="js/lib/project-report-calc.js?v=5"> tag (CLAUDE.md "Cache-busting").
+import { entriesByMonth } from './project-report-calc.js?v=5';
 
 export function defaultSort() { return { key: 'date', dir: 'desc' }; }
 

@@ -137,15 +137,15 @@
                 <div class="pf-card-title">{{ row.name }}</div>
                 <div class="pf-card-metrics">
                   <div><div class="pf-metric-label">Duration</div><div class="pf-metric-value">{{ row.duration ? (monthLabel(row.duration.start) + ' – ' + monthLabel(row.duration.end)) : '—' }}</div></div>
-                  <div><div class="pf-metric-label">Sold</div><div class="pf-metric-value">{{ row.stats?.grandEst == null ? '—' : formatMoney(row.stats.grandEst, row.stats.currency, currencies) }}</div></div>
+                  <div><div class="pf-metric-label">Sold</div><div class="pf-metric-value">{{ !row.stats?.hasBudget ? '—' : formatMoney(row.stats.grandSold, row.stats.currency, currencies) }}</div></div>
                   <div><div class="pf-metric-label">Spent</div><div class="pf-metric-value">{{ row.stats?.grandSpent == null ? '—' : formatMoney(row.stats.grandSpent, row.stats.currency, currencies) }}</div></div>
-                  <div><div class="pf-metric-label">Variance</div><div class="pf-metric-value" :style="{color: row.stats ? varColor(row.stats.grandVar) : undefined}">{{ row.stats == null ? '—' : fmtVar(row.stats.grandVar, row.stats.currency) }}</div></div>
+                  <div><div class="pf-metric-label">Variance</div><div class="pf-metric-value" :style="{color: row.stats?.hasBudget ? varColor(row.stats.grandVar) : undefined}">{{ !row.stats?.hasBudget ? '—' : fmtVar(row.stats.grandVar, row.stats.currency) }}</div></div>
                 </div>
                 <div class="pf-card-divider"></div>
-                <div class="pf-spent-bar" :class="'pf-spent-' + spentBarState(spentPercent(row.stats?.grandSpent ?? 0, row.stats?.grandEst ?? 0))">
-                  <div class="pf-spent-bar-fill" :style="{width: Math.min(100, spentPercent(row.stats?.grandSpent ?? 0, row.stats?.grandEst ?? 0) || 0) + '%'}"></div>
+                <div class="pf-spent-bar" :class="'pf-spent-' + spentBarState(spentPercent(row.stats?.grandSpent ?? 0, row.stats?.grandSold ?? 0))">
+                  <div class="pf-spent-bar-fill" :style="{width: Math.min(100, spentPercent(row.stats?.grandSpent ?? 0, row.stats?.grandSold ?? 0) || 0) + '%'}"></div>
                 </div>
-                <div class="pf-spent-label">{{ spentPercent(row.stats?.grandSpent ?? 0, row.stats?.grandEst ?? 0) === null ? 'No budget' : spentPercent(row.stats.grandSpent, row.stats.grandEst) + '% spent' }}</div>
+                <div class="pf-spent-label">{{ spentPercent(row.stats?.grandSpent ?? 0, row.stats?.grandSold ?? 0) === null ? 'No budget' : spentPercent(row.stats.grandSpent, row.stats.grandSold) + '% spent' }}</div>
                 <div class="pf-card-footer">
                   <button class="btn btn-sm btn-outline-secondary" @click="openShareModal('program', row.id, row.name)">Share</button>
                   <div class="pf-card-actions">
@@ -167,9 +167,9 @@
                 <span v-if="!row.card.hasData" class="pf-badge-neutral">No actuals available</span>
                 <div class="pf-card-metrics">
                   <div><div class="pf-metric-label">Duration</div><div class="pf-metric-value">{{ row.card.hasDuration ? (monthLabel(row.cfg.startDate) + ' – ' + monthLabel(row.cfg.endDate)) : '—' }}</div></div>
-                  <div><div class="pf-metric-label">Sold</div><div class="pf-metric-value">{{ (row.card.hasDuration && row.card.hasPhasing) ? formatMoney(row.card.totalPhasing, row.cfg.currency || 'EUR', currencies) : '—' }}</div></div>
-                  <div><div class="pf-metric-label">Spent</div><div class="pf-metric-value">{{ (row.card.hasDuration && row.card.hasData) ? formatMoney(row.card.totalSpent, row.cfg.currency || 'EUR', currencies) : '—' }}</div></div>
-                  <div><div class="pf-metric-label">Variance</div><div class="pf-metric-value" :style="{color: (row.card.hasDuration && row.card.hasData && row.card.hasPhasing) ? varColor(row.card.totalVar) : undefined}">{{ (row.card.hasDuration && row.card.hasData && row.card.hasPhasing) ? fmtVar(row.card.totalVar, row.cfg.currency || 'EUR') : '—' }}</div></div>
+                  <div><div class="pf-metric-label">Sold</div><div class="pf-metric-value">{{ row.card.hasBudget ? formatMoney(row.card.totalSold, row.cfg.currency || 'EUR', currencies) : '—' }}</div></div>
+                  <div><div class="pf-metric-label">Spent</div><div class="pf-metric-value">{{ row.card.hasData ? formatMoney(row.card.totalSpent, row.cfg.currency || 'EUR', currencies) : '—' }}</div></div>
+                  <div><div class="pf-metric-label">Variance</div><div class="pf-metric-value" :style="{color: (row.card.hasBudget && row.card.hasData) ? varColor(row.card.totalVar) : undefined}">{{ (row.card.hasBudget && row.card.hasData) ? fmtVar(row.card.totalVar, row.cfg.currency || 'EUR') : '—' }}</div></div>
                 </div>
                 <div class="pf-card-divider"></div>
                 <div class="pf-spent-bar" :class="'pf-spent-' + spentBarState(cardSpentPct(row.card))">
@@ -208,7 +208,7 @@
                   <div class="pf-mini-card-name">{{ cfg.name || cfg.id }}</div>
                   <div class="pf-mini-card-code" v-if="cfg.code">{{ cfg.code }}</div>
                   <span v-html="statusBadgeLarge(cfg.status)" class="pf-status-pill"></span>
-                  <div class="pf-mini-card-amounts">{{ fmtK(cardDataMap[cfg.id].totalSpent, cfg.currency || 'EUR') }} / {{ fmtK(cardDataMap[cfg.id].totalPhasing, cfg.currency || 'EUR') }}</div>
+                  <div class="pf-mini-card-amounts">{{ fmtK(cardDataMap[cfg.id].totalSpent, cfg.currency || 'EUR') }} / {{ fmtK(cardDataMap[cfg.id].totalSold, cfg.currency || 'EUR') }}</div>
                   <div class="pf-spent-bar pf-spent-thin" :class="'pf-spent-' + spentBarState(cardSpentPct(cardDataMap[cfg.id]))">
                     <div class="pf-spent-bar-fill" :style="{width: Math.min(100, cardSpentPct(cardDataMap[cfg.id]) || 0) + '%'}"></div>
                   </div>
@@ -248,14 +248,14 @@
             <div class="pf-list-stage"><span class="pf-stage-pill" v-html="pipelineBadge(row.pipeline)"></span></div>
             <div class="pf-list-status pf-list-status-count">{{ row.atRisk > 0 ? row.atRisk + ' at risk' : row.children.length + ' project' + (row.children.length === 1 ? '' : 's') }}</div>
             <div class="pf-list-duration">{{ row.duration ? (monthLabel(row.duration.start) + ' – ' + monthLabel(row.duration.end)) : '—' }}</div>
-            <div class="pf-list-sold">{{ row.stats?.grandEst == null ? '—' : formatMoney(row.stats.grandEst, row.stats.currency, currencies) }}</div>
+            <div class="pf-list-sold">{{ !row.stats?.hasBudget ? '—' : formatMoney(row.stats.grandSold, row.stats.currency, currencies) }}</div>
             <div class="pf-list-spent">
               <div>{{ row.stats?.grandSpent == null ? '—' : formatMoney(row.stats.grandSpent, row.stats.currency, currencies) }}</div>
-              <div v-if="row.stats && spentPercent(row.stats.grandSpent, row.stats.grandEst) !== null" class="pf-spent-bar pf-spent-thin" :class="'pf-spent-' + spentBarState(spentPercent(row.stats.grandSpent, row.stats.grandEst))">
-                <div class="pf-spent-bar-fill" :style="{width: Math.min(100, spentPercent(row.stats.grandSpent, row.stats.grandEst)) + '%'}"></div>
+              <div v-if="row.stats && spentPercent(row.stats.grandSpent, row.stats.grandSold) !== null" class="pf-spent-bar pf-spent-thin" :class="'pf-spent-' + spentBarState(spentPercent(row.stats.grandSpent, row.stats.grandSold))">
+                <div class="pf-spent-bar-fill" :style="{width: Math.min(100, spentPercent(row.stats.grandSpent, row.stats.grandSold)) + '%'}"></div>
               </div>
             </div>
-            <div class="pf-list-variance" :style="{color: row.stats ? varColor(row.stats.grandVar) : undefined}">{{ row.stats == null ? '—' : fmtVar(row.stats.grandVar, row.stats.currency) }}</div>
+            <div class="pf-list-variance" :style="{color: row.stats?.hasBudget ? varColor(row.stats.grandVar) : undefined}">{{ !row.stats?.hasBudget ? '—' : fmtVar(row.stats.grandVar, row.stats.currency) }}</div>
             <div class="pf-list-actions">
               <button type="button" class="pf-clear-link" @click="openShareModal('program', row.id, row.name)">Share</button>
               <button type="button" class="pf-clear-link" @click="goProgramDashboard(row.id)">Dashboard →</button>
@@ -273,14 +273,14 @@
               <div class="pf-list-stage"></div>
               <div class="pf-list-status"><span class="pf-status-pill" v-html="statusBadgeLarge(cfg.status)"></span></div>
               <div class="pf-list-duration"></div>
-              <div class="pf-list-sold">{{ (cardDataMap[cfg.id].hasDuration && cardDataMap[cfg.id].hasPhasing) ? formatMoney(cardDataMap[cfg.id].totalPhasing, cfg.currency || 'EUR', currencies) : '—' }}</div>
+              <div class="pf-list-sold">{{ cardDataMap[cfg.id].hasBudget ? formatMoney(cardDataMap[cfg.id].totalSold, cfg.currency || 'EUR', currencies) : '—' }}</div>
               <div class="pf-list-spent">
-                <div>{{ (cardDataMap[cfg.id].hasDuration && cardDataMap[cfg.id].hasData) ? formatMoney(cardDataMap[cfg.id].totalSpent, cfg.currency || 'EUR', currencies) : '—' }}</div>
+                <div>{{ cardDataMap[cfg.id].hasData ? formatMoney(cardDataMap[cfg.id].totalSpent, cfg.currency || 'EUR', currencies) : '—' }}</div>
                 <div v-if="cardSpentPct(cardDataMap[cfg.id]) !== null" class="pf-spent-bar pf-spent-thin" :class="'pf-spent-' + spentBarState(cardSpentPct(cardDataMap[cfg.id]))">
                   <div class="pf-spent-bar-fill" :style="{width: Math.min(100, cardSpentPct(cardDataMap[cfg.id])) + '%'}"></div>
                 </div>
               </div>
-              <div class="pf-list-variance" :style="{color: (cardDataMap[cfg.id].hasDuration && cardDataMap[cfg.id].hasData && cardDataMap[cfg.id].hasPhasing) ? varColor(cardDataMap[cfg.id].totalVar) : undefined}">{{ (cardDataMap[cfg.id].hasDuration && cardDataMap[cfg.id].hasData && cardDataMap[cfg.id].hasPhasing) ? fmtVar(cardDataMap[cfg.id].totalVar, cfg.currency || 'EUR') : '—' }}</div>
+              <div class="pf-list-variance" :style="{color: (cardDataMap[cfg.id].hasBudget && cardDataMap[cfg.id].hasData) ? varColor(cardDataMap[cfg.id].totalVar) : undefined}">{{ (cardDataMap[cfg.id].hasBudget && cardDataMap[cfg.id].hasData) ? fmtVar(cardDataMap[cfg.id].totalVar, cfg.currency || 'EUR') : '—' }}</div>
               <div class="pf-list-actions">
                 <button type="button" class="pf-clear-link" @click="showDashboard(cfg.id)">Dashboard →</button>
               </div>
@@ -297,14 +297,14 @@
             <div class="pf-list-stage"><span class="pf-stage-pill" v-html="pipelineBadge(getProjectPipeline(row.cfg.id) || row.cfg.pipeline)"></span></div>
             <div class="pf-list-status"><span class="pf-status-pill" v-html="statusBadgeLarge(row.cfg.status)"></span></div>
             <div class="pf-list-duration">{{ row.card.hasDuration ? (monthLabel(row.cfg.startDate) + ' – ' + monthLabel(row.cfg.endDate)) : '—' }}</div>
-            <div class="pf-list-sold">{{ (row.card.hasDuration && row.card.hasPhasing) ? formatMoney(row.card.totalPhasing, row.cfg.currency || 'EUR', currencies) : '—' }}</div>
+            <div class="pf-list-sold">{{ row.card.hasBudget ? formatMoney(row.card.totalSold, row.cfg.currency || 'EUR', currencies) : '—' }}</div>
             <div class="pf-list-spent">
-              <div>{{ (row.card.hasDuration && row.card.hasData) ? formatMoney(row.card.totalSpent, row.cfg.currency || 'EUR', currencies) : '—' }}</div>
+              <div>{{ row.card.hasData ? formatMoney(row.card.totalSpent, row.cfg.currency || 'EUR', currencies) : '—' }}</div>
               <div v-if="cardSpentPct(row.card) !== null" class="pf-spent-bar pf-spent-thin" :class="'pf-spent-' + spentBarState(cardSpentPct(row.card))">
                 <div class="pf-spent-bar-fill" :style="{width: Math.min(100, cardSpentPct(row.card)) + '%'}"></div>
               </div>
             </div>
-            <div class="pf-list-variance" :style="{color: (row.card.hasDuration && row.card.hasData && row.card.hasPhasing) ? varColor(row.card.totalVar) : undefined}">{{ (row.card.hasDuration && row.card.hasData && row.card.hasPhasing) ? fmtVar(row.card.totalVar, row.cfg.currency || 'EUR') : '—' }}</div>
+            <div class="pf-list-variance" :style="{color: (row.card.hasBudget && row.card.hasData) ? varColor(row.card.totalVar) : undefined}">{{ (row.card.hasBudget && row.card.hasData) ? fmtVar(row.card.totalVar, row.cfg.currency || 'EUR') : '—' }}</div>
             <div class="pf-list-actions">
               <button type="button" class="pf-clear-link" @click="showDashboard(row.cfg.id)">Dashboard →</button>
             </div>
@@ -839,10 +839,10 @@
 <script defer src="js/clients.js?v=1"></script>
 <script defer src="js/programs.js"></script>
 <script defer src="js/shares.js?v=2"></script>
-<script type="module" src="js/lib/portfolio-calc.js?v=8"></script>
-<script type="module" src="js/lib/program-calc.js?v=4"></script>
-<script type="module" src="js/lib/project-report-calc.js?v=4"></script>
-<script type="module" src="js/lib/report-entries.js?v=1"></script>
+<script type="module" src="js/lib/portfolio-calc.js?v=9"></script>
+<script type="module" src="js/lib/program-calc.js?v=5"></script>
+<script type="module" src="js/lib/project-report-calc.js?v=5"></script>
+<script type="module" src="js/lib/report-entries.js?v=2"></script>
 <script type="module" src="js/lib/chart-today.js?v=2"></script>
 <script defer src="js/api-sync.js?v=35"></script>
 <script type="module" src="js/lib/icons.js?v=8"></script>
@@ -852,6 +852,6 @@
 <script type="module" src="js/lib/save.js?v=5"></script>
 <script defer src="js/nav.js?v=26"></script>
 <script type="module" src="js/lib/smartsheet-view.js?v=2"></script>
-<script type="module" src="js/pages/portfolio.js?v=3"></script>
+<script type="module" src="js/pages/portfolio.js?v=4"></script>
 </body>
 </html>

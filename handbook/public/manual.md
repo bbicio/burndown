@@ -340,7 +340,7 @@ The Portfolio page shows every project you can see with its budget at a glance, 
 
 ### The portfolio overview
 
-A segmented control switches between **Card** and **List** and PDash remembers your choice. A project card shows the client, the project name and code, its stage and status, the duration, the amount sold, the amount spent and the variance, and a spend bar. The bar turns amber from 85% spent and red above 100%. **Dashboard** opens the project's report and **Configure** opens its configuration form.
+A segmented control switches between **Card** and **List** and PDash remembers your choice. A project card shows the client, the project name and code, its stage and status, the duration, the amount sold (the sold hours of the billable tasks at their rates), the amount spent (all the billable hours worked) and the variance, and a spend bar. A program card and row show the same figures added up over their projects. The bar turns amber from 85% spent and red above 100%. **Dashboard** opens the project's report and **Configure** opens its configuration form.
 
 | Control | What it does |
 |---|---|
@@ -352,7 +352,7 @@ A segmented control switches between **Card** and **List** and PDash remembers y
 <details>
 <summary>Details</summary>
 
-- "No budget" means nothing is sold on the project. "0% spent" means there is a budget that has not been billed against yet.
+- "No budget" means no hours are sold on the project, whatever its phasing or its proposal. "0% spent" means there is a budget that has not been billed against yet. A project with sold hours shows its Sold even without start and end dates.
 - A project with no timesheet data carries a "No actuals available" badge.
 - Viewers do not see **Configure**.
 - The List view has the columns Program / Project, Stage, Status, Duration, Sold, Spent and Variance; below about 1024 pixels Duration and Spent are dropped.
@@ -441,7 +441,7 @@ A selector on the Breakdown card chooses the view. Each row shows what was sold,
 
 The Program Dashboard answers whether a program as a whole is on budget and on schedule, and which project needs attention first. It is opened from **Dashboard** on a program, or from the program line in a project's header. It adds nothing new to maintain: it is calculated from the projects the program contains and that you can see.
 
-It has four tiles: Budget, Hours, Time elapsed and Needs attention. A project needs attention when its status is "Started At Risk", when 85% of it is consumed, or when its consumption is more than 10 points ahead of the time elapsed. Under the tiles come the program's burndown and the projects, as a **List** with a bar for each project, or a **Timeline** with a bar positioned by the project's dates.
+It has four tiles: Budget, Hours, Time elapsed and Needs attention. The Budget tile counts the sold hours of the billable tasks at their rates; a project without sold hours counts as nothing sold, even if its proposal has a fee, and its bar and percentage are spent money over sold money. A project needs attention when its status is "Started At Risk", when 85% of it is consumed, or when its consumption is more than 10 points ahead of the time elapsed. Under the tiles come the program's burndown and the projects, as a **List** with a bar for each project, or a **Timeline** with a bar positioned by the project's dates.
 
 <details>
 <summary>Details</summary>

@@ -4,6 +4,28 @@
 // :280 billableData) — not js/lib/* ES exports — so they are injected as parameters
 // here rather than imported, keeping this module pure/DOM-free.
 
+// The one definition of a project's sold and spent amounts (Dashboard, Program Dashboard, portfolio
+// cards): sold = Σ soldHours × hourlyRate of the billable tasks, no PTC and no proposal-fee fallback;
+// spent = Σ hours × rate of the billable rows, with no limit on months or dates. A missing
+// soldHours/hourlyRate counts 0. A project without `tasks` sells and spends 0: no rate is known,
+// and js/core.js's billableTasks/findRate would throw on it.
+export function projectMoney(cfg, rows, { billableTasks, billableData, findRate }) {
+  const hasTasks = !!(cfg && cfg.tasks);
+  const bTasks = hasTasks ? billableTasks(cfg) : [];
+  const soldMoney = bTasks.reduce((s, t) => s + (t.resources || []).reduce((ss, r) => ss + (r.soldHours || 0) * (r.hourlyRate || 0), 0), 0);
+  const spentMoney = hasTasks ? billableData(rows, cfg).reduce((s, r) => s + r.hours * (findRate(r, cfg) ?? 0), 0) : 0;
+  return { soldMoney, spentMoney, hasBudget: soldMoney > 0 };
+}
+
+// A program's amounts: the sum of its children's projectMoney results. A child without sold money
+// still brings its spend (the same rule as program-calc.js's programTotals), so the portfolio's
+// program card and the Program Dashboard show the same totals.
+export function sumProjectMoney(list) {
+  const soldMoney = list.reduce((s, m) => s + m.soldMoney, 0);
+  const spentMoney = list.reduce((s, m) => s + m.spentMoney, 0);
+  return { soldMoney, spentMoney, hasBudget: soldMoney > 0 };
+}
+
 // `today` (optional, B-080): futureHours = the billable hours dated after it, which the Hours tile
 // counts and the burndown's Today pill does not; null without `today`.
 export function computeKpis(data, cfg, billableData, billableTasks, findRate, today = null) {
@@ -18,8 +40,7 @@ export function computeKpis(data, cfg, billableData, billableTasks, findRate, to
 
   const bTasks = billableTasks(cfg);
   const soldHours = bTasks.reduce((s, t) => s + t.resources.reduce((ss, r) => ss + r.soldHours, 0), 0);
-  const feesOnly = bTasks.reduce((s, t) => s + t.resources.reduce((ss, r) => ss + r.soldHours * r.hourlyRate, 0), 0);
-  const consumedEur = bData.reduce((s, r) => s + r.hours * (findRate(r, cfg) ?? 0), 0);
+  const { soldMoney: feesOnly, spentMoney: consumedEur } = projectMoney(cfg, data, { billableTasks, billableData, findRate });
   const totalPtc = (cfg.ptc || []).reduce((s, p) => s + (p.amount || 0), 0);
   const budgetTotal = feesOnly + totalPtc;
   const hoursLeft = soldHours - consumedHours;
@@ -331,6 +352,8 @@ export function toggleCardExpansion(id, expandedProgramId, listExpandedIds) {
 window.toggleCardExpansion = toggleCardExpansion;
 window.syncExpansionOnLayoutChange = syncExpansionOnLayoutChange;
 window.buildPortfolioRows = buildPortfolioRows;
+window.projectMoney = projectMoney;
+window.sumProjectMoney = sumProjectMoney;
 window.spentPercent = spentPercent;
 window.spentBarState = spentBarState;
 window.programAtRisk = programAtRisk;

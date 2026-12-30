@@ -5,7 +5,6 @@ const deps = {
   findRate: (r, cfg) => 100,
   billableTasks: cfg => (cfg.tasks || []).filter(t => t.billable !== false),
   billableData: (rows, cfg) => rows,
-  pipelineBudget: () => null,
   today: new Date(2026, 8, 22), // Sep 22 2026, la "Today" della tavola 7.5a
 };
 const task = (soldHours, rate) => ({ billable: true, resources: [{ soldHours, hourlyRate: rate }] });
@@ -37,9 +36,10 @@ describe('projectMetrics', () => {
     expect(m.soldHours).toBe(15);
     expect(m.soldMoney).toBe(2000);
   });
-  it('falls back to the pipeline budget fee when tasks carry no budget', () => {
+  it('sells 0 for a project without sold hours even when its proposal has a fee', () => {
     const m = projectMetrics(cfg({ tasks: [], costGridRef: { versionId: 'v1' } }), [], { ...deps, pipelineBudget: () => ({ fee: 900 }) });
-    expect(m.soldMoney).toBe(900);
+    expect(m.soldMoney).toBe(0);
+    expect(m.hasBudget).toBe(false);
   });
   it('computes spent hours and money from the rows', () => {
     const m = projectMetrics(cfg(), [{ hours: 4 }, { hours: 1 }], deps);
@@ -279,5 +279,22 @@ describe('timelineBars', () => {
   });
   it('skips an undated project', () => {
     expect(timelineBars(range, [{ id: 'a', cfg: cfg({ startDate: null, endDate: null }), metrics: { consumptionPct: 10, started: true } }])).toEqual([]);
+  });
+});
+
+describe('programTotals moneyPct', () => {
+  it('is spent money over sold money, apart from the hours percentage', () => {
+    const t = programTotals([
+      { soldMoney: 1000, spentMoney: 250, soldHours: 10, spentHours: 8 },
+      { soldMoney: 0, spentMoney: 50, soldHours: 0, spentHours: 1 },
+    ]);
+    expect(t.moneyPct).toBe(30);
+    expect(t.consumptionPct).toBe(90);
+  });
+  it('is null for an empty program', () => {
+    expect(programTotals([]).moneyPct).toBeNull();
+  });
+  it('is null when nothing is sold even with spend', () => {
+    expect(programTotals([{ soldMoney: 0, spentMoney: 50, soldHours: 0, spentHours: 1 }]).moneyPct).toBeNull();
   });
 });

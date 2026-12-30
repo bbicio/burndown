@@ -332,7 +332,7 @@
       // Same deps object as program.html's projectMetrics() calls, so the Time elapsed tile,
       // the pace judgment and the sibling switch agree with the Program Dashboard.
       reportDeps() {
-        return { findRate, billableTasks, billableData, pipelineBudget: getPipelineBudget, today: this.reportToday };
+        return { findRate, billableTasks, billableData, today: this.reportToday };
       },
       dashboardMetrics() {
         const cfg = this.dashboardProject;
@@ -1007,23 +1007,9 @@
         return client && client !== 'Unassigned' ? `${client} — ${name}` : name;
       },
       programSummary(cfgs) {
-        const monthSet = new Set();
-        cfgs.forEach(cfg => this.getMonthRangeFromCfg(cfg).forEach(ym => monthSet.add(ym)));
-        const months = [...monthSet].sort();
-        if (!months.length) return null;
-        const phasing = {}, spent = {};
-        months.forEach(ym => { phasing[ym] = 0; spent[ym] = 0; });
-        cfgs.forEach(cfg => {
-          months.forEach(ym => { phasing[ym] += cfg.phasing?.[ym] || 0; });
-          timesheetData.filter(r => r.projectId === cfg.id).forEach(r => {
-            if (!r.date) return;
-            const ym = `${r.date.getFullYear()}${String(r.date.getMonth()+1).padStart(2,'0')}`;
-            if (spent[ym] !== undefined) spent[ym] += r.hours * (findRate(r, cfg) ?? 0);
-          });
-        });
-        const grandEst = months.reduce((s, ym) => s + phasing[ym], 0);
-        const grandSpent = months.reduce((s, ym) => s + spent[ym], 0);
-        return { grandEst, grandSpent, grandVar: grandEst - grandSpent, currency: commonCurrency(cfgs) };
+        const deps = { billableTasks, billableData, findRate };
+        const sum = sumProjectMoney(cfgs.map(cfg => projectMoney(cfg, timesheetData.filter(r => r.projectId === cfg.id), deps)));
+        return { grandSold: sum.soldMoney, grandSpent: sum.spentMoney, grandVar: sum.soldMoney - sum.spentMoney, hasBudget: sum.hasBudget, currency: commonCurrency(cfgs) };
       },
       programDuration(cfgs) {
         const starts = cfgs.map(cfg => cfg.startDate).filter(Boolean).sort();
@@ -1033,20 +1019,11 @@
       },
       cardData(cfg) {
         const data = timesheetData.filter(r => r.projectId === cfg.id);
-        const months = this.getMonthRangeFromCfg(cfg);
-        const hasDuration = months.length > 0;
-        const monthSpend = {};
-        data.forEach(r => {
-          if (!r.date) return;
-          const ym = `${r.date.getFullYear()}${String(r.date.getMonth()+1).padStart(2,'0')}`;
-          monthSpend[ym] = (monthSpend[ym]||0) + r.hours * (findRate(r, cfg) ?? 0);
-        });
+        const hasDuration = this.getMonthRangeFromCfg(cfg).length > 0;
         const hasData = data.length > 0;
-        const hasPhasing = cfg.phasing && Object.keys(cfg.phasing).length > 0;
+        const { soldMoney: totalSold, spentMoney: totalSpent, hasBudget } = projectMoney(cfg, data, { billableTasks, billableData, findRate });
+        const totalVar = totalSold - totalSpent;
         const totalPtc = (cfg.ptc||[]).reduce((s,p) => s+(p.amount||0), 0);
-        const totalSpent = months.reduce((s, ym) => s + (monthSpend[ym]||0), 0);
-        const totalPhasing = months.reduce((s, ym) => s + (cfg.phasing?.[ym]||0), 0);
-        const totalVar = totalPhasing - totalSpent;
         const totalHours = (cfg.tasks||[]).reduce((s,t) => s+(t.resources||[]).reduce((rs,r) => rs+(r.soldHours||0),0), 0);
         const totalBudget = (cfg.tasks||[]).reduce((s,t) => s+(t.resources||[]).reduce((rs,r) => rs+(r.soldHours||0)*(r.hourlyRate||0),0), 0);
         const cgRef = cfg.costGridRef;
@@ -1058,7 +1035,7 @@
         const budgetBadgeHtml = (displayFee > 0 || displayHours > 0)
           ? `<span class="portfolio-budget-badge">${displayHours > 0 ? displayHours.toLocaleString('en-US') + ' h &nbsp;/&nbsp; ' : ''}${displayTotal == null ? '—' : window.formatMoney(displayTotal, cur, window.__currencies)}${totalPtc > 0 ? `<span class="text-muted" style="font-size:.8em;font-weight:400"> &nbsp;(${displayFee == null ? '—' : window.formatMoney(displayFee, cur, window.__currencies)} fees + ${window.formatMoney(totalPtc, cur, window.__currencies)} PTC)</span>` : ''}${apiBudget && totalBudget === 0 ? '<span class="text-muted" style="font-size:.75em;margin-left:4px">(from cost grid)</span>' : ''}</span>`
           : '';
-        return { hasData, hasPhasing, hasDuration, totalSpent, totalPhasing, totalVar, budgetBadgeHtml };
+        return { hasData, hasDuration, hasBudget, totalSold, totalSpent, totalVar, budgetBadgeHtml };
       },
       toggleSummary(id) {
         if (portfolioSummaryProjects.has(id)) portfolioSummaryProjects.delete(id); else portfolioSummaryProjects.add(id);
@@ -1105,7 +1082,7 @@
         });
       },
       cardSpentPct(card) {
-        return spentPercent(card?.totalSpent ?? 0, card?.hasPhasing ? card.totalPhasing : 0);
+        return spentPercent(card?.totalSpent ?? 0, card?.totalSold ?? 0);
       },
       cardSpentLabel(pct) {
         return pct === null ? 'No budget' : pct + '% spent';
