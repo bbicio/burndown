@@ -126,6 +126,13 @@ describe('saveAndReload', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('unknown carries the status and the parsed body of a 5xx, and null data without an answer', async () => {
+    load(() => res('{"error":"Down","code":"SMARTSHEET_UNAVAILABLE"}', 502));
+    expect(await apiSave('POST', '/x', {})).toMatchObject({ kind: 'unknown', message: UNKNOWN, status: 502, data: { error: 'Down', code: 'SMARTSHEET_UNAVAILABLE' } });
+    load(() => Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    expect(await apiSave('POST', '/x', {})).toMatchObject({ kind: 'unknown', data: null });
+  });
+
   for (const [name, answer, kind] of [
     ['409 STALE', () => res('{"error":"E","code":"STALE","version":4}', 409), 'conflict'],
     ['400 MONEY_RULE', () => res('{"error":"M","code":"MONEY_RULE"}', 400), 'rule'],

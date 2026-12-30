@@ -146,7 +146,13 @@
         return window.smartsheetMenu({ role: window.__navUser?.role, status: this.ssStatus });
       },
       ssStatusLine() {
-        return window.smartsheetStatusLine(this.ssStatus?.link || null, d => window.formatDayText(String(d).slice(0, 10)));
+        return window.smartsheetStatusLine(this.ssStatus?.link || null, d => window.formatDayText(window.romeDay(d)));
+      },
+      // The status line without its trailing "by <name>", which the page keeps on one line.
+      ssStatusBy() { return this.ssStatus?.link?.linkedBy?.name || ''; },
+      ssStatusHead() {
+        const by = this.ssStatusBy;
+        return by && this.ssStatusLine.endsWith(` by ${by}`) ? this.ssStatusLine.slice(0, -(` by ${by}`).length) : this.ssStatusLine;
       },
       ssPermalink() {
         return window.safePermalink(this.ssStatus?.link?.permalink);
@@ -1142,9 +1148,8 @@
         this.loadSmartsheet(pid);
         this.$nextTick(() => this.renderBurndownChart());
       },
-      async loadSmartsheet(pid) {
-        this.ssStatus = null;
-        this.ssNotice = null;
+      async loadSmartsheet(pid, keep) {
+        if (!keep) { this.ssStatus = null; this.ssNotice = null; }
         const role = window.__navUser?.role;
         if (role !== 'admin' && role !== 'sysadmin') return;
         try {
@@ -1155,6 +1160,13 @@
         }
       },
       ssReload() { return this.loadSmartsheet(this.dashboardProjectId); },
+      // A refusal of a Smartsheet write: shows its text and, when the write may have happened, re-reads the status.
+      ssFail(out, asNotice) {
+        const f = window.smartsheetFailure(out);
+        if (asNotice) this.ssNotice = { text: f.text, retry: f.retry && asNotice === 'create', reload: f.reload };
+        else this.ssLinkError = f.text;
+        if (f.reread) this.loadSmartsheet(this.dashboardProjectId, true);
+      },
       ssPath(suffix) { return `/projects/${encodeURIComponent(this.dashboardProjectId)}/smartsheet${suffix}`; },
       ssAdopt(out) {
         // after a success the page adopts the server's answer
@@ -1167,7 +1179,7 @@
         try {
           const out = await window.apiSave('POST', this.ssPath('/create'));
           if (out.kind === 'ok') this.ssAdopt(out);
-          else this.ssNotice = { text: out.message, retry: true };
+          else this.ssFail(out, 'create');
         } finally {
           this.ssBusy = false;
         }
@@ -1188,7 +1200,7 @@
             this.ssAdopt(out);
             bootstrap.Modal.getOrCreateInstance(document.getElementById('smartsheetLinkModal')).hide();
           } else {
-            this.ssLinkError = out.message;
+            this.ssFail(out, null);
           }
         } finally {
           this.ssBusy = false;
@@ -1203,7 +1215,7 @@
           try {
             const out = await window.apiSave('DELETE', this.ssPath(''), { version: link.version });
             if (out.kind === 'ok') this.ssAdopt(out);
-            else this.ssNotice = { text: out.message, reload: out.kind === 'conflict' };
+            else this.ssFail(out, 'unlink');
           } finally {
             this.ssBusy = false;
           }

@@ -44,7 +44,19 @@ describe('portfolio Smartsheet menu', () => {
     expect(js).not.toMatch(/\b(alert|confirm)\(/);
   });
   it('leaves the button absent when the read fails', () => {
-    expect(js).toMatch(/loadSmartsheet[\s\S]*?catch \(e\) \{[\s\S]*?leaves the button absent/);
+    const load = js.slice(js.indexOf('async loadSmartsheet'), js.indexOf('ssReload()'));
+    const caught = load.slice(load.indexOf('catch (e)'));
+    expect(caught).not.toMatch(/this\.ss\w+\s*=/);
+    expect(load).toMatch(/if \(!keep\) \{ this\.ssStatus = null;/);
+  });
+  it('shows a refused write through smartsheetFailure, never the raw outcome message', () => {
+    const fns = js.slice(js.indexOf('async ssCreate'), js.indexOf('async loadDashboardTags'));
+    expect(fns.match(/this\.ssFail\(out, /g)).toHaveLength(3);
+    expect(fns).not.toContain('out.message');
+    expect(js).toContain('window.smartsheetFailure(out)');
+  });
+  it('keeps the "by <name>" part of the status line on one line', () => {
+    expect(html).toMatch(/class="text-nowrap"> by \{\{ ssStatusBy \}\}/);
   });
   it('carries the cache-busting versions', () => {
     const served = rawReadFileSync(path.join(root, 'portfolio.html'), 'utf8');

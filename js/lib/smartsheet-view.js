@@ -26,6 +26,29 @@ export function safePermalink(url) {
   return ok ? url : null;
 }
 
+// What the page shows for a refused Smartsheet write (an apiSave outcome that is not ok).
+// A 502/503 of the Smartsheet routes arrives as `unknown` (save.js maps every 5xx there): its own text is shown.
+// Any other `unknown` may have written: the status is re-read. A 409 means the state differs: re-read, no retry.
+const SERVER_CODES = ['SMARTSHEET_UNAVAILABLE', 'SMARTSHEET_NOT_CONFIGURED'];
+export function smartsheetFailure(out) {
+  if (out.kind === 'conflict') return { text: out.message, retry: false, reload: true, reread: false };
+  if (out.kind === 'unknown') {
+    if (SERVER_CODES.includes(out.data?.code) && out.data.error) return { text: out.data.error, retry: true, reload: false, reread: false };
+    return { text: out.message, retry: false, reload: true, reread: true };
+  }
+  if (out.kind === 'error' && out.status === 409) return { text: out.message, retry: false, reload: false, reread: true };
+  return { text: out.message, retry: true, reload: false, reread: false };
+}
+
+// A timestamp as its Europe/Rome day (YYYY-MM-DD), as the other pages do; a day passes through.
+export function romeDay(ts) {
+  if (typeof ts === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ts)) return ts;
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
+}
+
+window.smartsheetFailure = smartsheetFailure;
+window.romeDay = romeDay;
 window.smartsheetMenu = smartsheetMenu;
 window.smartsheetStatusLine = smartsheetStatusLine;
 window.safePermalink = safePermalink;
