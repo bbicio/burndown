@@ -157,8 +157,8 @@ describe('the real TEST_CASES.md', () => {
   // budget of cases that can disappear while the suite stays green. Raise these
   // deliberately when /sync-docs adds cases — that edit is the point.
   it('yields exactly the cases the file contains', () => {
-    expect(allCases.length).toBe(1267);
-    expect(parsed.sections.length).toBe(41);
+    expect(allCases.length).toBe(1281);
+    expect(parsed.sections.length).toBe(42);
   });
 
   it('gives every case a non-empty steps', () => {
