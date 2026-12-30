@@ -278,10 +278,10 @@
       .mdp-col-pots, .mdp-col-ca { display: none; }
     }
     .mdp-act-wide { display: inline-flex; }
-    .mdp-wt-inline { display: none; }
+    .mdp-wt-inline, .mdp-pot-wt-inline { display: none; }
     @media (max-width: 1279.98px) {
-      .mdp-col-pot, .mdp-col-wt, .mdp-act-wide { display: none; }
-      .mdp-wt-inline { display: block; }
+      .mdp-col-pot, .mdp-col-wt, .mdp-pot-col-wt, .mdp-act-wide { display: none; }
+      .mdp-wt-inline, .mdp-pot-wt-inline { display: block; }
       .mdp-pot-inline { display: block; }
       .mdp-menu-narrow { display: list-item; }
     }
@@ -494,7 +494,7 @@
                   </span>
                 </td>
               </tr>
-              <tr class="mdp-inline-row" v-if="(tf.show && tf.yearId === py.id) || hist.yearId === py.id"><td colspan="7">
+              <tr class="mdp-inline-row" v-if="(tf.show && tf.yearId === py.id) || hist.yearId === py.id"><td colspan="9">
 <div class="mdp-tpanel mdp-tform-panel" v-if="tf.show && tf.yearId === py.id" role="group" :aria-label="'Edit pipeline target, Pipeline ' + py.year">
   <div class="mdp-tform">
     <label class="mdp-field">
@@ -815,7 +815,7 @@
               <th class="is-num mdp-col-ca">Committed</th>
               <th class="is-num mdp-col-ca">Anticipated</th>
               <th class="is-num">Pipeline</th>
-              <th class="is-num">Weighted</th>
+              <th class="is-num mdp-pot-col-wt">Weighted</th>
               <th>Achievement · C + A</th>
               <th></th>
             </tr>
@@ -833,8 +833,13 @@
                 <td class="is-num fw-semibold">{{ formatMoney(pot.amount, 'EUR', activeCurrencies) }}</td>
                 <td class="is-num mdp-c mdp-col-ca">{{ formatMoney(+pot.committed_total || 0, 'EUR', activeCurrencies) }}</td>
                 <td class="is-num mdp-a mdp-col-ca">{{ formatMoney(+pot.anticipated_total || 0, 'EUR', activeCurrencies) }}</td>
-                <td class="is-num">{{ formatMoney(figures(potStageTotals(pot)).total, 'EUR', activeCurrencies) }}</td>
                 <td class="is-num">
+                  {{ formatMoney(figures(potStageTotals(pot)).total, 'EUR', activeCurrencies) }}
+                  <span class="mdp-sub mdp-pot-wt-inline">Weighted
+                    <span v-if="figures(potStageTotals(pot)).weighted != null">{{ weightedText(figures(potStageTotals(pot)).weighted) }}</span>
+                    <span v-else title="Stage weights not available">—</span></span>
+                </td>
+                <td class="is-num mdp-pot-col-wt">
                   <span v-if="figures(potStageTotals(pot)).weighted != null">{{ weightedText(figures(potStageTotals(pot)).weighted) }}</span>
                   <span v-else title="Stage weights not available">—</span>
                 </td>

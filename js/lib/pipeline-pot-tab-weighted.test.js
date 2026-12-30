@@ -45,12 +45,15 @@ function loadPot({ summary, weights }) {
   return { ctx, calls, open };
 }
 
+// The shapes of GET /api/pots/summary and GET /api/app-settings/stage-weights (percents).
 const SUMMARY = () => ({
-  pot: { target: 1000 },
-  stageTotals: { Committed: 100, Anticipated: 50, Expected: 40, SIP: 10 },
+  pot: { amount: 1000 },
+  committed_total: 100, anticipated_total: 50, expected_total: 40, sip_total: 10,
   proposals: [],
 });
-const WEIGHTS = () => ({ sip: 0.1, expected: 0.5, anticipated: 0.8, committed: 1 });
+const WEIGHTS = () => ({ sip: 1, expected: 70, anticipated: 90, committed: 100 });
+// 100 × 100% + 50 × 90% + 40 × 70% + 10 × 1%
+const EXPECTED_WEIGHTED = 173.1;
 
 describe('loadPotSection', () => {
   it('survives a weights failure: ok state, weighted null', async () => {
@@ -65,7 +68,8 @@ describe('loadPotSection', () => {
     const t = loadPot({ summary: SUMMARY, weights: WEIGHTS });
     await t.open();
     expect(t.ctx.potState.kind).toBe('ok');
-    expect(typeof t.ctx.potState.view.weighted).toBe('number');
+    expect(t.ctx.potState.view.pipeline).toBe(200);
+    expect(t.ctx.potState.view.weighted).toBeCloseTo(EXPECTED_WEIGHTED, 6);
   });
 
   it('reads the weights once across two successful openings', async () => {
@@ -84,7 +88,7 @@ describe('loadPotSection', () => {
     fail = false;
     await t.open();
     expect(t.calls.weights).toBe(2);
-    expect(typeof t.ctx.potState.view.weighted).toBe('number');
+    expect(t.ctx.potState.view.weighted).toBeCloseTo(EXPECTED_WEIGHTED, 6);
   });
 
   it('still errors when the summary fails', async () => {

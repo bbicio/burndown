@@ -42,8 +42,15 @@ describe('Pipeline list', () => {
   it('hides the column and shows the inline copy below 1280px', () => {
     const css = between(page, '@media (max-width: 1279.98px)', '@media (min-width: 1024px)');
     expect(css).toContain('.mdp-col-wt');
-    expect(css).toContain('.mdp-wt-inline { display: block; }');
-    expect(page).toMatch(/\.mdp-wt-inline \{ display: none; \}/);
+    expect(css).toContain('.mdp-wt-inline, .mdp-pot-wt-inline { display: block; }');
+    expect(page).toContain('.mdp-wt-inline, .mdp-pot-wt-inline { display: none; }');
+  });
+
+  it('spans the inline target/history row across every column', () => {
+    const cols = (between(listTable, '<thead>', '</thead>').match(/<th[\s>]/g) || []).length;
+    const m = /<tr class="mdp-inline-row"[^>]*><td colspan="(\d+)">/.exec(listTable);
+    expect(m).not.toBeNull();
+    expect(Number(m[1])).toBe(cols);
   });
 
   it('leaves achievement on committed + anticipated', () => {
@@ -54,12 +61,24 @@ describe('Pipeline list', () => {
 describe('POT table', () => {
   it('has the two columns before Achievement', () => {
     const iPipe = potTable.indexOf('<th class="is-num">Pipeline</th>');
-    const iWt = potTable.indexOf('<th class="is-num">Weighted</th>');
+    const iWt = potTable.indexOf('<th class="is-num mdp-pot-col-wt">Weighted</th>');
     const iAch = potTable.indexOf('<th>Achievement');
     expect(iPipe).toBeGreaterThan(-1);
     expect(iWt).toBeGreaterThan(iPipe);
     expect(iAch).toBeGreaterThan(iWt);
     expect(potTable).toContain('figures(potStageTotals(pot))');
+  });
+
+  it('folds Weighted under Pipeline below 1280px only', () => {
+    expect(potTable).toContain('<td class="is-num mdp-pot-col-wt">');
+    expect(potTable).toContain('mdp-pot-wt-inline');
+    const below = between(page, '@media (max-width: 1279.98px)', '@media (min-width: 1280px) and (max-width: 1439.98px)');
+    expect(below).toContain('.mdp-pot-col-wt');
+    expect(below).toContain('.mdp-wt-inline, .mdp-pot-wt-inline { display: block; }');
+    const wide = between(page, '@media (min-width: 1280px) and (max-width: 1439.98px)', '@media (min-width: 1024px) and (max-width: 1279.98px)');
+    expect(wide).toContain('.mdp-col-wt');
+    expect(wide).not.toContain('mdp-pot-col-wt');
+    expect(wide).not.toContain('mdp-pot-wt-inline');
   });
 
   it('leaves achievement unchanged', () => {
