@@ -765,6 +765,9 @@ erDiagram
   project_tasks }o--|| projects : "project_id"
   project_tags }o--|| projects : "project_id"
   project_tags }o--|| attribute_list_items : "item_id"
+  project_smartsheet_links |o--|| projects : "project_id"
+  project_smartsheet_links }o--o| users : "linked_by"
+  project_smartsheet_baseline }o--|| project_smartsheet_links : "link_id"
 ```
 
 ```sql
@@ -813,6 +816,29 @@ project_tags (                        -- migration 022: attribute_lists tags of 
   project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   item_id    UUID NOT NULL REFERENCES attribute_list_items(id),
   PRIMARY KEY (project_id, item_id)
+)
+
+project_smartsheet_links (            -- migration 045: the Smartsheet sheet of a project; own id for the save contract
+  id         UUID PRIMARY KEY,
+  project_id UUID NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+  sheet_id   TEXT NOT NULL UNIQUE,    -- Smartsheet's numeric id
+  permalink  TEXT NOT NULL,
+  sheet_name TEXT NOT NULL,
+  origin     TEXT NOT NULL,           -- 'created' | 'linked'
+  linked_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  linked_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  version    INTEGER NOT NULL DEFAULT 0
+)
+
+project_smartsheet_baseline (         -- migration 045: the dates written into a created sheet; none for a linked one
+  id            UUID PRIMARY KEY,
+  link_id       UUID NOT NULL REFERENCES project_smartsheet_links(id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL,        -- 'phase' | 'task' | 'milestone'
+  name          TEXT NOT NULL,
+  pdash_task_id UUID,
+  start_date    DATE,
+  end_date      DATE,
+  sort_order    INTEGER NOT NULL
 )
 ```
 
@@ -1167,6 +1193,17 @@ No `DELETE` exists for lists or items — see `resources` vs `attribute_lists`/`
 | PATCH | /api/pipeline-years/:id | admin | Toggle active/inactive |
 | DELETE | /api/pipeline-years/:id | admin | Delete; refused with 409 `YEAR_IN_USE` when versions reference it, `YEAR_HAS_POTS` when POTs are set for it (one transaction, year row locked) |
 
+### Smartsheet (2026-12-30)
+
+Detail in `docs/api/smartsheet.md`. Smartsheet is called only by `api/src/services/smartsheet.js`; no hours, amounts, rates, roles or people go into a sheet.
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| GET | /api/projects/:id/smartsheet | ✅ | `{ configured, link }`; `link` is `null` or `{ id, sheetId, sheetName, permalink, origin, linkedAt, linkedBy, baselineCount, version }`; `404` without access to the project |
+| POST | /api/projects/:id/smartsheet/create | admin | Copies the template into the workspace, writes phases, tasks and milestones, saves the link and the date baseline; `201 { link }`; `409` already linked, `503 SMARTSHEET_NOT_CONFIGURED`, `502 SMARTSHEET_UNAVAILABLE` (the half-made copy is deleted), `400 SMARTSHEET_RULE` |
+| POST | /api/projects/:id/smartsheet/link | admin | Body `{ ref }` (sheet URL or ID); reads the sheet, needs two date columns; `201 { link }`; `409` project or sheet already linked, `400 SMARTSHEET_RULE` |
+| DELETE | /api/projects/:id/smartsheet | admin | Body `{ version }`; removes the link and its baseline, the sheet stays in Smartsheet; `200 { link: null }`, `409 STALE` |
+
 ### Pipeline snapshots and readings (2026-12-18)
 
 Append-only, no `PUT`/`PATCH`/`DELETE`; detail in `docs/api/pipeline-snapshots.md`.
@@ -1346,7 +1383,7 @@ volumes:
 burndown/
   api/                    ← Node.js + Express backend
     src/
-      routes/             ← app-settings, attribute-lists, auth, client-groups, config, cost-grids, currencies, exports, notifications, pipeline-snapshots, pipeline-years, planning, planning-assistant, pots, profile-jobs, projects, reporting, reset, resources, timesheets, topics, users
+      routes/             ← app-settings, attribute-lists, auth, client-groups, config, cost-grids, currencies, exports, notifications, pipeline-snapshots, pipeline-years, planning, planning-assistant, pots, profile-jobs, projects, reporting, reset, resources, smartsheet, timesheets, topics, users
       lib/                ← pure functions for unit testing (node:test), mirroring the frontend's js/lib/. Detail: docs/api/lib.md
       middleware/         ← auth guard: requireAuth, requireAdmin, requireSysAdmin (see §3.1), liveRole(userId), sessionRowError(claims)
       db/                 ← PostgreSQL pool client, migrations/

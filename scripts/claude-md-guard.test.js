@@ -175,11 +175,12 @@ describe('CLAUDE.md size (it is loaded in full every session)', () => {
     // 15,456 on 2026-12-18: +50 B, the stage weights on the routes/app-settings.js entry (pipeline-reporting-c1-target-weights).
     // 15,764 on 2026-12-18: +308 B, the one-line entry for routes/pipeline-snapshots.js and its name in the
     // api/src/routes/ list (pipeline-reporting-c2-snapshot-engine).
+    // 16,035 on 2026-12-30: +271 B, the one-line entry for routes/smartsheet.js (smartsheet-c1-create-link).
     const bytes = Buffer.byteLength(fileStructureBlock().join('\n'), 'utf8');
-    expect(bytes, `the File structure block is ${bytes} LF bytes, pinned at 15,764. It is an INDEX:
+    expect(bytes, `the File structure block is ${bytes} LF bytes, pinned at 16,035. It is an INDEX:
       one or two lines per entry, pointing at the docs/ file that holds the narrative.
       If you shrank it on purpose, lower this number in the same commit`)
-      .toBe(15_764);
+      .toBe(16_035);
   });
 
   it('keeps exactly 10 entries longer than two lines', () => {

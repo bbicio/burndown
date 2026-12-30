@@ -9,6 +9,7 @@ const usersRoutes     = require('./routes/users');
 const configRoutes    = require('./routes/config');
 const costGridRoutes  = require('./routes/cost-grids');
 const projectsRoutes    = require('./routes/projects');
+const smartsheetRoutes   = require('./routes/smartsheet');
 const timesheetsRoutes  = require('./routes/timesheets');
 const reportingRoutes   = require('./routes/reporting');
 const exportsRoutes     = require('./routes/exports');
@@ -66,6 +67,7 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/auth',        authRoutes);
 app.use('/api/users',       usersRoutes);
 app.use('/api/cost-grids',  costGridRoutes);
+app.use('/api/projects/:id/smartsheet', smartsheetRoutes);
 app.use('/api/projects',    projectsRoutes);
 app.use('/api/timesheets',  timesheetsRoutes);
 app.use('/api/reporting',   reportingRoutes);
