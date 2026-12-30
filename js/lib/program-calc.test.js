@@ -5,7 +5,6 @@ const deps = {
   findRate: (r, cfg) => 100,
   billableTasks: cfg => (cfg.tasks || []).filter(t => t.billable !== false),
   billableData: (rows, cfg) => rows,
-  pipelineBudget: () => null,
   today: new Date(2026, 8, 22), // Sep 22 2026, la "Today" della tavola 7.5a
 };
 const task = (soldHours, rate) => ({ billable: true, resources: [{ soldHours, hourlyRate: rate }] });

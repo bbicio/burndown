@@ -690,6 +690,14 @@ describe('projectMoney', () => {
     expect(projectMoney({ tasks: null }, [], { ...deps, billableTasks: strict })).toMatchObject({ soldMoney: 0, hasBudget: false });
   });
 
+  it('answers spent 0 without throwing when the project has no tasks but has actuals', () => {
+    const strictRate = (row, c) => { for (const t of c.tasks) { if (t.name === row.task) return 1; } return null; }; // like js/core.js
+    const allRows = (data, c) => (c && c.tasks && c.tasks.length ? data.filter(() => false) : data); // like js/core.js: no tasks → every row
+    const rows = [{ task: 'Dev', role: 'Developer', hours: 3, date: null }];
+    const r = projectMoney({}, rows, { billableTasks: c => c.tasks.filter(Boolean), billableData: allRows, findRate: strictRate });
+    expect(r).toEqual({ soldMoney: 0, spentMoney: 0, hasBudget: false });
+  });
+
   it('counts a resource without hourlyRate or soldHours as 0, never NaN', () => {
     const c = { tasks: [{ name: 'Dev', resources: [{ role: 'A', soldHours: 10 }, { role: 'B', hourlyRate: 90 }, { role: 'C', soldHours: 2, hourlyRate: 50 }] }] };
     expect(projectMoney(c, [], deps).soldMoney).toBe(100);

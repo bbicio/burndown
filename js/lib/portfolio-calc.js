@@ -7,11 +7,13 @@
 // The one definition of a project's sold and spent amounts (Dashboard, Program Dashboard, portfolio
 // cards): sold = Σ soldHours × hourlyRate of the billable tasks, no PTC and no proposal-fee fallback;
 // spent = Σ hours × rate of the billable rows, with no limit on months or dates. A missing
-// soldHours/hourlyRate counts 0. A project without `tasks` sells 0 (billableTasks would throw).
+// soldHours/hourlyRate counts 0. A project without `tasks` sells and spends 0: no rate is known,
+// and js/core.js's billableTasks/findRate would throw on it.
 export function projectMoney(cfg, rows, { billableTasks, billableData, findRate }) {
-  const bTasks = cfg && cfg.tasks ? billableTasks(cfg) : [];
+  const hasTasks = !!(cfg && cfg.tasks);
+  const bTasks = hasTasks ? billableTasks(cfg) : [];
   const soldMoney = bTasks.reduce((s, t) => s + (t.resources || []).reduce((ss, r) => ss + (r.soldHours || 0) * (r.hourlyRate || 0), 0), 0);
-  const spentMoney = billableData(rows, cfg).reduce((s, r) => s + r.hours * (findRate(r, cfg) ?? 0), 0);
+  const spentMoney = hasTasks ? billableData(rows, cfg).reduce((s, r) => s + r.hours * (findRate(r, cfg) ?? 0), 0) : 0;
   return { soldMoney, spentMoney, hasBudget: soldMoney > 0 };
 }
 

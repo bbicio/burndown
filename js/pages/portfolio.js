@@ -332,7 +332,7 @@
       // Same deps object as program.html's projectMetrics() calls, so the Time elapsed tile,
       // the pace judgment and the sibling switch agree with the Program Dashboard.
       reportDeps() {
-        return { findRate, billableTasks, billableData, pipelineBudget: getPipelineBudget, today: this.reportToday };
+        return { findRate, billableTasks, billableData, today: this.reportToday };
       },
       dashboardMetrics() {
         const cfg = this.dashboardProject;

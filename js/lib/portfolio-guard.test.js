@@ -410,7 +410,7 @@ describe('Breakdown v2 — Entries block', () => {
     expect(card).not.toContain('taskEntries(');
   });
   it('loads report-entries.js', () => {
-    expect(html).toContain('js/lib/report-entries.js?v=1');
+    expect(html).toContain('js/lib/report-entries.js?v=2');
   });
 });
 
