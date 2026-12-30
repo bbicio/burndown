@@ -1604,6 +1604,10 @@ Spec: `docs/superpowers/specs/2026-12-30-smartsheet-c1-create-link-design.md`. R
 | SS-08 | A sheet without two date columns | Link a sheet with one date column | `400 The sheet needs a start and a finish date column` | ✓ |
 | SS-09 | Smartsheet fails with an HTML body | Link a sheet Smartsheet answers 500 with an HTML body for | `502 SMARTSHEET_UNAVAILABLE`; neither the body nor the token appears in the answer | ✓ |
 | SS-10 | Unlink | Unlink with an old `version`, then with the current one | `409 STALE`, then `200` and `GET` answers `link: null`; Smartsheet receives no `DELETE` | ✓ |
+| SS-M1 | The menu is for administrators | Open a project's Dashboard in portfolio.html as a plain user, then as an admin | The user sees no Smartsheet button and no status line; the admin sees the `Smartsheet` button after Configure/Load Actuals/Planning/Share and the line `Not connected` | |
+| SS-M2 | Link an existing sheet | As admin choose Smartsheet, `Link existing sheet…`, paste a refused text, then a sheet link | The refusal shows inside the dialog; a valid link closes it and the line reads `Connected · <sheet> · linked <date> by <name>`; the menu offers `Open in Smartsheet` and `Unlink` | |
+| SS-M3 | Create in Smartsheet | As admin on an unlinked project choose `Create in Smartsheet` | A spinner shows in the button; then the line reads `Connected · <code name> · created <date> by <name>` and `Open in Smartsheet` opens the sheet in a new tab with its tasks and dates | |
+| SS-M4 | Unlink | Choose `Unlink` and confirm; repeat with the link changed from another tab | The confirmation reads `Unlink this project from "<sheet>"? The sheet stays in Smartsheet.`; after it the line reads `Not connected` and the sheet is untouched in Smartsheet; the stale attempt shows its message with `Reload` | |
 
 ---
 

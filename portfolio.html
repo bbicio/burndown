@@ -359,16 +359,47 @@
             <span v-if="dashboardProject?.startDate && dashboardProject?.endDate">{{ monthLabelLong(dashboardProject.startDate) }} – {{ monthLabelLong(dashboardProject.endDate) }}</span>
             <span v-for="t in dashboardTags" :key="t.item_id" class="pf-badge-neutral">{{ t.label }}</span>
           </div>
+          <div v-if="ssMenu.visible" class="ph-sub pr-meta pr-ss-status"><span>{{ ssStatusLine }}</span></div>
+          <div v-if="ssNotice" class="alert alert-warning py-1 px-2 mt-2 mb-0 pr-ss-notice" role="alert">{{ ssNotice.text }}
+            <button v-if="ssNotice.retry" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="ssCreate()">Try again</button>
+            <button v-if="ssNotice.reload" type="button" class="btn btn-sm btn-link p-0 ms-2" @click="ssReload()">Reload</button>
+          </div>
       </div>
         <div class="ph-side"><div class="ph-actions">
           <button v-if="dashboardProject?.my_permission !== 'viewer'" type="button" class="ph-btn" @click="goConfigure(dashboardProjectId)"><ph-icon name="gear" :size="14"></ph-icon>Configure</button>
           <button v-if="dashboardProject?.my_permission !== 'viewer'" type="button" class="ph-btn" title="Upload XLS actuals for this project" @click="triggerLoadActuals(dashboardProjectId)"><ph-icon name="upload" :size="14"></ph-icon>Load Actuals</button>
           <button type="button" class="ph-btn" @click="goPlanningForProject(dashboardProjectId)"><ph-icon name="calendar" :size="14"></ph-icon>Planning</button>
           <button type="button" class="ph-btn" @click="openShareModal('project', dashboardProjectId, dashboardProject?.name || dashboardProjectId)"><ph-icon name="share" :size="14"></ph-icon>Share</button>
+          <div v-if="ssMenu.visible" class="dropdown pr-ss-menu">
+            <button type="button" class="ph-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" :disabled="ssMenu.disabled || ssBusy" :title="ssMenu.title || null"><span v-if="ssBusy" class="spinner-border spinner-border-sm" aria-hidden="true"></span>Smartsheet</button>
+            <ul v-if="!ssMenu.disabled" class="dropdown-menu dropdown-menu-end">
+              <li v-if="ssMenu.items.includes('create')"><button type="button" class="dropdown-item" @click="ssCreate()">Create in Smartsheet</button></li>
+              <li v-if="ssMenu.items.includes('link')"><button type="button" class="dropdown-item" @click="ssOpenLinkModal()">Link existing sheet…</button></li>
+              <li v-if="ssMenu.items.includes('open')"><a v-if="ssPermalink" class="dropdown-item" :href="ssPermalink" target="_blank" rel="noopener">Open in Smartsheet</a></li>
+              <li v-if="ssMenu.items.includes('unlink')"><button type="button" class="dropdown-item" @click="ssUnlink()">Unlink</button></li>
+            </ul>
+          </div>
           <!-- ＋/✓ Summary toggle hidden 2026-09 per user request, see the matching pinnedSummary panel comment above
           <button class="btn btn-sm" :class="isPinnedSummary(dashboardProjectId) ? 'btn-success' : 'btn-outline-secondary'" @click="toggleSummary(dashboardProjectId)">{{ isPinnedSummary(dashboardProjectId) ? '✓ Summary' : '＋ Summary' }}</button>
           -->
         </div></div>
+    </div>
+
+    <div v-if="ssMenu.visible" class="modal fade" id="smartsheetLinkModal" tabindex="-1">
+      <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content shadow-lg" @submit.prevent="ssLink()">
+          <div class="modal-header border-0 pb-1"><h6 class="modal-title fw-bold">Link a Smartsheet sheet</h6></div>
+          <div class="modal-body pt-1">
+            <label class="form-label" for="smartsheetRef">Sheet link or ID</label>
+            <input id="smartsheetRef" class="form-control" type="text" v-model="ssRef" autocomplete="off">
+            <div v-if="ssLinkError" class="text-danger mt-2 pr-ss-error" role="alert">{{ ssLinkError }}</div>
+          </div>
+          <div class="modal-footer border-0 pt-2">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" :disabled="ssBusy">Link</button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <div v-if="dashboardReady">
@@ -820,6 +851,7 @@
 <script defer src="js/cg-controls.js?v=5"></script>
 <script type="module" src="js/lib/save.js?v=4"></script>
 <script defer src="js/nav.js?v=26"></script>
-<script type="module" src="js/pages/portfolio.js?v=1"></script>
+<script type="module" src="js/lib/smartsheet-view.js?v=1"></script>
+<script type="module" src="js/pages/portfolio.js?v=2"></script>
 </body>
 </html>

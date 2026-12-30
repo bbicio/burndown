@@ -381,6 +381,7 @@ The **Dashboard** of a project opens its report. The header offers a way back to
 | Load Actuals | Uploads a timesheet file for this project. | Not viewers |
 | Share | Opens the share dialog. | Owner and editors |
 | Planning | Opens Planning filtered to this project. | Everyone with access |
+| Smartsheet | Creates the project's Smartsheet sheet from the template, links an existing sheet, opens the linked sheet in a new tab, or unlinks it. A line under the project details shows whether the project is connected. | Administrators |
 
 Three tiles summarise the project:
 

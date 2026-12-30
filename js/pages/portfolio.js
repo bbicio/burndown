@@ -101,6 +101,11 @@
       return {
         formatMoney: window.formatMoney,
         currencies: [],
+        ssStatus: null,
+        ssBusy: false,
+        ssNotice: null,
+        ssRef: '',
+        ssLinkError: '',
         view: 'overview',
         portfolioSort: 'name',
         portfolioClientFilter: [],
@@ -137,6 +142,15 @@
       };
     },
     computed: {
+      ssMenu() {
+        return window.smartsheetMenu({ role: window.__navUser?.role, status: this.ssStatus });
+      },
+      ssStatusLine() {
+        return window.smartsheetStatusLine(this.ssStatus?.link || null, d => window.formatDayText(String(d).slice(0, 10)));
+      },
+      ssPermalink() {
+        return window.safePermalink(this.ssStatus?.link?.permalink);
+      },
       projects() {
         this.refreshTick; // establishes reactive dependency: bumped by toggleSummary() and after Load Actuals upload
         return (config.projects || []).filter(p => p.id);
@@ -1125,7 +1139,75 @@
         this.hideSheet();
         this.switchMenuOpen = false;
         this.loadDashboardTags(pid);
+        this.loadSmartsheet(pid);
         this.$nextTick(() => this.renderBurndownChart());
+      },
+      async loadSmartsheet(pid) {
+        this.ssStatus = null;
+        this.ssNotice = null;
+        const role = window.__navUser?.role;
+        if (role !== 'admin' && role !== 'sysadmin') return;
+        try {
+          const status = await window.apiFetch(`/projects/${encodeURIComponent(pid)}/smartsheet`, { background: true });
+          if (this.dashboardProjectId === pid) this.ssStatus = status;
+        } catch (e) {
+          // a failed read leaves the button absent
+        }
+      },
+      ssReload() { return this.loadSmartsheet(this.dashboardProjectId); },
+      ssPath(suffix) { return `/projects/${encodeURIComponent(this.dashboardProjectId)}/smartsheet${suffix}`; },
+      ssAdopt(out) {
+        // after a success the page adopts the server's answer
+        this.ssStatus = { configured: true, link: out.data.link };
+      },
+      async ssCreate() {
+        if (this.ssBusy) return;
+        this.ssBusy = true;
+        this.ssNotice = null;
+        try {
+          const out = await window.apiSave('POST', this.ssPath('/create'));
+          if (out.kind === 'ok') this.ssAdopt(out);
+          else this.ssNotice = { text: out.message, retry: true };
+        } finally {
+          this.ssBusy = false;
+        }
+      },
+      ssOpenLinkModal() {
+        this.ssRef = '';
+        this.ssLinkError = '';
+        this.ssNotice = null;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('smartsheetLinkModal')).show();
+      },
+      async ssLink() {
+        if (this.ssBusy) return;
+        this.ssBusy = true;
+        this.ssLinkError = '';
+        try {
+          const out = await window.apiSave('POST', this.ssPath('/link'), { ref: this.ssRef });
+          if (out.kind === 'ok') {
+            this.ssAdopt(out);
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('smartsheetLinkModal')).hide();
+          } else {
+            this.ssLinkError = out.message;
+          }
+        } finally {
+          this.ssBusy = false;
+        }
+      },
+      ssUnlink() {
+        const link = this.ssStatus?.link;
+        if (!link) return;
+        showConfirm(`Unlink this project from "${link.sheetName}"? The sheet stays in Smartsheet.`, async () => {
+          this.ssBusy = true;
+          this.ssNotice = null;
+          try {
+            const out = await window.apiSave('DELETE', this.ssPath(''), { version: link.version });
+            if (out.kind === 'ok') this.ssAdopt(out);
+            else this.ssNotice = { text: out.message, reload: out.kind === 'conflict' };
+          } finally {
+            this.ssBusy = false;
+          }
+        }, null, 'Unlink');
       },
       async loadDashboardTags(pid) {
         this.dashboardTags = [];
