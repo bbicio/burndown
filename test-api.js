@@ -3898,6 +3898,11 @@ async function testPrograms() {
   ok((await api('POST', '/api/programs', { id, name }, adminCookie)).status === 409,
     'PRG-04 POST /programs with a duplicate id → 409');
 
+  const prgList = await api('GET', '/api/programs', null, adminCookie);
+  const prgMine = (prgList.data || []).find(p => p.id === id);
+  ok(!!prgMine && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(prgMine.uid || ''),
+    `PRG-05 GET /programs returns a uuid uid (got ${JSON.stringify(prgMine)})`);
+
   // PG-01..05 (save-contract cycle 3): a registered create, and a share that never lowers a permission
   const logRows = async pid =>
     (await sql('SELECT action, snapshot FROM change_log WHERE entity_type = $1 AND entity_id = $2 ORDER BY id', ['program', String(pid)])) || [];

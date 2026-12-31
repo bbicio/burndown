@@ -482,6 +482,7 @@ clients (
 
 programs (
   id         VARCHAR PRIMARY KEY,   -- user-defined string e.g. "PROG_01"
+  uid        UUID NOT NULL UNIQUE DEFAULT uuid_generate_v4(),  -- 047: public identifier in program.html?programId=
   name       VARCHAR NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   version    INTEGER NOT NULL DEFAULT 0  -- 037: save-contract version (not checked yet)
@@ -1061,7 +1062,7 @@ flowchart LR
 |---|---|---|---|
 | GET/POST | /api/clients | admin | List / create; a name taken regardless of case → 409 `NAME_TAKEN` |
 | PATCH/DELETE | /api/clients/:id | admin | Update / delete; a rename to a taken name → 409 `NAME_TAKEN` |
-| GET | /api/programs | ✅ | List (all authenticated users) |
+| GET | /api/programs | ✅ | List `[{ id, uid, name }]` ordered by name (all authenticated users) |
 | POST | /api/programs | ✅ | Create (2026-09: relaxed from admin — a non-admin proposal owner/editor can establish a program via costgrid.html's Generate Project flow) |
 | PATCH | /api/programs/:id | ✅ | Update name (2026-09: relaxed from admin, same reason; if the program already has ≥1 linked project, caller must be admin or owner/editor on at least one of them) |
 | DELETE | /api/programs/:id | admin | Delete (blocked while any project is still linked) |

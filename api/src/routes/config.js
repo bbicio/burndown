@@ -73,7 +73,7 @@ router.delete('/clients/:id', requireAdmin, async (req, res, next) => {
 
 router.get('/programs', requireAuth, async (req, res, next) => {
   try {
-    const { rows } = await query('SELECT id, name FROM programs ORDER BY name');
+    const { rows } = await query('SELECT id, uid, name FROM programs ORDER BY name');
     res.json(rows);
   } catch (err) { next(err); }
 });

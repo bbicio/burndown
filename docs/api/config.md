@@ -6,6 +6,9 @@ Clients / client groups / programs / roles / ratecards CRUD. It backs the Master
 
 This file holds the full implementation narrative for `api/src/routes/config.js` — route-by-route detail, cycle-by-cycle fixes, security findings. `CLAUDE.md`'s File structure entry keeps only a one-line pointer; when working on this file, read this file, not that line, for the detail. See `/sync-docs`'s routing rule for where future changes to this file should be written.
 
+## Program uid (migration `047`)
+`GET /programs` answers `[{ id, uid, name }]` ordered by `name`; `uid` is the UUID that `program.html?programId=` carries, `id` stays the key every other route takes.
+
 ## Programs auth (2026-09)
 
 `POST /programs` relaxed `requireAdmin` → `requireAuth` — `project-config.html`'s own "+ New program" button was already reachable by any non-viewer, and `costgrid.html`'s Generate Project → auto-create-program flow (see `docs/pages/costgrid.md`) needs the same access for a non-admin proposal owner/editor establishing a proposal's first program.
