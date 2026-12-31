@@ -225,6 +225,8 @@ function _apiProjectToLocal(p) {
     endDate:    p.endDate      || p.end_date    || '',
     currency:   p.currency || 'EUR',
     pipeline:   p.pipeline     || '',
+    pipelineYear:    p.pipeline_year ?? null,
+    versionPipeline: p.version_pipeline || '',
     status:     p.status       || '',
     description: p.description  || '',
     tasks:      Array.isArray(p.tasks) ? p.tasks : [],

@@ -6,6 +6,8 @@ This file holds the full implementation narrative for `js/api-sync.js` — funct
 
 ## Base state
 
+`_apiProjectToLocal` maps `pipeline_year` to `pipelineYear` (number or `null`) and `version_pipeline` to `versionPipeline` (`''` without a proposal): the year and stage of the linked proposal version, not `projects.pipeline`.
+
 `cgSyncFromApi` stores `myPermission: g.my_permission` on each `_cgStore` entry. `_apiProjectToLocal` maps `my_permission: p.my_permission || 'owner'` and converts ISO currency code → symbol (`EUR→'€'`, `USD→'$'`, `GBP→'£'`) for the form select. `costGridRef: { cgId, versionId } | null` — `cgId` is read directly from `GET /api/projects`'s server-resolved `cg_id` field (a `LEFT JOIN` to `cost_grid_versions` in `api/src/routes/projects.js`), **not** from the in-memory `_cgStore`. `_pushProjectToApi` converts symbol → ISO code before PATCH to satisfy the `currencies` FK constraint — fields not listed here are silently dropped even if returned by the API. `_cgApiVersionToLocal` maps `taskIds` and `taskNames` from `lp.task_ids`/`lp.task_names` on each linked-project entry.
 
 ## The cost grid Save (2026-11-18, save contract cycle 2)

@@ -6813,6 +6813,16 @@ async function testProjectCurrencyLock() {
   const lnk = await api('POST', `${verPath(vId)}/linked-projects`, { projectId: pId, taskIds: [], taskNames: [] }, adminCookie);
   ok(lnk.status === 201, `PR-03 admin: link the generated project → 201 (got ${lnk.status})`);
 
+  // PYL-01 / PYL-02: the project list carries the year and stage of the project's proposal version
+  const pyList = (await api('GET', '/api/projects', null, adminCookie)).data || [];
+  const pyVer = (await sql('SELECT pipeline_year, pipeline FROM cost_grid_versions WHERE id = $1', [vId]))?.[0];
+  const pyLinked = pyList.find(p => p.id === pId);
+  ok(!!pyVer && pyVer.pipeline_year != null && pyLinked?.pipeline_year === pyVer.pipeline_year && pyLinked?.version_pipeline === pyVer.pipeline,
+    `PYL-01 GET /projects carries pipeline_year and version_pipeline of the version (got ${pyLinked?.pipeline_year}, ${pyLinked?.version_pipeline}; version ${JSON.stringify(pyVer)})`);
+  const pyDirect = pyList.find(p => p.id === dId);
+  ok(!!pyDirect && pyDirect.pipeline_year === null && pyDirect.version_pipeline === null,
+    `PYL-02 a project without a proposal has null pipeline_year and version_pipeline (got ${pyDirect?.pipeline_year}, ${pyDirect?.version_pipeline})`);
+
   // PR-04: project currency
   const curPatch = (cookie, currency) => saveProjectLegacy('PATCH', `/api/projects/${pId}`, { currency }, cookie);
   const c1 = await curPatch(adminCookie, 'USD');
