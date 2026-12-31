@@ -1628,7 +1628,7 @@ Spec: `docs/superpowers/specs/2026-12-30-smartsheet-c1-create-link-design.md`. R
 | SS-M10 | Program Timeline with a read sheet | Open program.html of a program with a project linked and read, switch to `Timeline` at 1440 px | The project's bar runs from the sheet's first to last date by day, with the budget fill; a thin line marks each phase start and a diamond each milestone; hovering one opens the tooltip card with its name and `Sheet dates`; under the name `Smartsheet · read <age>`; the legend adds `Phase` and `Milestone` | |
 | SS-M11 | Program Timeline fallbacks | In the same Timeline, look at a project linked but never read, one whose link is broken and one not linked | Each shows its PDash months with no phase or diamond and, under the name, `Smartsheet · not read yet`, `Smartsheet · link broken` and `not connected` | |
 | SS-M12 | A sheet date beyond the PDash period | Move a task in the sheet past the project's PDash end, Refresh from the project's Schedule card, reopen the program Timeline | The month axis grows to the new date and the bar reaches it; the burndown and the List are unchanged | |
-| SS-M13 | Smartsheet not configured | On a stack without the Smartsheet variables, open a program's Timeline | Bars, axis and Today line look as before the cycle; no label under the names, no phase line, no diamond | |
+| SS-M13 | Smartsheet not configured | On a stack without the Smartsheet variables, open a program's Timeline | Bars, axis and Today line look as before the cycle; no label under the names, no phase line, no diamond, and no `Phase` or `Milestone` in the legend | |
 
 ---
 
