@@ -150,6 +150,34 @@ export function barTitle(row, fmtDay) {
   return text;
 }
 
+/**
+ * The data of a bar's tooltip: { name, sheet, baseline, slip, percent }. `sheet` and `baseline` are date
+ * texts (one date for a milestone or a one-day row; `baseline` is null without a baseline); `slip` is
+ * { kind: 'late'|'early'|'on', days, text } or null; `percent` is null when the row has none.
+ */
+export function barTip(row, fmtDay) {
+  const range = (s, f, single) => {
+    const a = s || f;
+    const b = f || s;
+    return single || a === b ? fmtDay(a) : `${fmtDay(a)} \u2013 ${fmtDay(b)}`;
+  };
+  const n = slipDays(row);
+  let slip = null;
+  if (n !== null) {
+    const unit = Math.abs(n) === 1 ? 'day' : 'days';
+    if (n > 0) slip = { kind: 'late', days: n, text: `+${n} ${unit} late` };
+    else if (n < 0) slip = { kind: 'early', days: -n, text: `${MINUS}${-n} ${unit} early` };
+    else slip = { kind: 'on', days: 0, text: 'on baseline' };
+  }
+  return {
+    name: row.name || '',
+    sheet: range(row.start, row.finish, row.milestone),
+    baseline: row.base ? range(row.base.start, row.base.finish, row.milestone) : null,
+    slip,
+    percent: row.percent == null ? null : row.percent,
+  };
+}
+
 /** One group per level-0 row; `children` are all its descendants in sheet order. */
 export function phoneGroups(rows) {
   const groups = [];
@@ -179,6 +207,7 @@ if (typeof window !== 'undefined') {
   window.hasChildren = hasChildren;
   window.slipText = slipText;
   window.barTitle = barTitle;
+  window.barTip = barTip;
   window.phoneGroups = phoneGroups;
   window.hasDatedRows = hasDatedRows;
 }

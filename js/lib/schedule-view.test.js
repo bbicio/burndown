@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   scheduleRange, monthTicks, barBox, todayLeft, visibleRows, hasChildren,
-  slipText, barTitle, phoneGroups, hasDatedRows,
+  slipText, barTitle, barTip, phoneGroups, hasDatedRows,
 } from './schedule-view.js';
 
 const row = (o) => ({
@@ -91,6 +91,34 @@ describe('slipText / barTitle', () => {
       '<2027-01-01> \u2013 <2027-01-10> \u00b7 Baseline <2027-01-01> \u2013 <2027-01-05> \u00b7 +5 days');
     expect(barTitle(mk('2027-01-05', '2027-01-10'), fmt)).toContain('\u00b7 \u22125 days');
     expect(barTitle(mk('2027-01-05', '2027-01-05'), fmt)).toMatch(/ \u00b7 on baseline$/);
+  });
+});
+
+describe('barTip', () => {
+  const mk = (finish, bf, o) => row({
+    name: 'Build', start: '2027-01-01', finish, base: { start: '2027-01-01', finish: bf }, ...o,
+  });
+  it('lays out a row without a baseline', () => {
+    expect(barTip(row({ name: 'Plan', start: '2027-01-01', finish: '2027-01-05' }), fmt)).toEqual({
+      name: 'Plan', sheet: '<2027-01-01> \u2013 <2027-01-05>', baseline: null, slip: null, percent: null,
+    });
+  });
+  it('classifies the slip', () => {
+    expect(barTip(mk('2027-01-10', '2027-01-05'), fmt).slip).toEqual({ kind: 'late', days: 5, text: '+5 days late' });
+    expect(barTip(mk('2027-01-05', '2027-01-10'), fmt).slip).toEqual({ kind: 'early', days: 5, text: '\u22125 days early' });
+    expect(barTip(mk('2027-01-05', '2027-01-05'), fmt).slip).toEqual({ kind: 'on', days: 0, text: 'on baseline' });
+    expect(barTip(mk('2027-01-06', '2027-01-05'), fmt).slip.text).toBe('+1 day late');
+  });
+  it('carries the baseline dates and the percent', () => {
+    const t = barTip(mk('2027-01-10', '2027-01-05', { percent: 40 }), fmt);
+    expect(t.baseline).toBe('<2027-01-01> \u2013 <2027-01-05>');
+    expect(t.percent).toBe(40);
+    expect(barTip(mk('2027-01-10', '2027-01-05', { percent: 0 }), fmt).percent).toBe(0);
+  });
+  it('shows one date for a milestone', () => {
+    const t = barTip(mk('2027-01-10', '2027-01-05', { milestone: true, start: '2027-01-10' }), fmt);
+    expect(t.sheet).toBe('<2027-01-10>');
+    expect(t.baseline).toBe('<2027-01-01>');
   });
 });
 

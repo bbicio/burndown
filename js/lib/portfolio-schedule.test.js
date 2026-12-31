@@ -27,6 +27,21 @@ describe('portfolio Schedule card', () => {
     expect(card).not.toContain('v-html');
     expect(card).toContain('{{ row.name }}');
   });
+  it('shows the bar tooltip as one HTML element with text bindings, not a native title', () => {
+    expect(card).not.toMatch(/:title="row\.title"/);
+    expect(card.match(/class="pr-sched-tip"/g)).toHaveLength(1);
+    expect(card).toContain('{{ scheduleTip.tip.name }}');
+    expect(card).toContain('{{ scheduleTip.tip.slip.text }}');
+    expect(card).toContain(':aria-label="row.title"');
+    expect(card).toContain('tabindex="0"');
+    expect(card).toContain('@mouseenter="scheduleTipShow(row, $event)"');
+    expect(card).toContain('@mouseleave="scheduleTipHide()"');
+    expect(card).toContain('@blur="scheduleTipHide()"');
+    expect(card).toContain('@scroll="scheduleTipHide()"');
+    expect(js).not.toMatch(/innerHTML/);
+    expect(js).toMatch(/resetSchedule\(\) \{\s*this\.scheduleTip = null;/);
+    expect(css).toMatch(/\.pr-sched-tip\s*\{[^}]*position:\s*fixed[^}]*var\(--z-tooltip\)/);
+  });
   it('opens the permalink in a new tab, noopener, only when safe', () => {
     expect(card).toContain('target="_blank"');
     expect(card).toContain('rel="noopener"');

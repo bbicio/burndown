@@ -600,19 +600,26 @@
                       <span class="pr-sched-name-text">{{ row.name }}</span>
                     </div>
                   </div>
-                  <div class="pr-sched-scroll">
+                  <div class="pr-sched-scroll" @scroll="scheduleTipHide()">
                     <div class="pr-sched-inner">
                       <div class="pr-sched-axis">
                         <span v-for="t in scheduleTicks" :key="t.label" class="pr-sched-month" :style="{ left: t.left + '%', width: t.width + '%' }">{{ t.label }}</span>
                       </div>
                       <div v-for="row in scheduleRowsView" :key="row.id" class="pr-sched-row">
-                        <span v-if="row.baseBox" class="pr-sched-ghost" :style="{ left: row.baseBox.left + '%', width: row.baseBox.width + '%' }"></span>
-                        <span v-if="row.box && row.milestone" class="pr-sched-diamond" :style="{ left: row.box.left + '%' }" :title="row.title"></span>
-                        <span v-else-if="row.box" class="pr-sched-bar" :style="{ left: row.box.left + '%', width: row.box.width + '%' }" :title="row.title"><span v-if="row.percent != null" class="pr-sched-fill" :style="{ width: row.percent + '%' }"></span></span>
+                        <span v-if="row.baseBox" class="pr-sched-ghost" aria-hidden="true" :style="{ left: row.baseBox.left + '%', width: row.baseBox.width + '%' }" @mouseenter="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()"></span>
+                        <span v-if="row.box && row.milestone" class="pr-sched-diamond" tabindex="0" :aria-label="row.title" :style="{ left: row.box.left + '%' }" @mouseenter="scheduleTipShow(row, $event)" @focus="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()" @blur="scheduleTipHide()"></span>
+                        <span v-else-if="row.box" class="pr-sched-bar" tabindex="0" :aria-label="row.title" :style="{ left: row.box.left + '%', width: row.box.width + '%' }" @mouseenter="scheduleTipShow(row, $event)" @focus="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()" @blur="scheduleTipHide()"><span v-if="row.percent != null" class="pr-sched-fill" :style="{ width: row.percent + '%' }"></span></span>
                       </div>
                       <span v-if="scheduleTodayLeft != null" class="pr-sched-today" :style="{ left: scheduleTodayLeft + '%' }"></span>
                     </div>
                   </div>
+                </div>
+                <div v-if="scheduleTip" ref="scheduleTipEl" class="pr-sched-tip" role="tooltip" :style="{ left: scheduleTip.x + 'px', top: scheduleTip.y + 'px' }">
+                  <div class="pr-sched-tip-name">{{ scheduleTip.tip.name }}</div>
+                  <div class="pr-sched-tip-line"><span class="pr-sched-tip-label">Sheet dates</span><span>{{ scheduleTip.tip.sheet }}</span></div>
+                  <div v-if="scheduleTip.tip.baseline" class="pr-sched-tip-line"><span class="pr-sched-tip-label">PDash baseline</span><span>{{ scheduleTip.tip.baseline }}</span></div>
+                  <div v-if="scheduleTip.tip.slip" class="pr-sched-tip-line"><span class="pr-sched-tip-badge" :class="'pr-sched-tip-badge--' + scheduleTip.tip.slip.kind">{{ scheduleTip.tip.slip.text }}</span></div>
+                  <div v-if="scheduleTip.tip.percent != null" class="pr-sched-tip-line">{{ scheduleTip.tip.percent }}% complete</div>
                 </div>
                 <div class="pr-sched-legend">
                   <span class="pr-sched-legend-item"><span class="pr-sched-swatch pr-sched-swatch--bar"></span>Sheet dates</span>

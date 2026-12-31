@@ -818,9 +818,18 @@ button.pr-bd-toggle { cursor: pointer; }
 .pr-sched-swatch--ghost { height: 4px; background: var(--chart-phasing); opacity: 0.6; }
 .pr-sched-swatch--diamond { width: 8px; height: 8px; transform: rotate(45deg); background: var(--chart-actual); border-radius: 0; }
 .pr-sched-swatch--today { width: 2px; height: 12px; background: var(--color-danger-text); border-radius: 0; }
+.pr-sched-bar:focus-visible, .pr-sched-diamond:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; }
+.pr-sched-tip { position: fixed; z-index: var(--z-tooltip); max-width: 280px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--surface-white); box-shadow: var(--shadow-md); color: var(--text-primary); font-size: var(--text-xs); pointer-events: none; }
+.pr-sched-tip-name { font-weight: var(--weight-semibold); font-size: var(--text-sm); overflow-wrap: anywhere; margin-bottom: var(--space-1); }
+.pr-sched-tip-line { display: flex; gap: var(--space-2); justify-content: space-between; padding-top: 2px; }
+.pr-sched-tip-label { color: var(--text-muted); }
+.pr-sched-tip-badge { padding: 0 var(--space-2); border-radius: var(--radius-full); font-weight: var(--weight-semibold); background: var(--surface-medium); color: var(--text-muted); }
+.pr-sched-tip-badge--late { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.pr-sched-tip-badge--early { background: var(--color-success-bg); color: var(--color-success-text); }
+.pr-sched-tip-badge--on { background: var(--surface-medium); color: var(--text-muted); }
 .pr-sched-phone { display: none; }
 @media (max-width: 767.98px) {
-  .pr-sched-gantt, .pr-sched-legend { display: none; }
+  .pr-sched-gantt, .pr-sched-legend, .pr-sched-tip { display: none; }
   .pr-sched-phone { display: block; }
   .pr-sched-group { border-top: 1px solid var(--border-light); padding: var(--space-2) 0; }
   .pr-sched-prow { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-1) 0; font-size: var(--text-sm); }

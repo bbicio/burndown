@@ -113,6 +113,7 @@
         scheduleCooldownUntil: 0, // epoch ms
         scheduleNow: Date.now(), // ticked once a second while a cooldown runs
         scheduleCollapsed: new Set(), // ids of the collapsed rows
+        scheduleTip: null, // { tip, x, y } of the hovered Gantt bar; one tooltip element for the card
         scheduleAutoTried: null, // project id whose first automatic Refresh already ran
         view: 'overview',
         portfolioSort: 'name',
@@ -206,6 +207,7 @@
             box,
             baseBox: r.base ? window.barBox(r.base.start, r.base.finish, range) : null,
             title: box ? window.barTitle(r, fmt) : null,
+            tip: box || r.base ? window.barTip(r, fmt) : null,
             hasKids: kids.has(r.id),
             collapsed: this.scheduleCollapsed.has(r.id),
           };
@@ -774,8 +776,11 @@
       this.isPhone = this._phoneMq.matches;
       this._phoneMqHandler = e => { this.isPhone = e.matches; this.closeMenu(false); if (!e.matches) this.hideSheet(); };
       this._phoneMq.addEventListener('change', this._phoneMqHandler);
+      this._scheduleTipScroll = () => this.scheduleTipHide();
+      window.addEventListener('scroll', this._scheduleTipScroll, true);
     },
     beforeUnmount() {
+      window.removeEventListener('scroll', this._scheduleTipScroll, true);
       this.removeMenuListeners();
       if (this._phoneMq) this._phoneMq.removeEventListener('change', this._phoneMqHandler);
       if (this._cardGridObserver) { this._cardGridObserver.disconnect(); this._cardGridObserver = null; }
@@ -1190,7 +1195,25 @@
         this.loadSchedule(pid);
         this.$nextTick(() => this.renderBurndownChart());
       },
+      scheduleTipShow(row, ev) {
+        if (!row.tip) return;
+        const r = ev.currentTarget.getBoundingClientRect();
+        this.scheduleTip = { tip: row.tip, x: r.left, y: r.bottom + 6 };
+        this.$nextTick(() => {
+          const el = this.$refs.scheduleTipEl;
+          if (!el || !this.scheduleTip) return;
+          const w = el.offsetWidth, h = el.offsetHeight, m = 8;
+          const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+          const x = Math.max(m, Math.min(r.left + r.width / 2 - w / 2, vw - w - m));
+          const y = r.bottom + 6 + h > vh - m ? Math.max(m, r.top - 6 - h) : r.bottom + 6;
+          this.scheduleTip = { ...this.scheduleTip, x, y };
+        });
+      },
+      scheduleTipHide() {
+        if (this.scheduleTip) this.scheduleTip = null;
+      },
       resetSchedule() {
+        this.scheduleTip = null;
         this.schedule = null;
         this.scheduleLoading = false;
         this.scheduleError = null;
