@@ -24,4 +24,29 @@ function createCooldown({ now = Date.now, ms = cooldownMs } = {}) {
   };
 }
 
-module.exports = { DEFAULT_COOLDOWN_MS, cooldownMs, createCooldown };
+const BUDGET_LIMIT = 20;
+const BUDGET_WINDOW_MS = 60000;
+
+// Sliding-window budget per key: at most `limit` takes in any `windowMs`. `take(key)` answers 0 and counts
+// the take when the key is under budget, otherwise the seconds until its oldest take leaves the window
+// (rounded up, at least 1) without counting.
+function createBudget({ now = Date.now, limit = BUDGET_LIMIT, windowMs = BUDGET_WINDOW_MS } = {}) {
+  const takes = new Map();
+  return {
+    take(key) {
+      const t = now();
+      const window = typeof windowMs === 'function' ? windowMs() : windowMs;
+      const max = typeof limit === 'function' ? limit() : limit;
+      const live = (takes.get(key) || []).filter(x => t - x < window);
+      if (live.length >= max) {
+        takes.set(key, live);
+        return Math.max(1, Math.ceil((window - (t - live[0])) / 1000));
+      }
+      live.push(t);
+      takes.set(key, live);
+      return 0;
+    },
+  };
+}
+
+module.exports = { DEFAULT_COOLDOWN_MS, BUDGET_LIMIT, BUDGET_WINDOW_MS, cooldownMs, createCooldown, createBudget };

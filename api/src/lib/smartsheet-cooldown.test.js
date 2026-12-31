@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cooldownMs, createCooldown, DEFAULT_COOLDOWN_MS } = require('./smartsheet-cooldown');
+const { cooldownMs, createCooldown, createBudget, BUDGET_LIMIT, BUDGET_WINDOW_MS, DEFAULT_COOLDOWN_MS } = require('./smartsheet-cooldown');
 
 test('cooldownMs: positive finite override, else 30000', () => {
   assert.equal(cooldownMs({}), DEFAULT_COOLDOWN_MS);
@@ -45,4 +45,43 @@ test('take: ms may be a function read at each call', () => {
   assert.equal(c.take('a'), 2);
   ms = 1000;
   assert.equal(c.take('a'), 0);
+});
+
+test('createBudget: the limit+1th take inside the window is refused with the seconds until the oldest leaves', () => {
+  let t = 0;
+  const b = createBudget({ now: () => t, limit: 3, windowMs: 60000 });
+  assert.equal(b.take('u'), 0);
+  t = 10000;
+  assert.equal(b.take('u'), 0);
+  t = 20000;
+  assert.equal(b.take('u'), 0);
+  t = 30000;
+  assert.equal(b.take('u'), 30);
+  assert.equal(b.take('u'), 30);
+  t = 59999;
+  assert.equal(b.take('u'), 1);
+});
+
+test('createBudget: a refused take is not counted, takes leave the window one by one, keys are independent', () => {
+  let t = 0;
+  const b = createBudget({ now: () => t, limit: 2, windowMs: 60000 });
+  assert.equal(b.take('u'), 0);
+  t = 1000;
+  assert.equal(b.take('u'), 0);
+  assert.equal(b.take('v'), 0);
+  t = 2000;
+  assert.equal(b.take('u'), 58);
+  t = 60000;
+  assert.equal(b.take('u'), 0);
+  assert.equal(b.take('u'), 1);
+  t = 61000;
+  assert.equal(b.take('u'), 0);
+});
+
+test('createBudget: defaults are 20 takes per 60 s', () => {
+  let t = 0;
+  const b = createBudget({ now: () => t });
+  for (let i = 0; i < BUDGET_LIMIT; i += 1) assert.equal(b.take('u'), 0);
+  assert.equal(b.take('u'), BUDGET_WINDOW_MS / 1000);
+  assert.equal(BUDGET_LIMIT, 20);
 });

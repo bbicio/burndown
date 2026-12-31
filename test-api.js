@@ -8029,7 +8029,7 @@ function startSmartsheetStub(port, state) {
     const server = http.createServer((req, res) => {
       let body = '';
       req.on('data', c => { body += c; });
-      req.on('end', () => {
+      req.on('end', async () => {
         let parsed = null;
         try { parsed = JSON.parse(body); } catch { /* no body */ }
         const url = new URL(req.url, 'http://stub');
@@ -8039,6 +8039,7 @@ function startSmartsheetStub(port, state) {
         const m = url.pathname.match(/^\/2\.0\/sheets\/([^/]+)(\/copy|\/rows)?$/);
         if (!m) return json(404, { errorCode: 1006, message: 'Not Found' });
         const [, ref, tail] = m;
+        if (req.method === 'GET' && !tail && state.delay?.[ref]) await new Promise(r => setTimeout(r, state.delay[ref]));
         if (req.method === 'POST' && tail === '/copy') {
           const id = String(900000 + state.copies.length + 1);
           state.copies.push(id);
@@ -8095,7 +8096,7 @@ async function testSmartsheet() {
   section('Smartsheet');
   if (process.env.SMARTSHEET_STUB_ENABLED !== '1') { pass('SS-skip Smartsheet stub not enabled (run via scripts/run-tests.sh) — Smartsheet cases skipped'); return; }
   if (!sysadminCookie) { ok(false, 'SS-setup sysadmin account unavailable'); return; }
-  const state = { requests: [], copies: [], rowSeq: 5000, sheets: {}, mode: {} };
+  const state = { requests: [], copies: [], rowSeq: 5000, sheets: {}, mode: {}, delay: {} };
   const server = await startSmartsheetStub(4020, state);
   try {
     const tag = String(Date.now());
@@ -8406,6 +8407,43 @@ async function testSmartsheet() {
     ok(after21.data?.linked === false && after21.data?.reading === null, 'SS-21 GET /schedule after Unlink → not linked, no reading');
     const left21 = await sql('SELECT 1 FROM project_smartsheet_readings WHERE project_id = $1', [p21]);
     ok(Array.isArray(left21) && left21.length === 0, 'SS-21 no row left in project_smartsheet_readings');
+
+    // SS-22: a Refresh in flight while the link is removed or replaced writes nothing onto the new state
+    const unlinkNow = async pid => {
+      const link = (await api('GET', base(pid), null, adminCookie)).data?.link;
+      return api('DELETE', base(pid), { version: link?.version }, adminCookie);
+    };
+    const oldRows = [{ name: 'Old sheet row', start: '2027-03-01', finish: '2027-03-05' }];
+    const newRows = [{ name: 'New sheet row', start: '2027-04-01', finish: '2027-04-05' }];
+    for (const forced of [0, 404]) {
+      const s22 = await linkSheet(forced ? 'p' : 'o', oldRows);
+      if (!ok(s22.link.status === 201, `SS-22 setup Link (got ${s22.link.status})`)) continue;
+      state.delay[s22.ref] = 1000;
+      if (forced) state.mode[s22.ref] = forced;
+      const inFlight = refresh(s22.pid);
+      await sleep(250);
+      ok((await unlinkNow(s22.pid)).status === 200, 'SS-22 Unlink while the Refresh is in flight → 200');
+      const newRef = freshRef();
+      state.sheets[newRef] = newRows;
+      const relink = await api('POST', `${base(s22.pid)}/link`, { ref: newRef }, adminCookie);
+      ok(relink.status === 201, `SS-22 Link of a new sheet → 201 (got ${relink.status})`);
+      const late = await inFlight;
+      delete state.delay[s22.ref];
+      delete state.mode[s22.ref];
+      const now22 = await sched(s22.pid);
+      ok(late.status === 200 && late.data?.linked === true, `SS-22 the late Refresh answers 200 on the new link (got ${late.status} ${late.data?.error || ''})`);
+      ok(now22.data?.reading?.broken === false && now22.data.reading.rows.length === 1 && now22.data.reading.rows[0].name === 'New sheet row',
+        `SS-22 ${forced ? 'a late 404' : 'a late reading'} of the old sheet leaves the new link as it was (got ${JSON.stringify(now22.data?.reading?.rows?.map(r => r.name))} broken ${now22.data?.reading?.broken})`);
+    }
+    const s22c = await linkSheet('q', oldRows);
+    state.delay[s22c.ref] = 1000;
+    const inFlightC = refresh(s22c.pid);
+    await sleep(250);
+    ok((await unlinkNow(s22c.pid)).status === 200, 'SS-22 Unlink with no new link while the Refresh is in flight → 200');
+    const lateC = await inFlightC;
+    delete state.delay[s22c.ref];
+    ok(lateC.status === 200 && lateC.data?.linked === false && lateC.data?.reading === null,
+      `SS-22 the Refresh that finds no link answers 200 linked false (got ${lateC.status} ${JSON.stringify(lateC.data)?.slice(0, 160)})`);
   } finally {
     server.close();
   }

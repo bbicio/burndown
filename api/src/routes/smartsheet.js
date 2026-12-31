@@ -10,7 +10,7 @@ const {
   parseSheetRef, sheetName, buildSheetPlan, baselineRows, missingTemplateColumns, dateColumns,
 } = require('../lib/smartsheet-sheet');
 const { normalizeRows, matchBaseline } = require('../lib/smartsheet-schedule');
-const { createCooldown } = require('../lib/smartsheet-cooldown');
+const { createCooldown, createBudget } = require('../lib/smartsheet-cooldown');
 const { withTransaction } = require('../db/transaction');
 
 // /api/projects/:id/smartsheet — the Smartsheet sheet of a project: read the link (anyone who can see
@@ -59,6 +59,17 @@ const sheetTaken = label => `This sheet is already linked to project ${label}`;
 
 // The cooldown of Refresh per project, in this process; marked before Smartsheet is called.
 const refreshCooldown = createCooldown();
+// And the budget of Refreshes per user, checked right after it.
+const refreshBudget = createBudget();
+
+// Inside a write transaction: whether the project still has the link to `sheetId` that the Refresh read.
+// The row stays locked until the COMMIT, so an Unlink waits for the write instead of racing it.
+async function stillLinked(client, projectId, sheetId) {
+  const { rows } = await client.query(
+    'SELECT 1 FROM project_smartsheet_links WHERE project_id = $1 AND sheet_id = $2 FOR SHARE', [projectId, sheetId]
+  );
+  return rows.length > 0;
+}
 
 const REFUSED = 'Smartsheet refused the PDash service account';
 
@@ -228,19 +239,24 @@ router.post('/refresh', requireAuth, async (req, res) => {
     if (!rows[0]) return res.status(409).json({ error: 'This project is not linked to a Smartsheet sheet' });
     const cfg = smartsheetConfig();
     if (!cfg.configured) return notConfigured(res);
-    const wait = refreshCooldown.take(project.id);
+    const wait = refreshCooldown.take(project.id) || refreshBudget.take(req.user.id);
     if (wait > 0) {
       return res.status(429).json({ error: `Try again in ${wait} s`, code: 'SMARTSHEET_COOLDOWN', retryAfter: wait });
     }
 
+    const sheetId = rows[0].sheet_id;
     try {
-      const sheet = await createClient({ config: cfg }).readSchedule(rows[0].sheet_id);
+      const sheet = await createClient({ config: cfg }).readSchedule(sheetId);
       const reading = readingOf(sheet);
-      await withTransaction(pool, client => saveReading(client, project.id, req.user.id, reading));
+      await withTransaction(pool, async (client) => {
+        if (await stillLinked(client, project.id, sheetId)) await saveReading(client, project.id, req.user.id, reading);
+      });
     } catch (err) {
       if (!(err instanceof SmartsheetError)) throw err;
       if (err.upstream === 403 || err.upstream === 404) {
-        await withTransaction(pool, client => markBroken(client, project.id));
+        await withTransaction(pool, async (client) => {
+          if (await stillLinked(client, project.id, sheetId)) await markBroken(client, project.id);
+        });
       } else if (err.upstream === 401) {
         return res.status(502).json({ error: REFUSED, code: 'SMARTSHEET_UNAVAILABLE' });
       } else {
