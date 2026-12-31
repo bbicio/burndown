@@ -100,8 +100,8 @@ months are `null`.
 Returns `{ labels, actual[], planned[], todayIndex, todayRemaining }`; `planned` is `null` only if no
 project produces `idealValues` (in practice `computeBurndownPoints` always does, phasing or not — the
 no-phasing case is just its linear-ramp fallback). `todayPosition(range, today)`: `%` position of
-`today` on the axis, `null` outside it — drives both the burndown chart's point placement and the
-Timeline's vertical line, so the two can never disagree about where "now" is. `timelineBars(range,
+`today` on the axis, `null` outside it — no page calls it since 2026-12-31, when the Timeline's
+line moved to `program-timeline.js`'s `dayLeftPct`. `timelineBars(range,
 rows)`: per-project `{ leftPct, widthPct, fillPct, state, started, consumptionPct }` for the Timeline
 view, computed from month *offsets* (`monthDiff` + `clamp`) rather than an `Array.indexOf` lookup
 into `range.months`, so a project whose own dates run past the programme's displayed axis doesn't

@@ -126,8 +126,8 @@ a genuinely not-yet-started project shows a plain `0.00h`, matching the board's 
 `vs time` shows `—` for any not-yet-started project regardless of the raw number (Review Focus 5),
 since `0 - 0 = 0pt` would otherwise read as "on track" rather than "not applicable yet". **Timeline**:
 one duration bar per dated project (dashed outline if not started), filled by consumption % with the
-same colour thresholds, a vertical "Today" line (omitted when `todayPosition()` is `null`), and a
-3-item legend. Only shown at `min-width: 1024px` — below it the segmented control itself disappears
+same colour thresholds, a vertical "Today" line (omitted when today is outside the axis), and a
+legend (5 items since 2026-12-31, see "Timeline with the Smartsheet readings" below). Only shown at `min-width: 1024px` — below it the segmented control itself disappears
 and the List stays the only view (spec §12, explicitly "not yet designed" for tablet/phone, so this
 responsive behaviour is provisional).
 
