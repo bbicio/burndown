@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
   <link rel="stylesheet" href="css/controls.css?v=1">
-  <link rel="stylesheet" href="css/portfolio.css?v=9">
+  <link rel="stylesheet" href="css/portfolio.css?v=10">
 </head>
 <body>
 
@@ -553,6 +553,84 @@
           </div>
         </template>
       </div><!-- /pr-progress -->
+      <div class="pr-card pr-sched" v-if="scheduleVisible">
+        <div class="pr-card-head">
+          <div class="pr-card-title-row">
+            <span class="pr-card-title">Schedule</span>
+            <span v-if="schedule.linked && scheduleSynced" class="pr-meta pr-sched-synced">{{ scheduleSynced }}</span>
+          </div>
+          <div v-if="schedule.linked" class="pr-sched-actions">
+            <span :title="schedule.configured === false ? 'Smartsheet is not configured' : null">
+              <button type="button" class="ph-btn" :disabled="scheduleLoading || scheduleCooldownLeft > 0 || schedule.configured === false" @click="scheduleRefresh()">
+                <span v-if="scheduleLoading" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span v-if="scheduleCooldownLeft > 0">{{ scheduleCooldownText }}</span><span v-else>Refresh</span>
+              </button>
+            </span>
+            <a v-if="schedulePermalink" class="ph-btn" :href="schedulePermalink" target="_blank" rel="noopener">Open in Smartsheet</a>
+          </div>
+        </div>
+        <div class="pr-sched-body">
+          <template v-if="!schedule.linked">
+            <div class="pr-sched-empty">
+              <div>Not connected to Smartsheet</div>
+              <span class="pr-sched-actions" :title="schedule.configured === false ? 'Smartsheet is not configured' : null">
+                <button type="button" class="ph-btn" :disabled="ssBusy || schedule.configured === false" @click="ssCreate()">Create in Smartsheet</button>
+                <button type="button" class="ph-btn" :disabled="ssBusy || schedule.configured === false" @click="ssOpenLinkModal()">Link existing sheet…</button>
+              </span>
+            </div>
+          </template>
+          <template v-else>
+            <div v-if="scheduleReading?.broken" class="alert alert-warning py-1 px-2 mb-2 pr-sched-banner" role="alert">Link broken — PDash can no longer open this sheet. Share it with {{ schedule.serviceAccount || 'the PDash service account' }} or unlink it.
+              <button v-if="isAdmin" type="button" class="btn btn-sm btn-link p-0 ms-2" :disabled="ssBusy" @click="ssUnlink()">Unlink</button>
+            </div>
+            <div v-if="scheduleError === 'unreachable'" class="alert alert-warning py-1 px-2 mb-2 pr-sched-banner" role="alert">Could not reach Smartsheet.<template v-if="scheduleReadDay"> Showing the reading of {{ scheduleReadDay }}.</template></div>
+            <div v-if="!scheduleReading" class="pr-sched-wait">
+              <span v-if="scheduleLoading" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            </div>
+            <template v-else>
+              <div v-if="scheduleReading.truncated" class="pr-sched-note">Showing the first 1000 rows of the sheet.</div>
+              <div v-if="!scheduleHasDated" class="pr-sched-note">The sheet has no dated rows.</div>
+              <div v-else :class="{ 'pr-sched-dim': scheduleReading.broken }">
+                <div class="pr-sched-gantt">
+                  <div class="pr-sched-names">
+                    <div class="pr-sched-headcell"></div>
+                    <div v-for="row in scheduleRowsView" :key="row.id" class="pr-sched-name" :style="{ paddingLeft: 'calc(var(--space-2) + ' + (row.level * 16) + 'px)' }">
+                      <button v-if="row.hasKids" type="button" class="pr-sched-toggle" :aria-expanded="!row.collapsed" @click="scheduleToggle(row.id)"><ph-icon :name="row.collapsed ? 'chevron-right' : 'chevron-down'" :size="12"></ph-icon></button>
+                      <span v-else class="pr-sched-toggle-gap"></span>
+                      <span class="pr-sched-name-text">{{ row.name }}</span>
+                    </div>
+                  </div>
+                  <div class="pr-sched-scroll">
+                    <div class="pr-sched-inner">
+                      <div class="pr-sched-axis">
+                        <span v-for="t in scheduleTicks" :key="t.label" class="pr-sched-month" :style="{ left: t.left + '%', width: t.width + '%' }">{{ t.label }}</span>
+                      </div>
+                      <div v-for="row in scheduleRowsView" :key="row.id" class="pr-sched-row">
+                        <span v-if="row.baseBox" class="pr-sched-ghost" :style="{ left: row.baseBox.left + '%', width: row.baseBox.width + '%' }"></span>
+                        <span v-if="row.box && row.milestone" class="pr-sched-diamond" :style="{ left: row.box.left + '%' }" :title="row.title"></span>
+                        <span v-else-if="row.box" class="pr-sched-bar" :style="{ left: row.box.left + '%', width: row.box.width + '%' }" :title="row.title"><span v-if="row.percent != null" class="pr-sched-fill" :style="{ width: row.percent + '%' }"></span></span>
+                      </div>
+                      <span v-if="scheduleTodayLeft != null" class="pr-sched-today" :style="{ left: scheduleTodayLeft + '%' }"></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="pr-sched-legend">
+                  <span class="pr-sched-legend-item"><span class="pr-sched-swatch pr-sched-swatch--bar"></span>Sheet dates</span>
+                  <span v-if="schedule.hasBaseline" class="pr-sched-legend-item"><span class="pr-sched-swatch pr-sched-swatch--ghost"></span>PDash baseline</span>
+                  <span class="pr-sched-legend-item"><span class="pr-sched-swatch pr-sched-swatch--diamond"></span>Milestone</span>
+                  <span class="pr-sched-legend-item"><span class="pr-sched-swatch pr-sched-swatch--today"></span>Today</span>
+                </div>
+                <div class="pr-sched-phone">
+                  <div v-for="g in schedulePhoneList" :key="g.row.id" class="pr-sched-group">
+                    <div class="pr-sched-prow pr-sched-prow--parent"><span class="pr-sched-pname">{{ g.row.name }}</span><span class="pr-sched-pdates">{{ g.row.dates }}</span><span v-if="g.row.slip" class="pr-sched-chip">{{ g.row.slip }}</span></div>
+                    <div v-for="c in g.children" :key="c.id" class="pr-sched-prow" :style="{ paddingLeft: 'calc(var(--space-3) + ' + (c.level * 12) + 'px)' }"><span class="pr-sched-pname">{{ c.name }}</span><span class="pr-sched-pdates">{{ c.dates }}</span><span v-if="c.slip" class="pr-sched-chip">{{ c.slip }}</span></div>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </template>
+        </div>
+      </div><!-- /pr-sched -->
       <div class="pr-card" v-if="breakdown">
         <div class="pr-card-head">
           <div class="pr-card-title-row">
@@ -852,6 +930,7 @@
 <script type="module" src="js/lib/save.js?v=5"></script>
 <script defer src="js/nav.js?v=26"></script>
 <script type="module" src="js/lib/smartsheet-view.js?v=2"></script>
-<script type="module" src="js/pages/portfolio.js?v=4"></script>
+<script type="module" src="js/lib/schedule-view.js?v=1"></script>
+<script type="module" src="js/pages/portfolio.js?v=5"></script>
 </body>
 </html>

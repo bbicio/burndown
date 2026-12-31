@@ -107,6 +107,13 @@
         ssRef: '',
         ssLinkError: '',
         ssLinkReload: false,
+        schedule: null, // the answer of GET …/smartsheet/schedule, or null (no card)
+        scheduleLoading: false,
+        scheduleError: null, // 'unreachable' | null
+        scheduleCooldownUntil: 0, // epoch ms
+        scheduleNow: Date.now(), // ticked once a second while a cooldown runs
+        scheduleCollapsed: new Set(), // ids of the collapsed rows
+        scheduleAutoTried: null, // project id whose first automatic Refresh already ran
         view: 'overview',
         portfolioSort: 'name',
         portfolioClientFilter: [],
@@ -154,6 +161,64 @@
       ssStatusTail() { const l = this.ssStatusLine, i = l.lastIndexOf(' · '); return i < 0 ? '' : l.slice(i + 3); },
       ssPermalink() {
         return window.safePermalink(this.ssStatus?.link?.permalink);
+      },
+      isAdmin() {
+        const role = window.__navUser?.role;
+        return role === 'admin' || role === 'sysadmin';
+      },
+      scheduleVisible() {
+        return !!this.schedule && (this.schedule.linked || this.isAdmin);
+      },
+      schedulePermalink() {
+        return window.safePermalink(this.schedule?.permalink);
+      },
+      scheduleReading() { return this.schedule?.reading || null; },
+      scheduleRows() { return this.scheduleReading?.rows || []; },
+      scheduleHasDated() { return window.hasDatedRows(this.scheduleRows); },
+      scheduleRange() { return window.scheduleRange(this.scheduleRows); },
+      scheduleTicks() { return window.monthTicks(this.scheduleRange); },
+      scheduleTodayLeft() { return window.todayLeft(this.scheduleRange, window.toRomeDay(new Date())); },
+      scheduleReadDay() {
+        const at = this.scheduleReading?.readAt;
+        return at ? window.formatDayText(window.toRomeDay(at)) : '';
+      },
+      scheduleSynced() {
+        const at = this.scheduleReading?.readAt;
+        if (!at) return '';
+        const time = new Date(at).toLocaleTimeString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+        const name = this.scheduleReading.readBy?.name;
+        return `Synced ${this.scheduleReadDay} ${time}${name ? ` by ${name}` : ''}`;
+      },
+      scheduleCooldownLeft() {
+        return Math.max(0, Math.ceil((this.scheduleCooldownUntil - this.scheduleNow) / 1000));
+      },
+      scheduleCooldownText() { return `Try again in ${this.scheduleCooldownLeft} s`; },
+      // The rows to draw: visible after the collapse, each with its boxes in percent, title and slip.
+      scheduleRowsView() {
+        const range = this.scheduleRange;
+        const rows = this.scheduleRows;
+        const kids = window.hasChildren(rows);
+        const fmt = d => (d ? window.formatDayText(d) : '');
+        return window.visibleRows(rows, this.scheduleCollapsed).map(r => {
+          const box = window.barBox(r.start, r.finish, range);
+          return {
+            ...r,
+            box,
+            baseBox: r.base ? window.barBox(r.base.start, r.base.finish, range) : null,
+            title: box ? window.barTitle(r, fmt) : null,
+            hasKids: kids.has(r.id),
+            collapsed: this.scheduleCollapsed.has(r.id),
+          };
+        });
+      },
+      schedulePhoneList() {
+        const fmt = d => (d ? window.formatDayText(d) : '');
+        const decorate = r => ({
+          ...r,
+          dates: r.milestone || !r.finish || r.start === r.finish ? fmt(r.start || r.finish) : `${fmt(r.start)} \u2013 ${fmt(r.finish)}`,
+          slip: /^[+\u2212]/.test(window.slipText(r)) ? window.slipText(r) : '',
+        });
+        return window.phoneGroups(this.scheduleRows).map(g => ({ row: decorate(g.row), children: g.children.map(decorate) }));
       },
       projects() {
         this.refreshTick; // establishes reactive dependency: bumped by toggleSummary() and after Load Actuals upload
@@ -1121,7 +1186,73 @@
         this.switchMenuOpen = false;
         this.loadDashboardTags(pid);
         this.loadSmartsheet(pid);
+        this.resetSchedule();
+        this.loadSchedule(pid);
         this.$nextTick(() => this.renderBurndownChart());
+      },
+      resetSchedule() {
+        this.schedule = null;
+        this.scheduleLoading = false;
+        this.scheduleError = null;
+        this.scheduleCooldownUntil = 0;
+        this.scheduleCollapsed = new Set();
+        this.stopScheduleTimer();
+      },
+      stopScheduleTimer() {
+        if (this._scheduleTimer) { clearInterval(this._scheduleTimer); this._scheduleTimer = null; }
+      },
+      startScheduleCooldown(seconds) {
+        this.scheduleNow = Date.now();
+        this.scheduleCooldownUntil = this.scheduleNow + seconds * 1000;
+        this.stopScheduleTimer();
+        this._scheduleTimer = setInterval(() => {
+          this.scheduleNow = Date.now();
+          if (this.scheduleNow >= this.scheduleCooldownUntil) this.stopScheduleTimer();
+        }, 1000);
+      },
+      scheduleToggle(id) {
+        const next = new Set(this.scheduleCollapsed);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        this.scheduleCollapsed = next;
+      },
+      async loadSchedule(pid, keep) {
+        try {
+          const data = await window.apiFetch(`/projects/${encodeURIComponent(pid)}/smartsheet/schedule`, { background: true });
+          if (this.dashboardProjectId !== pid) return;
+          this.schedule = data;
+          // A linked project without a reading gets one automatic Refresh, once.
+          if (data.linked && !data.reading && data.configured !== false && this.scheduleAutoTried !== pid) {
+            this.scheduleAutoTried = pid;
+            this.scheduleRefresh();
+          }
+        } catch (e) {
+          if (this.dashboardProjectId === pid && !keep) this.schedule = null;
+        }
+      },
+      async scheduleRefresh() {
+        if (this.scheduleLoading || !this.schedule?.linked) return;
+        const pid = this.dashboardProjectId;
+        this.scheduleLoading = true;
+        this.scheduleError = null;
+        try {
+          const out = await window.apiSave('POST', this.ssPath('/refresh'), undefined, { background: true });
+          if (this.dashboardProjectId !== pid) return;
+          if (out.kind === 'ok') {
+            this.schedule = out.data;
+          } else if (out.kind === 'error' && out.status === 429) {
+            this.startScheduleCooldown(Number(out.data?.retryAfter) || 30);
+          } else if (out.kind === 'error' && out.status === 409) {
+            await this.loadSchedule(pid, true);
+          } else if (out.kind === 'error' && out.status === 404) {
+            this.schedule = null;
+          } else if (out.status === 503 || out.data?.code === 'SMARTSHEET_NOT_CONFIGURED') {
+            this.schedule = { ...this.schedule, configured: false };
+          } else {
+            this.scheduleError = 'unreachable';
+          }
+        } finally {
+          if (this.dashboardProjectId === pid) this.scheduleLoading = false;
+        }
       },
       async loadSmartsheet(pid, keep) {
         if (!keep) { this.ssStatus = null; this.ssNotice = null; }
@@ -1157,6 +1288,8 @@
       ssAdopt(out, pid) {
         if (this.dashboardProjectId !== pid) return;
         this.ssStatus = { configured: true, link: out.data.link };
+        this.scheduleAutoTried = null;
+        this.loadSchedule(pid, true);
       },
       async ssCreate() {
         if (this.ssBusy) return;

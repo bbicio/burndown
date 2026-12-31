@@ -216,6 +216,17 @@ Spec `docs/superpowers/specs/2026-12-30-smartsheet-c1-create-link-design.md`, ro
 - The three writes go through `apiSave`: Create (spinner in the button), Link (modal `#smartsheetLinkModal`, the refusal is shown inline), Unlink (`showConfirm`, then `DELETE` with the link's `version`; `409 STALE` shows `Reload`). After an `ok` the page adopts `data.link`.
 - A refusal is shown through `smartsheetFailure`: the `502`/`503` texts of the Smartsheet routes (`SMARTSHEET_UNAVAILABLE`, `SMARTSHEET_NOT_CONFIGURED`, which `apiSave` answers as `unknown` with `data`) are shown as they are, Create with `Try again`; any other `unknown` shows the lost-answer text with `Reload` and re-reads the status; a `409` re-reads the status without `Try again`. The status line shows `linked_at` as its Europe/Rome day (`toRomeDay`, `js/lib/dates.js`), and its last part (`created|linked <date> by <name>`) does not wrap.
 
+## Schedule card (2026-12-31, Smartsheet C2)
+
+Spec `docs/superpowers/specs/2026-12-30-smartsheet-c2-schedule-design.md`, route contract [docs/api/smartsheet.md](../api/smartsheet.md).
+
+- The card sits between Progress and Breakdown. It shows for a project linked to a sheet (every role with access) and, for admin and sysadmin, also for an unlinked project (`Not connected to Smartsheet` with the Create and Link actions of the Smartsheet menu). `scheduleVisible` decides.
+- `showDashboard` resets the state and calls `loadSchedule` (`apiFetch` on `…/smartsheet/schedule`, for every role); a failed read leaves `schedule` null and the card absent. The answer carries the sheet name, permalink, service account and `hasBaseline`, so a plain user needs no read of the C1 status.
+- A linked project without a reading gets one automatic Refresh (`scheduleAutoTried`, once per project). `Refresh` is `apiSave('POST', …/refresh)`: `ok` adopts the answer; `429` starts the cooldown from `retryAfter` (`Try again in N s`, one interval, cleared on project change); `409` re-reads; `503` disables Refresh; any other failure shows `Could not reach Smartsheet.` with the date of the last reading.
+- Create, Link and Unlink of the Smartsheet menu reload the card through `ssAdopt`.
+- From 768px the names column is fixed, indented by `level`, with an arrow on parents (`scheduleCollapsed`), and the timeline scrolls inside `.pr-sched-scroll`. Bars, diamonds (only `milestone` rows), baseline bars, month header and Today line come from `js/lib/schedule-view.js`; the completion fill follows `percent`. Below 768px a CSS media query swaps it for the `phoneGroups` list with a slip chip. A broken link shows the banner (Unlink for admin and sysadmin) and a dimmed last reading.
+- Sheet text is a text binding only. Styles are in `css/portfolio.css` under "Schedule card"; guard `js/lib/portfolio-schedule.test.js`.
+
 ## Sold, Spent and Variance from the tasks (2026-12-30, portfolio-sold-from-tasks)
 
 - Cards and rows take Sold, Spent and Variance from `projectMoney()` (`js/lib/portfolio-calc.js`), the definition the project Dashboard's Budget tile and the Program Dashboard use: Sold = Σ sold hours × rate of the billable tasks, Spent = Σ hours × rate of the billable actuals, with no limit on months or dates. These three figures read no phasing and no proposal fee.
