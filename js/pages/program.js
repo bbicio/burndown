@@ -61,6 +61,13 @@
         return out;
       },
       timelineAxisData() { return timelineAxis(this.children, this.timelineSources); },
+      // True while a requested reading has neither arrived nor failed: an undated program waits
+      // for it before saying it has no dated projects.
+      schedulesPending() {
+        return this.schedulesRequested && this.children.some(c => !this.schedules[c.id] && !this.schedulesFailed[c.id]);
+      },
+      timelineHasPhases() { return this.timelineBarsData.some(b => b.phases.length > 0); },
+      timelineHasMilestones() { return this.timelineBarsData.some(b => b.milestones.length > 0); },
       timelineBarsData() {
         return scheduleTimelineBars(this.timelineAxisData, this.visibleRows, this.timelineSources, this.today.getTime(), window.formatDayText);
       },

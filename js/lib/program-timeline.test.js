@@ -123,6 +123,13 @@ describe('scheduleTimelineBars', () => {
     const expected = (dayLeftPct(axis, '2027-02-01') - bar.leftPct) / bar.widthPct * 100;
     expect(bar.phases[0].leftPct).toBeCloseTo(expected, 6);
   });
+  it('never draws a level-0 milestone as a phase separator', () => {
+    const rows = [...dated, row({ id: 7, name: 'Kick-off', start: '2027-02-05', finish: '2027-02-05', milestone: true })];
+    const sources = { p1: timelineSource(linked(rows), false) };
+    const [bar] = scheduleTimelineBars(timelineAxis([cfg()], sources), [pageRow()], sources, now, fmtDay);
+    expect(bar.phases.map((p) => p.tip.name)).not.toContain('Kick-off');
+    expect(bar.milestones.map((m) => m.tip.name)).toContain('Kick-off');
+  });
   it('draws a milestone diamond at its day', () => {
     const rows = [...dated, row({ id: 9, level: 1, parentId: 2, name: 'Go-live', start: '2027-02-15', finish: '2027-02-15', milestone: true })];
     const sources = { p1: timelineSource(linked(rows), false) };

@@ -118,7 +118,7 @@ export function scheduleTimelineBars(axis, rows, sources, now, fmtDay) {
     const width = right - left;
     const rel = (iso) => ((dayLeftPct(axis, iso) - left) / width) * 100;
     const phases = src.rows
-      .filter((p) => p.level === 0 && isDay(p.start) && isDay(p.finish))
+      .filter((p) => p.level === 0 && !p.milestone && isDay(p.start) && isDay(p.finish))
       .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
       .map((p) => ({ leftPct: rel(p.start), tip: barTip(p, fmtDay) }))
       .filter((p) => p.leftPct > 0 && p.leftPct < 100);
