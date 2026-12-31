@@ -459,7 +459,8 @@ It has four tiles: Budget, Hours, Time elapsed and Needs attention. The Budget t
 
 - When the projects of a program use different currencies, money figures read "Mixed currencies"; hours and percentages stay.
 - The List ends with a "PROGRAM TOTAL" row. **Reporting →** on a row opens that project's own report.
-- Projects without dates do not appear in the Timeline, and the Timeline is not offered for a program with no dated project.
+- A project linked to Smartsheet takes its Timeline dates from the last reading of its sheet: thin lines mark its phases and diamonds its milestones (hover one for its dates), and the line under its name says how old the reading is. To bring newer dates, open the project and press **Refresh** on its Schedule card. A project whose sheet was never read or can no longer be opened keeps its PDash dates, and the line under its name says why.
+- Projects with no dates, in PDash or in their sheet, do not appear in the Timeline; a program with none shows "No dated projects in this program" (after "Loading the Smartsheet readings…" while the sheets' readings arrive).
 - A program whose projects you cannot see shows a message instead of a refusal.
 
 </details>

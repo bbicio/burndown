@@ -415,6 +415,23 @@
   .pg-legend-duration { background: var(--surface-medium); }
   .pg-legend-consumed { background: var(--brand-navy); }
   .pg-legend-notstarted { background: transparent; border: 1px dashed var(--border-medium); }
+  /* Smartsheet readings (C3): phase separators and milestone diamonds over the bar, outside its overflow. */
+  .pg-timeline-source { color: var(--text-muted); font-size: var(--text-2xs); }
+  .pg-timeline-marks { position: absolute; top: 0; height: 16px; pointer-events: none; }
+  .pg-timeline-phase {
+    position: absolute; top: -2px; width: 8px; height: 20px; margin-left: -4px; pointer-events: auto;
+  }
+  .pg-timeline-phase::before {
+    content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: var(--surface-white);
+    box-shadow: 0 0 0 1px var(--border-medium);
+  }
+  .pg-timeline-milestone {
+    position: absolute; top: 2px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg);
+    background: var(--brand-navy); border: 2px solid var(--surface-white); pointer-events: auto;
+  }
+  .pg-timeline-phase:focus-visible, .pg-timeline-milestone:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; }
+  .pg-legend-phase { display: inline-block; width: 2px; height: 12px; background: var(--surface-white); box-shadow: 0 0 0 1px var(--border-medium); }
+  .pg-legend-milestone { display: inline-block; width: 9px; height: 9px; transform: rotate(45deg); background: var(--brand-navy); }
 }
 
 /* ---- Project reporting view (portfolio.html ?projectId=, tavola 7.4) ---- */

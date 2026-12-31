@@ -10,7 +10,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g" crossorigin="anonymous"></script>
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/portfolio.css?v=10">
+  <link rel="stylesheet" href="css/portfolio.css?v=11">
 </head>
 <body>
 
@@ -129,7 +129,7 @@
             <div class="pg-card-title">Projects</div>
             <div class="pg-view-seg">
               <button type="button" class="pg-view-btn" :class="{active: layout === 'list'}" @click="layout = 'list'">List</button>
-              <button type="button" class="pg-view-btn pg-view-btn-timeline" :class="{active: layout === 'timeline'}" :disabled="!rangeData" @click="rangeData && (layout = 'timeline')">Timeline</button>
+              <button type="button" class="pg-view-btn pg-view-btn-timeline" :class="{active: layout === 'timeline'}" :disabled="!children.length" @click="children.length && (layout = 'timeline')">Timeline</button>
             </div>
           </div>
           <div class="pg-projects-head-right">
@@ -221,22 +221,27 @@
         </div>
         </template>
 
-        <template v-else-if="layout === 'timeline' && rangeData">
+        <template v-else-if="layout === 'timeline' && timelineAxisData">
         <div class="pg-timeline">
           <div class="pg-timeline-axis">
             <div class="pg-timeline-axis-spacer"></div>
             <div class="pg-timeline-axis-track">
-              <span v-for="(m, i) in rangeData.months" :key="m" class="pg-timeline-month" :style="{left: (i / rangeData.months.length * 100) + '%'}">{{ fmtMonthShort(m) }}</span>
+              <span v-for="(m, i) in timelineAxisData.months" :key="m" class="pg-timeline-month" :style="{left: (i / timelineAxisData.months.length * 100) + '%'}">{{ fmtMonthShort(m) }}</span>
             </div>
           </div>
           <div v-for="bar in timelineBarsData" :key="bar.id" class="pg-timeline-row" @click="goProjectReporting(bar.id)">
             <div class="pg-timeline-row-label">
               <div class="pg-list-name">{{ bar.name }}</div>
               <div class="pg-list-sub">{{ bar.started ? 'Started' : 'Not started' }} · {{ bar.consumptionPct !== null ? bar.consumptionPct : 0 }}% consumed</div>
+              <div v-if="bar.label" class="pg-list-sub pg-timeline-source">{{ bar.label }}</div>
             </div>
             <div class="pg-timeline-row-track">
               <div class="pg-timeline-bar" :class="['pf-spent-' + bar.state, { 'pg-timeline-bar-notstarted': !bar.started }]" :style="{left: bar.leftPct + '%', width: bar.widthPct + '%'}">
                 <div class="pg-timeline-bar-fill pf-spent-bar-fill" :style="{width: bar.fillPct + '%'}"></div>
+              </div>
+              <div v-if="bar.phases.length || bar.milestones.length" class="pg-timeline-marks" :style="{left: bar.leftPct + '%', width: bar.widthPct + '%'}">
+                <span v-for="(ph, i) in bar.phases" :key="'ph' + i" class="pg-timeline-phase" tabindex="0" :aria-label="ph.tip.name" :style="{left: ph.leftPct + '%'}" @mouseenter="timelineTipShow(ph, $event)" @focus="timelineTipShow(ph, $event)" @mouseleave="timelineTipHide()" @blur="timelineTipHide()"></span>
+                <span v-for="(ms, i) in bar.milestones" :key="'ms' + i" class="pg-timeline-milestone" tabindex="0" :aria-label="ms.tip.name" :style="{left: ms.leftPct + '%'}" @mouseenter="timelineTipShow(ms, $event)" @focus="timelineTipShow(ms, $event)" @mouseleave="timelineTipHide()" @blur="timelineTipHide()"></span>
               </div>
             </div>
           </div>
@@ -249,8 +254,19 @@
           <span class="pg-legend-item"><span class="pg-legend-swatch pg-legend-duration"></span>Project duration</span>
           <span class="pg-legend-item"><span class="pg-legend-swatch pg-legend-consumed"></span>Budget consumed (amber ≥85%, red over sold)</span>
           <span class="pg-legend-item"><span class="pg-legend-swatch pg-legend-notstarted"></span>Not started</span>
+          <span v-if="timelineHasPhases" class="pg-legend-item"><span class="pg-legend-phase"></span>Phase</span>
+          <span v-if="timelineHasMilestones" class="pg-legend-item"><span class="pg-legend-milestone"></span>Milestone</span>
+        </div>
+        <div v-if="timelineTip" ref="timelineTipEl" class="pr-sched-tip" role="tooltip" :style="{ left: timelineTip.x + 'px', top: timelineTip.y + 'px', visibility: timelineTip.ready ? 'visible' : 'hidden' }">
+          <div class="pr-sched-tip-name">{{ timelineTip.tip.name }}</div>
+          <div class="pr-sched-tip-line"><span class="pr-sched-tip-label">Sheet dates</span><span>{{ timelineTip.tip.sheet }}</span></div>
+          <div v-if="timelineTip.tip.baseline" class="pr-sched-tip-line"><span class="pr-sched-tip-label">PDash baseline</span><span>{{ timelineTip.tip.baseline }}</span></div>
+          <div v-if="timelineTip.tip.slip" class="pr-sched-tip-line"><span class="pr-sched-tip-badge" :class="'pr-sched-tip-badge--' + timelineTip.tip.slip.kind">{{ timelineTip.tip.slip.text }}</span></div>
+          <div v-if="timelineTip.tip.percent != null" class="pr-sched-tip-line">{{ timelineTip.tip.percent }}% complete</div>
         </div>
         </template>
+        <div v-else-if="layout === 'timeline' && schedulesPending" class="pg-empty-chart">Loading the Smartsheet readings…</div>
+        <div v-else-if="layout === 'timeline'" class="pg-empty-chart">No dated projects in this program</div>
       </div>
     </template>
   </template>
@@ -278,6 +294,8 @@
 <script type="module" src="js/lib/icons.js?v=8"></script>
 <script type="module" src="js/lib/save.js?v=5"></script>
 <script defer src="js/nav.js?v=26"></script>
-<script type="module" src="js/pages/program.js?v=2"></script>
+<script type="module" src="js/lib/schedule-view.js?v=1"></script>
+<script type="module" src="js/lib/program-timeline.js?v=2"></script>
+<script type="module" src="js/pages/program.js?v=4"></script>
 </body>
 </html>
