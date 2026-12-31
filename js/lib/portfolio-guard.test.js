@@ -44,13 +44,13 @@ describe('portfolio overview guard', () => {
     expect(m[0]).toMatch(/right:\s*auto/);
   });
 
-  it('every portfolio.css reference is ?v=10', () => {
+  it('every portfolio.css reference is ?v=11', () => {
     const pages = fs.readdirSync(root).filter(f => f.endsWith('.html'));
     let found = 0;
     pages.forEach(f => {
       for (const m of read(f).matchAll(/portfolio\.css\?v=(\d+)/g)) {
         found++;
-        expect(m[1], f).toBe('10');
+        expect(m[1], f).toBe('11');
       }
     });
     expect(found).toBeGreaterThan(0);
