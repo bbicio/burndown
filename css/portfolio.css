@@ -784,3 +784,61 @@ button.pr-bd-toggle { cursor: pointer; }
 }
 .pr-sheet-apply { border: 0; background: var(--brand-navy); color: var(--surface-white); }
 .pr-sheet-secondary { border: 1px solid var(--border-light); background: var(--surface-white); color: var(--text-primary); }
+
+/* ---- Schedule card (project view): the Gantt of the linked Smartsheet sheet ---- */
+.pr-sched-body { padding: 0 var(--space-4) var(--space-4); }
+.pr-sched-actions { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.pr-sched-synced { font-size: var(--text-xs); color: var(--text-muted); }
+.pr-sched-empty { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; color: var(--text-muted); }
+.pr-sched-wait { display: flex; justify-content: center; padding: var(--space-5) 0; color: var(--text-muted); }
+.pr-sched-note { color: var(--text-muted); font-size: var(--text-sm); padding: var(--space-2) 0; }
+.pr-sched-dim { opacity: 0.55; }
+.pr-sched-gantt { display: flex; align-items: flex-start; border-top: 1px solid var(--border-light); }
+.pr-sched-names { flex: 0 0 260px; min-width: 0; border-right: 1px solid var(--border-light); }
+.pr-sched-headcell, .pr-sched-axis { height: 28px; }
+.pr-sched-name, .pr-sched-row { height: 28px; border-top: 1px solid var(--border-light); box-sizing: border-box; }
+.pr-sched-name { display: flex; align-items: center; gap: var(--space-1); padding-right: var(--space-2); font-size: var(--text-sm); }
+.pr-sched-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-sched-toggle { flex: 0 0 16px; width: 16px; height: 16px; padding: 0; border: 0; background: transparent; color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.pr-sched-toggle-gap { flex: 0 0 16px; }
+.pr-sched-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+.pr-sched-inner { position: relative; min-width: 640px; }
+.pr-sched-axis { position: relative; }
+.pr-sched-month { position: absolute; top: 0; height: 28px; line-height: 28px; box-sizing: border-box; padding-left: var(--space-1); border-left: 1px solid var(--border-light); font-size: var(--text-2xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; }
+.pr-sched-row { position: relative; }
+.pr-sched-bar { position: absolute; top: 7px; height: 14px; min-width: 4px; box-sizing: border-box; border: 1px solid var(--chart-actual); border-radius: var(--radius-sm); background: var(--surface-light); overflow: hidden; }
+.pr-sched-fill { display: block; height: 100%; background: var(--chart-actual); }
+.pr-sched-ghost { position: absolute; bottom: 3px; height: 4px; min-width: 4px; border-radius: var(--radius-sm); background: var(--chart-phasing); opacity: 0.6; }
+.pr-sched-sheet { font-size: var(--text-xs); color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-sched-bar--group { top: 11px; height: 6px; background: var(--chart-actual); }
+.pr-sched-ghost-diamond { position: absolute; top: 9px; width: 10px; height: 10px; margin-left: -5px; box-sizing: border-box; transform: rotate(45deg); border: 2px solid var(--chart-phasing); background: transparent; }
+.pr-sched-pmark { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); transform: rotate(45deg); background: var(--chart-actual); vertical-align: middle; }
+.pr-sched-diamond { position: absolute; top: 8px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: var(--chart-actual); }
+.pr-sched-today { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-danger-text); pointer-events: none; }
+.pr-sched-legend { display: flex; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-3); }
+.pr-sched-legend-item { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-muted); }
+.pr-sched-swatch { display: inline-block; width: 14px; height: 8px; border-radius: var(--radius-sm); }
+.pr-sched-swatch--bar { box-sizing: border-box; border: 1px solid var(--chart-actual); background: var(--surface-light); }
+.pr-sched-swatch--ghost { height: 4px; background: var(--chart-phasing); opacity: 0.6; }
+.pr-sched-swatch--diamond { width: 8px; height: 8px; transform: rotate(45deg); background: var(--chart-actual); border-radius: 0; }
+.pr-sched-swatch--today { width: 2px; height: 12px; background: var(--color-danger-text); border-radius: 0; }
+.pr-sched-bar:focus-visible, .pr-sched-diamond:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; }
+.pr-sched-tip { position: fixed; z-index: var(--z-tooltip); width: max-content; max-width: 280px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--surface-white); box-shadow: var(--shadow-md); color: var(--text-primary); font-size: var(--text-xs); pointer-events: none; }
+.pr-sched-tip-name { font-weight: var(--weight-semibold); font-size: var(--text-sm); overflow-wrap: anywhere; margin-bottom: var(--space-1); }
+.pr-sched-tip-line { display: flex; gap: var(--space-2); justify-content: space-between; padding-top: 2px; }
+.pr-sched-tip-label { color: var(--text-muted); }
+.pr-sched-tip-badge { padding: 0 var(--space-2); border-radius: var(--radius-full); font-weight: var(--weight-semibold); background: var(--surface-medium); color: var(--text-muted); }
+.pr-sched-tip-badge--late { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.pr-sched-tip-badge--early { background: var(--color-success-bg); color: var(--color-success-text); }
+.pr-sched-tip-badge--on { background: var(--surface-medium); color: var(--text-muted); }
+.pr-sched-phone { display: none; }
+@media (max-width: 767.98px) {
+  .pr-sched-gantt, .pr-sched-legend, .pr-sched-tip { display: none; }
+  .pr-sched-phone { display: block; }
+  .pr-sched-group { border-top: 1px solid var(--border-light); padding: var(--space-2) 0; }
+  .pr-sched-prow { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-1) 0; font-size: var(--text-sm); }
+  .pr-sched-prow--parent { font-weight: var(--weight-semibold); color: var(--brand-navy); }
+  .pr-sched-pname { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+  .pr-sched-pdates { font-size: var(--text-xs); font-weight: var(--weight-regular, 400); color: var(--text-muted); }
+  .pr-sched-chip { font-size: var(--text-2xs); padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--surface-medium); color: var(--text-primary); }
+}

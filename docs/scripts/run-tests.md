@@ -18,7 +18,7 @@ The integration suite exercises topic extraction against a local stub instead of
 
 ## Smartsheet stub (2026-12-30)
 
-`test-api.js` starts another stub, a fake Smartsheet, at `http://test:4020/2.0`. The generated override sets, for `api`, `SMARTSHEET_TOKEN: test-token`, `SMARTSHEET_BASE_URL`, `SMARTSHEET_WORKSPACE_ID: "1"`, `SMARTSHEET_TEMPLATE_ID: "2"` and `SMARTSHEET_SERVICE_ACCOUNT: pdash-service@example.test`, and for `test`, `SMARTSHEET_STUB_ENABLED=1` (the `SS-*` cases are skipped without it). The stub accepts only `Bearer test-token` and records every request. Which sheet answers what is chosen by its id.
+`test-api.js` starts another stub, a fake Smartsheet, at `http://test:4020/2.0`. The generated override sets, for `api`, `SMARTSHEET_TOKEN: test-token`, `SMARTSHEET_BASE_URL`, `SMARTSHEET_WORKSPACE_ID: "1"`, `SMARTSHEET_TEMPLATE_ID: "2"` and `SMARTSHEET_SERVICE_ACCOUNT: pdash-service@example.test`, and for `test`, `SMARTSHEET_STUB_ENABLED=1` (the `SS-*` cases are skipped without it). The stub accepts only `Bearer test-token` and records every request. Which sheet answers what is chosen by its id. A sheet read answers in the real API's shape (tagged columns, an extra `Assigned To` column, rows from `state.sheets[<id>]`); `state.mode[<id>]` set to `401`, `403`, `404` or `500` forces that status for the sheet. The override also sets `SMARTSHEET_REFRESH_COOLDOWN_MS: "1500"` for `api`, the test-only value of the Refresh cooldown (the default is 30000); no other stack sets it.
 
 ## Backend unit tests (2026-11-10, gate1-tests)
 

@@ -9,6 +9,9 @@ const { smartsheetConfig, createClient, SmartsheetError } = require('../services
 const {
   parseSheetRef, sheetName, buildSheetPlan, baselineRows, missingTemplateColumns, dateColumns,
 } = require('../lib/smartsheet-sheet');
+const { normalizeRows, matchBaseline } = require('../lib/smartsheet-schedule');
+const { createCooldown, createBudget } = require('../lib/smartsheet-cooldown');
+const { withTransaction } = require('../db/transaction');
 
 // /api/projects/:id/smartsheet — the Smartsheet sheet of a project: read the link (anyone who can see
 // the project), create a sheet from the template, link an existing sheet, unlink (admin or sysadmin).
@@ -54,8 +57,110 @@ async function sheetOwnerLabel(sheetId) {
 
 const sheetTaken = label => `This sheet is already linked to project ${label}`;
 
+// The cooldown of Refresh per project, in this process; marked before Smartsheet is called.
+const refreshCooldown = createCooldown();
+// And the budget of Refreshes per user, checked right after it.
+const refreshBudget = createBudget();
+
+// Inside a write transaction: whether the project still has the link to `sheetId` that the Refresh read.
+// The row stays locked until the COMMIT, so an Unlink waits for the write instead of racing it.
+async function stillLinked(client, projectId, sheetId) {
+  const { rows } = await client.query(
+    'SELECT 1 FROM project_smartsheet_links WHERE project_id = $1 AND sheet_id = $2 FOR SHARE', [projectId, sheetId]
+  );
+  return rows.length > 0;
+}
+
+const REFUSED = 'Smartsheet refused the PDash service account';
+
+// The normalised reading of a sheet as the route reads it: rows, and whether the sheet had more.
+function readingOf(sheet) {
+  const n = normalizeRows(sheet);
+  return { rows: n.rows, truncated: n.truncated || sheet.totalRowCount > sheet.rows.length };
+}
+
+async function saveReading(client, projectId, userId, reading) {
+  await client.query(
+    `INSERT INTO project_smartsheet_readings (project_id, rows, read_at, read_by, broken_at, truncated)
+     VALUES ($1, $2::jsonb, now(), $3, NULL, $4)
+     ON CONFLICT (project_id) DO UPDATE
+       SET rows = EXCLUDED.rows, read_at = EXCLUDED.read_at, read_by = EXCLUDED.read_by,
+           broken_at = NULL, truncated = EXCLUDED.truncated`,
+    [projectId, JSON.stringify(reading.rows), userId, reading.truncated]
+  );
+}
+
+async function markBroken(client, projectId) {
+  await client.query(
+    `INSERT INTO project_smartsheet_readings (project_id, rows, read_at, broken_at)
+     VALUES ($1, '[]'::jsonb, NULL, now())
+     ON CONFLICT (project_id) DO UPDATE SET broken_at = now()`,
+    [projectId]
+  );
+}
+
+// The answer of GET /schedule and of a successful POST /refresh.
+async function scheduleAnswer(projectId) {
+  const configured = smartsheetConfig();
+  const base = {
+    configured: configured.configured,
+    linked: false,
+    sheetName: null,
+    permalink: null,
+    origin: null,
+    serviceAccount: configured.serviceAccount || '',
+    hasBaseline: false,
+    reading: null,
+  };
+  const { rows: links } = await query(
+    'SELECT id, sheet_name, permalink, origin FROM project_smartsheet_links WHERE project_id = $1', [projectId]
+  );
+  if (!links[0]) return base;
+  const link = links[0];
+  const { rows: bl } = await query(
+    `SELECT kind, name, pdash_task_id, to_char(start_date, 'YYYY-MM-DD') AS start_date,
+            to_char(end_date, 'YYYY-MM-DD') AS end_date
+     FROM project_smartsheet_baseline WHERE link_id = $1 ORDER BY sort_order`, [link.id]
+  );
+  const baseline = bl.map(b => ({
+    kind: b.kind, name: b.name, pdashTaskId: b.pdash_task_id, startDate: b.start_date, endDate: b.end_date,
+  }));
+  const { rows: rd } = await query(
+    `SELECT r.rows, r.read_at, r.read_by, r.broken_at, r.truncated,
+            NULLIF(trim(concat_ws(' ', u.first_name, u.last_name)), '') AS read_by_name
+     FROM project_smartsheet_readings r LEFT JOIN users u ON u.id = r.read_by
+     WHERE r.project_id = $1`, [projectId]
+  );
+  let reading = null;
+  if (rd[0]) {
+    const r = rd[0];
+    const rows = matchBaseline(Array.isArray(r.rows) ? r.rows : [], baseline).map(row => {
+      const { base, ...rest } = row;
+      return { ...rest, base: base ? { start: base.startDate, finish: base.endDate } : null };
+    });
+    reading = {
+      readAt: r.read_at ? r.read_at.toISOString() : null,
+      readBy: r.read_by ? { id: r.read_by, name: r.read_by_name } : null,
+      broken: !!r.broken_at,
+      brokenAt: r.broken_at ? r.broken_at.toISOString() : null,
+      truncated: r.truncated,
+      rows,
+    };
+  }
+  return {
+    ...base,
+    linked: true,
+    sheetName: link.sheet_name,
+    permalink: link.permalink,
+    origin: link.origin,
+    hasBaseline: baseline.length > 0,
+    reading,
+  };
+}
+
 // Inserts the link (and its baseline rows) through the save contract. Returns the saved link.
-async function writeLink(userId, projectId, sheet, origin, baseline) {
+// `reading` (the normalised first reading of a linked sheet) is saved in the same write; Create has none.
+async function writeLink(userId, projectId, sheet, origin, baseline, reading) {
   const out = await versionedWrite(pool, {
     type: TYPE,
     action: 'create',
@@ -83,6 +188,7 @@ async function writeLink(userId, projectId, sheet, origin, baseline) {
           ]
         );
       }
+      if (reading) await saveReading(client, projectId, userId, reading);
       return linkId;
     },
   });
@@ -106,6 +212,60 @@ router.get('/', requireAuth, async (req, res) => {
     const id = await linkIdOf(project.id);
     const link = id ? await entities[TYPE].snapshot(pool, id) : null;
     res.json({ configured: smartsheetConfig().configured, link });
+  } catch (err) {
+    respondError(res, err);
+  }
+});
+
+router.get('/schedule', requireAuth, async (req, res) => {
+  try {
+    const project = await loadProject(req.params.id);
+    if (!project || !(await canAccess(req.user.id, req.user.role, project.id))) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+    res.json(await scheduleAnswer(project.id));
+  } catch (err) {
+    respondError(res, err);
+  }
+});
+
+router.post('/refresh', requireAuth, async (req, res) => {
+  try {
+    const project = await loadProject(req.params.id);
+    if (!project || !(await canAccess(req.user.id, req.user.role, project.id))) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+    const { rows } = await query('SELECT sheet_id FROM project_smartsheet_links WHERE project_id = $1', [project.id]);
+    if (!rows[0]) return res.status(409).json({ error: 'This project is not linked to a Smartsheet sheet' });
+    const cfg = smartsheetConfig();
+    if (!cfg.configured) return notConfigured(res);
+    // Check the cooldown, then take the budget, then take the cooldown, with no await between them: a refusal
+    // consumes neither limit, and two concurrent Refreshes of one project give one 200 and one 429.
+    const wait = refreshCooldown.peek(project.id) || refreshBudget.take(req.user.id) || refreshCooldown.take(project.id);
+    if (wait > 0) {
+      return res.status(429).json({ error: `Try again in ${wait} s`, code: 'SMARTSHEET_COOLDOWN', retryAfter: wait });
+    }
+
+    const sheetId = rows[0].sheet_id;
+    try {
+      const sheet = await createClient({ config: cfg }).readSchedule(sheetId);
+      const reading = readingOf(sheet);
+      await withTransaction(pool, async (client) => {
+        if (await stillLinked(client, project.id, sheetId)) await saveReading(client, project.id, req.user.id, reading);
+      });
+    } catch (err) {
+      if (!(err instanceof SmartsheetError)) throw err;
+      if (err.upstream === 403 || err.upstream === 404) {
+        await withTransaction(pool, async (client) => {
+          if (await stillLinked(client, project.id, sheetId)) await markBroken(client, project.id);
+        });
+      } else if (err.upstream === 401) {
+        return res.status(502).json({ error: REFUSED, code: 'SMARTSHEET_UNAVAILABLE' });
+      } else {
+        return respondError(res, err);
+      }
+    }
+    res.json(await scheduleAnswer(project.id));
   } catch (err) {
     respondError(res, err);
   }
@@ -153,7 +313,7 @@ router.post('/create', requireAuth, requireAdmin, async (req, res) => {
       throw new SmartsheetError(400, 'SMARTSHEET_RULE', `The Smartsheet template lacks these columns: ${missing.join(', ')}`);
     }
     await client.addRows(sheet.id, sheet.columns, plan);
-    const link = await writeLink(req.user.id, project.id, sheet, 'created', baseline);
+    const link = await writeLink(req.user.id, project.id, sheet, 'created', baseline, null);
     res.status(201).json({ link });
   } catch (err) {
     if (copyId === null) return respondError(res, err);
@@ -188,7 +348,7 @@ router.post('/link', requireAuth, requireAdmin, async (req, res) => {
     if (!ref) {
       return res.status(400).json({ error: 'Paste a Smartsheet sheet link or sheet ID', code: 'SMARTSHEET_RULE' });
     }
-    const sheet = await createClient({ config: cfg }).getSheet(ref.kind === 'id' ? ref.id : ref.code);
+    const sheet = await createClient({ config: cfg }).readSchedule(ref.kind === 'id' ? ref.id : ref.code);
     sheetId = sheet.id;
     if (!dateColumns(sheet.columns)) {
       return res.status(400).json({ error: 'The sheet needs a start and a finish date column', code: 'SMARTSHEET_RULE' });
@@ -196,7 +356,7 @@ router.post('/link', requireAuth, requireAdmin, async (req, res) => {
     const owner = await sheetOwnerLabel(String(sheet.id));
     if (owner) return res.status(409).json({ error: sheetTaken(owner) });
 
-    const link = await writeLink(req.user.id, project.id, sheet, 'linked', []);
+    const link = await writeLink(req.user.id, project.id, sheet, 'linked', [], readingOf(sheet));
     res.status(201).json({ link });
   } catch (err) {
     const taken = await uniqueViolationAnswer(err, sheetId).catch(() => null);

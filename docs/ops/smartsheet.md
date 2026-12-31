@@ -16,6 +16,8 @@ The template has the columns `Task Name` (primary), `Start`, `Finish`, `Duration
 
 The service account needs access to the template and the workspace, and to every sheet a user links (the sheet is shared with it).
 
+`SMARTSHEET_REFRESH_COOLDOWN_MS` is a test-only override of the per-project Refresh cooldown (30000 ms by default, kept in the memory of the `api` process); set it only in `scripts/run-tests.sh`.
+
 A new variable reaches the container only when it is recreated; `docker compose restart api` does not re-read the environment.
 
 A Create can outlast the browser's request timeout on a large project or a slow Smartsheet: the page then shows the lost-answer message and re-reads the status; a second Create either stops at the already-linked check or deletes its own copy and answers `409`.

@@ -210,3 +210,59 @@ test('copyTemplate: a copy answer without an id has no copiedSheetId; a failed c
   const failed = recorder(() => json(500, {}));
   await assert.rejects(client(failed.fetchImpl).copyTemplate('N'), e => e.status === 502 && e.copiedSheetId === undefined);
 });
+
+const scheduleBody = {
+  id: 9, name: 'S', permalink: 'https://app.smartsheet.com/sheets/Ab', totalRowCount: 2,
+  columns: [
+    { id: 1, title: 'Task Name', type: 'TEXT_NUMBER', primary: true, tags: ['GANTT_TASK_NAME'], index: 0 },
+    { id: 2, title: 'Assigned To', type: 'CONTACT_LIST', index: 1 },
+  ],
+  rows: [
+    { id: 11, rowNumber: 1, cells: [{ columnId: 1, value: 'Phase' }, { columnId: 2, value: 'x@y.z' }] },
+    { id: 12, rowNumber: 2, parentId: 11, cells: [{ columnId: 1, value: 'Task', displayValue: 'Task' }, { columnId: 2 }] },
+  ],
+};
+
+test('readSchedule: one request with pageSize and page, rows keep every cell', async () => {
+  const { calls, fetchImpl } = recorder(() => json(200, scheduleBody));
+  const s = await client(fetchImpl).readSchedule('123');
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].url, 'https://api.smartsheet.com/2.0/sheets/123?pageSize=1000&page=1');
+  assert.strictEqual(calls[0].headers.Authorization, `Bearer ${TOKEN}`);
+  assert.strictEqual(s.id, 9);
+  assert.strictEqual(s.permalink, 'https://app.smartsheet.com/sheets/Ab');
+  assert.strictEqual(s.totalRowCount, 2);
+  assert.deepStrictEqual(s.columns[0], { id: 1, title: 'Task Name', type: 'TEXT_NUMBER', tags: ['GANTT_TASK_NAME'], primary: true });
+  assert.deepStrictEqual(s.columns[1], { id: 2, title: 'Assigned To', type: 'CONTACT_LIST', tags: [], primary: false });
+  assert.strictEqual(s.rows.length, 2);
+  assert.strictEqual(s.rows[0].parentId, undefined);
+  assert.strictEqual(s.rows[1].parentId, 11);
+  assert.strictEqual(s.rows[0].cells.length, 2);
+  assert.deepStrictEqual(s.rows[0].cells[1], { columnId: 2, value: 'x@y.z' });
+});
+
+test('readSchedule: 401, 403, 404 → 400 SMARTSHEET_RULE with upstream = the status', async () => {
+  for (const status of [401, 403, 404]) {
+    const { fetchImpl } = recorder(() => json(status, {}));
+    await assert.rejects(client(fetchImpl).readSchedule('123'), e => e instanceof SmartsheetError && e.status === 400
+      && e.code === 'SMARTSHEET_RULE' && e.upstream === status
+      && e.message === 'PDash cannot open this sheet. Share it with svc@example.com and try again');
+  }
+});
+
+test('readSchedule: 500 with an HTML body → 502, nothing leaks', async () => {
+  const log = fakeLog();
+  const fetchImpl = async () => ({ ok: false, status: 500, json: async () => { throw new Error('x'); }, text: async () => '<html>secret-body</html>' });
+  await assert.rejects(createClient({ config, fetchImpl, log }).readSchedule('123'), e => {
+    assert.strictEqual(e.status, 502);
+    assert.ok(!(e.message + JSON.stringify(e)).includes('secret-body'));
+    return true;
+  });
+  assert.ok(log.lines.length > 0);
+  assert.ok(log.lines.every(l => !l.includes(TOKEN) && !l.includes('secret-body')));
+});
+
+test('readSchedule: rows that are not an array → 502', async () => {
+  const { fetchImpl } = recorder(() => json(200, { ...scheduleBody, rows: 'nope' }));
+  await assert.rejects(client(fetchImpl).readSchedule('123'), e => e.status === 502 && e.code === 'SMARTSHEET_UNAVAILABLE');
+});

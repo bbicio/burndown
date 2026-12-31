@@ -122,6 +122,26 @@ function createClient({ config, fetchImpl = fetch, timeoutMs = 15000, log = cons
     return r.sheet;
   }
 
+  // The sheet with every row and cell (one page: the cap is 1000 rows); the schedule rules filter them.
+  async function readSchedule(ref) {
+    const r = await request('GET', `/sheets/${encodeURIComponent(String(ref))}`, { query: 'pageSize=1000&page=1' });
+    if (!r.ok) throw failure(r.status, { onRead: true });
+    const s = r.json;
+    if (!Array.isArray(s.rows) || !Array.isArray(s.columns)) throw unavailable(r.status);
+    return {
+      id: s.id,
+      name: s.name,
+      permalink: s.permalink,
+      columns: s.columns.map(c => ({ id: c.id, title: c.title, type: c.type, tags: Array.isArray(c.tags) ? c.tags : [], primary: !!c.primary })),
+      rows: s.rows.map(row => ({
+        id: row.id,
+        parentId: row.parentId,
+        cells: (Array.isArray(row.cells) ? row.cells : []).map(c => ({ columnId: c.columnId, value: c.value })),
+      })),
+      totalRowCount: typeof s.totalRowCount === 'number' ? s.totalRowCount : s.rows.length,
+    };
+  }
+
   // The copy can answer 404 for a moment: the read that follows it retries, 1 s apart by default.
   async function copyTemplate(name) {
     const r = await request('POST', `/sheets/${encodeURIComponent(cfg.templateId)}/copy`, {
@@ -192,7 +212,7 @@ function createClient({ config, fetchImpl = fetch, timeoutMs = 15000, log = cons
     if (!r.ok) throw failure(r.status);
   }
 
-  return { getSheet, copyTemplate, addRows, deleteSheet };
+  return { getSheet, readSchedule, copyTemplate, addRows, deleteSheet };
 }
 
 module.exports = { smartsheetConfig, createClient, SmartsheetError };

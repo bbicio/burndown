@@ -8019,6 +8019,7 @@ const SS_COLUMNS = [
   { id: 106, title: 'Milestone', type: 'CHECKBOX' },
   { id: 107, title: 'PDash task ID', type: 'TEXT_NUMBER' },
 ];
+const SS_ASSIGNED = { id: 108, title: 'Assigned To', type: 'CONTACT_LIST' };
 const SS_NOT_SHARED = '404404';   // GET → 404
 const SS_ONE_DATE = '808080';     // a sheet with a single date column
 const SS_BROKEN = '500500';       // GET → 500 with an HTML body
@@ -8028,7 +8029,7 @@ function startSmartsheetStub(port, state) {
     const server = http.createServer((req, res) => {
       let body = '';
       req.on('data', c => { body += c; });
-      req.on('end', () => {
+      req.on('end', async () => {
         let parsed = null;
         try { parsed = JSON.parse(body); } catch { /* no body */ }
         const url = new URL(req.url, 'http://stub');
@@ -8038,6 +8039,7 @@ function startSmartsheetStub(port, state) {
         const m = url.pathname.match(/^\/2\.0\/sheets\/([^/]+)(\/copy|\/rows)?$/);
         if (!m) return json(404, { errorCode: 1006, message: 'Not Found' });
         const [, ref, tail] = m;
+        if (req.method === 'GET' && !tail && state.delay?.[ref]) await new Promise(r => setTimeout(r, state.delay[ref]));
         if (req.method === 'POST' && tail === '/copy') {
           const id = String(900000 + state.copies.length + 1);
           state.copies.push(id);
@@ -8057,9 +8059,31 @@ function startSmartsheetStub(port, state) {
         if (req.method === 'GET' && !tail) {
           if (ref === SS_NOT_SHARED) return json(404, { errorCode: 1006, message: 'Not Found' });
           if (ref === SS_BROKEN) { res.statusCode = 500; res.setHeader('content-type', 'text/html'); res.end('<html>secret-body</html>'); return; }
+          const forced = state.mode?.[ref];
+          if (forced === 500) { res.statusCode = 500; res.setHeader('content-type', 'text/html'); res.end('<html>secret-body</html>'); return; }
+          if (forced) return json(forced, { errorCode: 1006, message: 'stub forced status' });
           let columns = ref === SS_ONE_DATE ? SS_COLUMNS.filter(c => c.title !== 'Finish') : SS_COLUMNS;
           if (state.copyLacks && state.copies.includes(ref)) columns = SS_COLUMNS.filter(c => c.title !== state.copyLacks);
-          return json(200, { id: Number(ref) || 1, name: `Stub sheet ${ref}`, permalink: `https://app.smartsheet.com/sheets/stub${ref}`, columns, rows: [] });
+          // The read answers in the shape of the real API (probe report): tagged columns, a primary column,
+          // an extra people column the app must never keep, rows without a parentId at the top level.
+          const tags = { Start: ['GANTT_START_DATE'], Finish: ['GANTT_END_DATE'], Duration: ['GANTT_DURATION'], Predecessors: ['GANTT_PREDECESSOR'] };
+          const readColumns = [...columns, SS_ASSIGNED].map((c, index) => ({
+            ...c, index, ...(tags[c.title] ? { tags: tags[c.title] } : {}), ...(c.title === 'Task Name' ? { primary: true } : {}),
+          }));
+          const stubRows = state.sheets?.[ref] || [];
+          const rows = stubRows.map((r, i) => {
+            const cells = [{ columnId: 101, value: r.name, displayValue: r.name }];
+            if (r.start) cells.push({ columnId: 102, value: `${r.start}T08:00:00` });
+            if (r.finish) cells.push({ columnId: 103, value: `${r.finish}T16:59:59` });
+            if (r.milestone) cells.push({ columnId: 106, value: true });
+            if (r.taskId) cells.push({ columnId: 107, value: r.taskId });
+            if (r.assigned) cells.push({ columnId: 108, value: r.assigned, displayValue: r.assigned });
+            return { id: 4000 + i, rowNumber: i + 1, ...(r.parent !== undefined ? { parentId: 4000 + r.parent } : {}), cells };
+          });
+          return json(200, {
+            id: Number(ref) || 1, name: `Stub sheet ${ref}`, permalink: `https://app.smartsheet.com/sheets/stub${ref}`,
+            columns: readColumns, rows, totalRowCount: rows.length,
+          });
         }
         return json(404, { errorCode: 1006, message: 'Not Found' });
       });
@@ -8072,7 +8096,7 @@ async function testSmartsheet() {
   section('Smartsheet');
   if (process.env.SMARTSHEET_STUB_ENABLED !== '1') { pass('SS-skip Smartsheet stub not enabled (run via scripts/run-tests.sh) — Smartsheet cases skipped'); return; }
   if (!sysadminCookie) { ok(false, 'SS-setup sysadmin account unavailable'); return; }
-  const state = { requests: [], copies: [], rowSeq: 5000 };
+  const state = { requests: [], copies: [], rowSeq: 5000, sheets: {}, mode: {}, delay: {} };
   const server = await startSmartsheetStub(4020, state);
   try {
     const tag = String(Date.now());
@@ -8228,6 +8252,198 @@ async function testSmartsheet() {
     `SS-13 a copy lacking a column → 400 SMARTSHEET_RULE (got ${del13.r.status} ${del13.r.data?.error})`);
     ok(deletes13.length === 1 && deletes13[0].path === `/2.0/sheets/${del13.copyId}`, `SS-13 the copy was deleted (got ${JSON.stringify(deletes13.map(q => q.path))})`);
     ok(del13.link === null, 'SS-13 GET → no link');
+
+    // SS-14 .. SS-21: the schedule (the last reading of the linked sheet) and Refresh
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const COOLDOWN_WAIT = 1700;   // the api runs with SMARTSHEET_REFRESH_COOLDOWN_MS=1500
+    let refSeq = 0;
+    const freshRef = () => String(2000000 + (Number(tag.slice(-5)) % 50000) * 10 + (++refSeq));
+    const sched = (id, cookie = adminCookie) => api('GET', `${base(id)}/schedule`, null, cookie);
+    const refresh = (id, cookie = adminCookie) => api('POST', `${base(id)}/refresh`, {}, cookie);
+    const linkSheet = async (suffix, rows) => {
+      const pid = await mkProject(suffix);
+      const ref = freshRef();
+      state.sheets[ref] = rows;
+      const r = await api('POST', `${base(pid)}/link`, { ref }, adminCookie);
+      return { pid, ref, link: r };
+    };
+    const ASSIGNEE = 'secret.assignee@example.test';
+    const three = [
+      { name: 'Design', start: '2027-01-04', finish: '2027-01-14', assigned: ASSIGNEE },
+      { name: 'Mockups', parent: 0, start: '2027-01-04', finish: '2027-01-08', assigned: ASSIGNEE },
+      { name: 'Go live', parent: 0, start: '2027-01-14', finish: '2027-01-14', milestone: true },
+    ];
+    const meAdmin = (await api('GET', '/api/auth/me', null, adminCookie)).data;
+    const adminHasName = !!`${meAdmin?.first_name || ''}${meAdmin?.last_name || ''}`.trim();
+
+    // SS-14: Link saves the first reading
+    const s14 = await linkSheet('h', three);
+    ok(s14.link.status === 201, `SS-14 setup Link of a three-row sheet (got ${s14.link.status} ${s14.link.data?.error || ''})`);
+    const g14 = await sched(s14.pid);
+    const rd14 = g14.data?.reading;
+    ok(g14.status === 200 && g14.data?.linked === true && Array.isArray(rd14?.rows) && rd14.rows.length === 3,
+      `SS-14 GET /schedule after Link → linked with 3 rows (got ${g14.status} ${rd14?.rows?.length})`);
+    ok(JSON.stringify(rd14?.rows?.map(r => r.level)) === '[0,1,1]', `SS-14 levels 0/1/1 (got ${JSON.stringify(rd14?.rows?.map(r => r.level))})`);
+    ok(rd14?.readBy?.id && (!adminHasName || (typeof rd14.readBy.name === 'string' && rd14.readBy.name.length > 0)),
+      `SS-14 readBy names the user who linked (got ${JSON.stringify(rd14?.readBy)})`);
+    ok(g14.data?.hasBaseline === false, 'SS-14 a linked sheet has no baseline');
+    const keys14 = ['base', 'finish', 'id', 'level', 'milestone', 'name', 'order', 'parentId', 'pdashTaskId', 'percent', 'start'];
+    ok((rd14?.rows || []).every(r => JSON.stringify(Object.keys(r).sort()) === JSON.stringify(keys14)),
+      `SS-14 every row carries only the eleven keys (got ${JSON.stringify(Object.keys(rd14?.rows?.[0] || {}).sort())})`);
+    ok(rd14?.rows?.[2]?.milestone === true && rd14?.rows?.[1]?.start === '2027-01-04' && rd14?.rows?.[1]?.finish === '2027-01-08',
+      'SS-14 dates read as written, milestone flagged');
+    ok(!JSON.stringify(g14.data).includes(ASSIGNEE), 'SS-14 no Assigned To cell in the answer');
+
+    // SS-15: who may read and refresh
+    const plainA = await getPlainUser();
+    const plainB = await getPlainUser();
+    if (ok(!!(plainA.id && plainB.id), 'SS-15 setup two plain users')) {
+      const sh = await api('POST', `/api/projects/${s14.pid}/shares`, { userId: plainA.id, permission: 'viewer' }, adminCookie);
+      ok(sh.status === 201 || sh.status === 200, `SS-15 setup share (got ${sh.status})`);
+      const a1 = await sched(s14.pid, plainA.cookie);
+      const a2 = await refresh(s14.pid, plainA.cookie);
+      ok(a1.status === 200 && a2.status === 200, `SS-15 a user with access: GET and Refresh → 200 (got ${a1.status}, ${a2.status})`);
+      ok(typeof a2.data?.reading?.readBy?.name === 'string' && a2.data.reading.readBy.name.length > 0,
+        `SS-15 Refresh by that user records their name (got ${JSON.stringify(a2.data?.reading?.readBy)})`);
+      const b1 = await sched(s14.pid, plainB.cookie);
+      const b2 = await refresh(s14.pid, plainB.cookie);
+      ok(b1.status === 404 && b2.status === 404, `SS-15 a user without access: GET and Refresh → 404 (got ${b1.status}, ${b2.status})`);
+    }
+    const nu1 = await api('GET', '/api/projects/not-a-uuid/smartsheet/schedule', null, adminCookie);
+    const nu2 = await api('POST', '/api/projects/not-a-uuid/smartsheet/refresh', {}, adminCookie);
+    ok(nu1.status === 404 && nu2.status === 404, `SS-15 an id that is not a UUID → 404 (got ${nu1.status}, ${nu2.status})`);
+
+    // SS-16: a project not linked
+    const p16 = await mkProject('i');
+    const g16 = await sched(p16);
+    ok(g16.status === 200 && g16.data?.linked === false && g16.data?.reading === null,
+      `SS-16 GET /schedule on an unlinked project → linked false, reading null (got ${g16.status} ${JSON.stringify(g16.data)?.slice(0, 160)})`);
+    const r16 = await refresh(p16);
+    ok(r16.status === 409 && r16.data?.error === 'This project is not linked to a Smartsheet sheet',
+      `SS-16 Refresh on an unlinked project → 409 (got ${r16.status} ${r16.data?.error})`);
+
+    // SS-17: the cooldown, taken before Smartsheet answers
+    const s17 = await linkSheet('j', three);
+    const [c17a, c17b] = await Promise.all([refresh(s17.pid), refresh(s17.pid)]);
+    const statuses17 = [c17a.status, c17b.status].sort();
+    const cool17 = [c17a, c17b].find(r => r.status === 429);
+    ok(statuses17[0] === 200 && statuses17[1] === 429, `SS-17 two Refresh at once → one 200, one 429 (got ${statuses17})`);
+    ok(cool17?.data?.code === 'SMARTSHEET_COOLDOWN' && cool17.data.retryAfter >= 1 && cool17.data.error === `Try again in ${cool17.data.retryAfter} s`,
+      `SS-17 the 429 names the wait (got ${JSON.stringify(cool17?.data)})`);
+    await sleep(COOLDOWN_WAIT);
+    const c17c = await refresh(s17.pid);
+    ok(c17c.status === 200, `SS-17 after the cooldown a Refresh → 200 (got ${c17c.status})`);
+
+    // SS-18: a sheet that is no longer shared marks the link broken and keeps the rows
+    const s18 = await linkSheet('k', three);
+    for (const code of [404, 403]) {
+      state.mode[s18.ref] = code;
+      const b = await refresh(s18.pid);
+      ok(b.status === 200 && b.data?.reading?.broken === true && b.data.reading.rows.length === 3 && !!b.data.reading.brokenAt,
+        `SS-18 Smartsheet ${code} → 200, broken true, previous rows kept (got ${b.status} ${b.data?.reading?.broken} ${b.data?.reading?.rows?.length})`);
+      delete state.mode[s18.ref];
+      await sleep(COOLDOWN_WAIT);
+      const fixed = await refresh(s18.pid);
+      ok(fixed.status === 200 && fixed.data?.reading?.broken === false, `SS-18 sheet shared again → broken false (got ${fixed.data?.reading?.broken})`);
+      await sleep(COOLDOWN_WAIT);
+    }
+
+    // SS-19: Smartsheet unavailable or refusing: 502 and the reading stays
+    const s19 = await linkSheet('l', three);
+    const before19 = JSON.stringify((await sched(s19.pid)).data);
+    state.mode[s19.ref] = 500;
+    const u19 = await refresh(s19.pid);
+    const text19 = JSON.stringify(u19.data);
+    ok(u19.status === 502 && u19.data?.code === 'SMARTSHEET_UNAVAILABLE' && !text19.includes('secret-body') && !text19.includes('test-token'),
+      `SS-19 Smartsheet 500 with an HTML body → 502, no body or token (got ${u19.status} ${text19})`);
+    ok(JSON.stringify((await sched(s19.pid)).data) === before19, 'SS-19 the reading is unchanged after the 502');
+    await sleep(COOLDOWN_WAIT);
+    state.mode[s19.ref] = 401;
+    const u19b = await refresh(s19.pid);
+    ok(u19b.status === 502 && u19b.data?.error === 'Smartsheet refused the PDash service account' && u19b.data?.code === 'SMARTSHEET_UNAVAILABLE',
+      `SS-19 Smartsheet 401 → 502 naming the refusal (got ${u19b.status} ${u19b.data?.error})`);
+    ok(JSON.stringify((await sched(s19.pid)).data) === before19, 'SS-19 the reading is unchanged after the 401');
+    delete state.mode[s19.ref];
+
+    // SS-20: markup in a row name comes back as text; Refresh never touches the project's tasks
+    const markup = '<img src=x onerror=alert(1)>';
+    const p20 = await mkProject('m');
+    ok((await putTasks(p20, [task('Solo', '20260301', '20260305')])).status === 200, 'SS-20 setup task saved');
+    const ref20 = freshRef();
+    state.sheets[ref20] = [{ name: markup, start: '2027-02-01', finish: '2027-02-05' }];
+    ok((await api('POST', `${base(p20)}/link`, { ref: ref20 }, adminCookie)).status === 201, 'SS-20 setup Link');
+    const rows20 = (await sched(p20)).data?.reading?.rows;
+    ok(rows20?.length === 1 && rows20[0].name === markup, `SS-20 the row name arrives identical (got ${JSON.stringify(rows20?.[0]?.name)})`);
+    const tasksBefore = (await api('GET', `/api/projects/${p20}/tasks`, null, adminCookie)).data;
+    state.sheets[ref20] = [{ name: markup, start: '2027-02-01', finish: '2027-02-12' }];
+    const r20 = await refresh(p20);
+    ok(r20.status === 200 && r20.data?.reading?.rows?.[0]?.finish === '2027-02-12', `SS-20 Refresh shows the changed date (got ${r20.data?.reading?.rows?.[0]?.finish})`);
+    const tasksAfter = (await api('GET', `/api/projects/${p20}/tasks`, null, adminCookie)).data;
+    ok(Array.isArray(tasksBefore) && tasksBefore.length === 1 && JSON.stringify(tasksBefore) === JSON.stringify(tasksAfter),
+      'SS-20 the project tasks are unchanged by Refresh');
+
+    // SS-21: a created project has a baseline; its first reading is the first Refresh; Unlink drops the reading
+    const p21 = await mkProject('n');
+    ok((await putTasks(p21, [task('Solo', '20260301', '20260305')])).status === 200, 'SS-21 setup task saved');
+    const taskId21 = (await api('GET', `/api/projects/${p21}/tasks`, null, adminCookie)).data?.[0]?.id;
+    const c21 = await api('POST', `${base(p21)}/create`, {}, adminCookie);
+    ok(c21.status === 201, `SS-21 setup Create (got ${c21.status} ${c21.data?.error || ''})`);
+    const g21 = await sched(p21);
+    ok(g21.data?.linked === true && g21.data?.reading === null && g21.data?.hasBaseline === true,
+      `SS-21 after Create: reading null, hasBaseline true (got ${JSON.stringify(g21.data)?.slice(0, 200)})`);
+    const copy21 = state.copies[state.copies.length - 1];
+    state.sheets[copy21] = [
+      { name: 'Other tasks', start: '2026-03-01', finish: '2026-03-10' },
+      { name: 'Solo', parent: 0, start: '2026-03-01', finish: '2026-03-10', taskId: taskId21 },
+    ];
+    const r21 = await refresh(p21);
+    const solo21 = r21.data?.reading?.rows?.find(r => r.name === 'Solo');
+    ok(r21.status === 200 && solo21?.base?.start === '2026-03-01' && solo21.base.finish === '2026-03-05',
+      `SS-21 Refresh matches the task to its baseline by PDash task ID (got ${r21.status} ${JSON.stringify(solo21)})`);
+    const link21 = (await api('GET', base(p21), null, adminCookie)).data?.link;
+    const un21 = await api('DELETE', base(p21), { version: link21?.version }, adminCookie);
+    ok(un21.status === 200, `SS-21 Unlink → 200 (got ${un21.status})`);
+    const after21 = await sched(p21);
+    ok(after21.data?.linked === false && after21.data?.reading === null, 'SS-21 GET /schedule after Unlink → not linked, no reading');
+    const left21 = await sql('SELECT 1 FROM project_smartsheet_readings WHERE project_id = $1', [p21]);
+    ok(Array.isArray(left21) && left21.length === 0, 'SS-21 no row left in project_smartsheet_readings');
+
+    // SS-22: a Refresh in flight while the link is removed or replaced writes nothing onto the new state
+    const unlinkNow = async pid => {
+      const link = (await api('GET', base(pid), null, adminCookie)).data?.link;
+      return api('DELETE', base(pid), { version: link?.version }, adminCookie);
+    };
+    const oldRows = [{ name: 'Old sheet row', start: '2027-03-01', finish: '2027-03-05' }];
+    const newRows = [{ name: 'New sheet row', start: '2027-04-01', finish: '2027-04-05' }];
+    for (const forced of [0, 404]) {
+      const s22 = await linkSheet(forced ? 'p' : 'o', oldRows);
+      if (!ok(s22.link.status === 201, `SS-22 setup Link (got ${s22.link.status})`)) continue;
+      state.delay[s22.ref] = 1000;
+      if (forced) state.mode[s22.ref] = forced;
+      const inFlight = refresh(s22.pid);
+      await sleep(250);
+      ok((await unlinkNow(s22.pid)).status === 200, 'SS-22 Unlink while the Refresh is in flight → 200');
+      const newRef = freshRef();
+      state.sheets[newRef] = newRows;
+      const relink = await api('POST', `${base(s22.pid)}/link`, { ref: newRef }, adminCookie);
+      ok(relink.status === 201, `SS-22 Link of a new sheet → 201 (got ${relink.status})`);
+      const late = await inFlight;
+      delete state.delay[s22.ref];
+      delete state.mode[s22.ref];
+      const now22 = await sched(s22.pid);
+      ok(late.status === 200 && late.data?.linked === true, `SS-22 the late Refresh answers 200 on the new link (got ${late.status} ${late.data?.error || ''})`);
+      ok(now22.data?.reading?.broken === false && now22.data.reading.rows.length === 1 && now22.data.reading.rows[0].name === 'New sheet row',
+        `SS-22 ${forced ? 'a late 404' : 'a late reading'} of the old sheet leaves the new link as it was (got ${JSON.stringify(now22.data?.reading?.rows?.map(r => r.name))} broken ${now22.data?.reading?.broken})`);
+    }
+    const s22c = await linkSheet('q', oldRows);
+    state.delay[s22c.ref] = 1000;
+    const inFlightC = refresh(s22c.pid);
+    await sleep(250);
+    ok((await unlinkNow(s22c.pid)).status === 200, 'SS-22 Unlink with no new link while the Refresh is in flight → 200');
+    const lateC = await inFlightC;
+    delete state.delay[s22c.ref];
+    ok(lateC.status === 200 && lateC.data?.linked === false && lateC.data?.reading === null,
+      `SS-22 the Refresh that finds no link answers 200 linked false (got ${lateC.status} ${JSON.stringify(lateC.data)?.slice(0, 160)})`);
   } finally {
     server.close();
   }

@@ -69,6 +69,7 @@ services:
       SMARTSHEET_WORKSPACE_ID: "1"
       SMARTSHEET_TEMPLATE_ID: "2"
       SMARTSHEET_SERVICE_ACCOUNT: pdash-service@example.test
+      SMARTSHEET_REFRESH_COOLDOWN_MS: "1500"
     depends_on:
       mailpit:
         condition: service_started

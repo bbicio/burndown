@@ -768,6 +768,8 @@ erDiagram
   project_smartsheet_links |o--|| projects : "project_id"
   project_smartsheet_links }o--o| users : "linked_by"
   project_smartsheet_baseline }o--|| project_smartsheet_links : "link_id"
+  project_smartsheet_readings |o--|| project_smartsheet_links : "project_id"
+  project_smartsheet_readings }o--o| users : "read_by"
 ```
 
 ```sql
@@ -839,6 +841,15 @@ project_smartsheet_baseline (         -- migration 045: the dates written into a
   start_date    DATE,
   end_date      DATE,
   sort_order    INTEGER NOT NULL
+)
+
+project_smartsheet_readings (         -- migration 046: the last reading of the linked sheet's schedule
+  project_id UUID PRIMARY KEY REFERENCES project_smartsheet_links(project_id) ON DELETE CASCADE,
+  rows       JSONB NOT NULL DEFAULT '[]',  -- normalised rows only, no other sheet column
+  read_at    TIMESTAMPTZ,
+  read_by    UUID REFERENCES users(id) ON DELETE SET NULL,
+  broken_at  TIMESTAMPTZ,             -- set on a Smartsheet 403/404, cleared by the next reading
+  truncated  BOOLEAN NOT NULL DEFAULT false
 )
 ```
 
@@ -1201,7 +1212,9 @@ Detail in `docs/api/smartsheet.md`. Smartsheet is called only by `api/src/servic
 |---|---|---|---|
 | GET | /api/projects/:id/smartsheet | ✅ | `{ configured, link }`; `link` is `null` or `{ id, sheetId, sheetName, permalink, origin, linkedAt, linkedBy, baselineCount, version }`; `404` without access to the project |
 | POST | /api/projects/:id/smartsheet/create | admin | Copies the template into the workspace, writes phases, tasks and milestones, saves the link and the date baseline; `201 { link }`; `409` already linked, `503 SMARTSHEET_NOT_CONFIGURED`, `502 SMARTSHEET_UNAVAILABLE` (the half-made copy is deleted), `400 SMARTSHEET_RULE` |
-| POST | /api/projects/:id/smartsheet/link | admin | Body `{ ref }` (sheet URL or ID); reads the sheet, needs two date columns; `201 { link }`; `409` project or sheet already linked, `400 SMARTSHEET_RULE` |
+| POST | /api/projects/:id/smartsheet/link | admin | Body `{ ref }` (sheet URL or ID); reads the sheet, needs two date columns; `201 { link }` and saves the first reading; `409` project or sheet already linked, `400 SMARTSHEET_RULE` |
+| GET | /api/projects/:id/smartsheet/schedule | ✅ | `{ configured, linked, sheetName, permalink, origin, serviceAccount, hasBaseline, reading }`; `reading` is `null` or `{ readAt, readBy, broken, brokenAt, truncated, rows }`, each row carrying `base` (the matched PDash baseline); `404` without access to the project |
+| POST | /api/projects/:id/smartsheet/refresh | ✅ | Reads the sheet again and answers like `GET /schedule`; `409` not linked, `503 SMARTSHEET_NOT_CONFIGURED`, `429 SMARTSHEET_COOLDOWN` with `retryAfter` (per-project cooldown, then a per-user budget), `502 SMARTSHEET_UNAVAILABLE`; a Smartsheet 403/404 answers `200` with `reading.broken` |
 | DELETE | /api/projects/:id/smartsheet | admin | Body `{ version }`; removes the link and its baseline, the sheet stays in Smartsheet; `200 { link: null }`, `409 STALE` |
 
 ### Pipeline snapshots and readings (2026-12-18)
