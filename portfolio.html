@@ -557,6 +557,7 @@
         <div class="pr-card-head">
           <div class="pr-card-title-row">
             <span class="pr-card-title">Schedule</span>
+            <span v-if="schedule.linked && schedule.sheetName" class="pr-meta pr-sched-sheet">{{ schedule.sheetName }}</span>
             <span v-if="schedule.linked && scheduleSynced" class="pr-meta pr-sched-synced">{{ scheduleSynced }}</span>
           </div>
           <div v-if="schedule.linked" class="pr-sched-actions">
@@ -586,6 +587,7 @@
             <div v-if="scheduleError === 'unreachable'" class="alert alert-warning py-1 px-2 mb-2 pr-sched-banner" role="alert">Could not reach Smartsheet.<template v-if="scheduleReadDay"> Showing the reading of {{ scheduleReadDay }}.</template></div>
             <div v-if="!scheduleReading" class="pr-sched-wait">
               <span v-if="scheduleLoading" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+              <span v-else>The sheet has not been read yet.</span>
             </div>
             <template v-else>
               <div v-if="scheduleReading.truncated" class="pr-sched-note">Showing the first 1000 rows of the sheet.</div>
@@ -606,15 +608,16 @@
                         <span v-for="t in scheduleTicks" :key="t.label" class="pr-sched-month" :style="{ left: t.left + '%', width: t.width + '%' }">{{ t.label }}</span>
                       </div>
                       <div v-for="row in scheduleRowsView" :key="row.id" class="pr-sched-row">
-                        <span v-if="row.baseBox" class="pr-sched-ghost" aria-hidden="true" :style="{ left: row.baseBox.left + '%', width: row.baseBox.width + '%' }" @mouseenter="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()"></span>
+                        <span v-if="row.baseBox && row.milestone" class="pr-sched-ghost-diamond" aria-hidden="true" :style="{ left: row.baseBox.left + '%' }" @mouseenter="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()"></span>
+                        <span v-else-if="row.baseBox" class="pr-sched-ghost" aria-hidden="true" :style="{ left: row.baseBox.left + '%', width: row.baseBox.width + '%' }" @mouseenter="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()"></span>
                         <span v-if="row.box && row.milestone" class="pr-sched-diamond" tabindex="0" :aria-label="row.title" :style="{ left: row.box.left + '%' }" @mouseenter="scheduleTipShow(row, $event)" @focus="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()" @blur="scheduleTipHide()"></span>
-                        <span v-else-if="row.box" class="pr-sched-bar" tabindex="0" :aria-label="row.title" :style="{ left: row.box.left + '%', width: row.box.width + '%' }" @mouseenter="scheduleTipShow(row, $event)" @focus="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()" @blur="scheduleTipHide()"><span v-if="row.percent != null" class="pr-sched-fill" :style="{ width: row.percent + '%' }"></span></span>
+                        <span v-else-if="row.box" class="pr-sched-bar" :class="{ 'pr-sched-bar--group': row.hasKids }" tabindex="0" :aria-label="row.title" :style="{ left: row.box.left + '%', width: row.box.width + '%' }" @mouseenter="scheduleTipShow(row, $event)" @focus="scheduleTipShow(row, $event)" @mouseleave="scheduleTipHide()" @blur="scheduleTipHide()"><span v-if="row.percent != null && !row.hasKids" class="pr-sched-fill" :style="{ width: row.percent + '%' }"></span></span>
                       </div>
                       <span v-if="scheduleTodayLeft != null" class="pr-sched-today" :style="{ left: scheduleTodayLeft + '%' }"></span>
                     </div>
                   </div>
                 </div>
-                <div v-if="scheduleTip" ref="scheduleTipEl" class="pr-sched-tip" role="tooltip" :style="{ left: scheduleTip.x + 'px', top: scheduleTip.y + 'px' }">
+                <div v-if="scheduleTip" ref="scheduleTipEl" class="pr-sched-tip" role="tooltip" :style="{ left: scheduleTip.x + 'px', top: scheduleTip.y + 'px', visibility: scheduleTip.ready ? 'visible' : 'hidden' }">
                   <div class="pr-sched-tip-name">{{ scheduleTip.tip.name }}</div>
                   <div class="pr-sched-tip-line"><span class="pr-sched-tip-label">Sheet dates</span><span>{{ scheduleTip.tip.sheet }}</span></div>
                   <div v-if="scheduleTip.tip.baseline" class="pr-sched-tip-line"><span class="pr-sched-tip-label">PDash baseline</span><span>{{ scheduleTip.tip.baseline }}</span></div>
@@ -629,8 +632,8 @@
                 </div>
                 <div class="pr-sched-phone">
                   <div v-for="g in schedulePhoneList" :key="g.row.id" class="pr-sched-group">
-                    <div class="pr-sched-prow pr-sched-prow--parent"><span class="pr-sched-pname">{{ g.row.name }}</span><span class="pr-sched-pdates">{{ g.row.dates }}</span><span v-if="g.row.slip" class="pr-sched-chip">{{ g.row.slip }}</span></div>
-                    <div v-for="c in g.children" :key="c.id" class="pr-sched-prow" :style="{ paddingLeft: 'calc(var(--space-3) + ' + (c.level * 12) + 'px)' }"><span class="pr-sched-pname">{{ c.name }}</span><span class="pr-sched-pdates">{{ c.dates }}</span><span v-if="c.slip" class="pr-sched-chip">{{ c.slip }}</span></div>
+                    <div class="pr-sched-prow pr-sched-prow--parent"><span class="pr-sched-pname"><span v-if="g.row.milestone" class="pr-sched-pmark" role="img" aria-label="Milestone"></span>{{ g.row.name }}</span><span class="pr-sched-pdates">{{ g.row.dates }}</span><span v-if="g.row.slip" class="pr-sched-chip">{{ g.row.slip }}</span></div>
+                    <div v-for="c in g.children" :key="c.id" class="pr-sched-prow" :style="{ paddingLeft: 'calc(var(--space-3) + ' + (c.level * 12) + 'px)' }"><span class="pr-sched-pname"><span v-if="c.milestone" class="pr-sched-pmark" role="img" aria-label="Milestone"></span>{{ c.name }}</span><span class="pr-sched-pdates">{{ c.dates }}</span><span v-if="c.slip" class="pr-sched-chip">{{ c.slip }}</span></div>
                   </div>
                 </div>
               </div>

@@ -421,7 +421,8 @@ The monthly summary has one row per month with planned hours, consumed hours and
 
 A project connected to Smartsheet shows a **Schedule** card between Progress and Breakdown: the sheet's phases, tasks and milestones as a Gantt, with the completion of each task, a Today line and, when the sheet was made with **Create in Smartsheet**, a thin bar for the dates PDash wrote into it (**PDash baseline**). Hover a bar (or focus it with the keyboard) for a card with its name, dates, completion and, against the baseline, the slip in days. Use the arrow before a phase to fold or unfold its rows.
 
-- **Refresh** reads the sheet again; after a read it is disabled for 30 seconds (`Try again in <N> s`). The card says when and by whom the sheet was last read.
+- **Refresh** reads the sheet again; pressing it again within 30 seconds shows `Try again in <N> s` and the button stays disabled until then. The card says when and by whom the sheet was last read. Right after **Create in Smartsheet** the card says `The sheet has not been read yet.` until you press **Refresh** or open the project again.
+- The card header names the sheet; a phase is a thin bar, a milestone a diamond (hollow for the baseline).
 - **Open in Smartsheet** opens the sheet in a new tab.
 - `Link broken` means PDash can no longer open the sheet: share it with the account named in the message, or ask an administrator to unlink it. The last reading stays visible, dimmed.
 - On a phone the card is a list of dates, with `+N d` or `−N d` for the slip.

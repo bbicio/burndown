@@ -115,6 +115,7 @@
         scheduleCollapsed: new Set(), // ids of the collapsed rows
         scheduleTip: null, // { tip, x, y } of the hovered Gantt bar; one tooltip element for the card
         scheduleAutoTried: null, // project id whose first automatic Refresh already ran
+        scheduleNoAuto: null, // project id just Created: no automatic Refresh in this view
         view: 'overview',
         portfolioSort: 'name',
         portfolioClientFilter: [],
@@ -1192,13 +1193,15 @@
         this.loadDashboardTags(pid);
         this.loadSmartsheet(pid);
         this.resetSchedule();
+        this.scheduleNoAuto = null;
         this.loadSchedule(pid);
         this.$nextTick(() => this.renderBurndownChart());
       },
       scheduleTipShow(row, ev) {
         if (!row.tip) return;
         const r = ev.currentTarget.getBoundingClientRect();
-        this.scheduleTip = { tip: row.tip, x: r.left, y: r.bottom + 6 };
+        // First pass: hidden at the top-left corner, so its width is measured unsqueezed by the right edge.
+        this.scheduleTip = { tip: row.tip, x: 0, y: 0, ready: false };
         this.$nextTick(() => {
           const el = this.$refs.scheduleTipEl;
           if (!el || !this.scheduleTip) return;
@@ -1206,7 +1209,7 @@
           const vw = document.documentElement.clientWidth, vh = window.innerHeight;
           const x = Math.max(m, Math.min(r.left + r.width / 2 - w / 2, vw - w - m));
           const y = r.bottom + 6 + h > vh - m ? Math.max(m, r.top - 6 - h) : r.bottom + 6;
-          this.scheduleTip = { ...this.scheduleTip, x, y };
+          this.scheduleTip = { ...this.scheduleTip, x, y, ready: true };
         });
       },
       scheduleTipHide() {
@@ -1244,7 +1247,7 @@
           if (this.dashboardProjectId !== pid) return;
           this.schedule = data;
           // A linked project without a reading gets one automatic Refresh, once.
-          if (data.linked && !data.reading && data.configured !== false && this.scheduleAutoTried !== pid) {
+          if (data.linked && !data.reading && data.configured !== false && this.scheduleAutoTried !== pid && this.scheduleNoAuto !== pid) {
             this.scheduleAutoTried = pid;
             this.scheduleRefresh();
           }
@@ -1308,10 +1311,12 @@
       },
       ssPath(suffix) { return `/projects/${encodeURIComponent(this.dashboardProjectId)}/smartsheet${suffix}`; },
       // After a success the page adopts the server's answer, unless another project was opened meanwhile.
-      ssAdopt(out, pid) {
+      // A Create does not read the new sheet in the same view (`created`): the next opening of the project does.
+      ssAdopt(out, pid, created) {
         if (this.dashboardProjectId !== pid) return;
         this.ssStatus = { configured: true, link: out.data.link };
         this.scheduleAutoTried = null;
+        this.scheduleNoAuto = created ? pid : null;
         this.loadSchedule(pid, true);
       },
       async ssCreate() {
@@ -1321,7 +1326,7 @@
         const pid = this.dashboardProjectId;
         try {
           const out = await window.apiSave('POST', this.ssPath('/create'));
-          if (out.kind === 'ok') this.ssAdopt(out, pid);
+          if (out.kind === 'ok') this.ssAdopt(out, pid, true);
           else this.ssFail(out, 'create');
         } finally {
           this.ssBusy = false;
@@ -1494,6 +1499,8 @@
       },
     },
     watch: {
+      // A new answer (Refresh, automatic Refresh, reload) redraws the bars: the tooltip of the old ones goes.
+      schedule() { this.scheduleTip = null; },
       burndownInterval() { this.renderBurndownChart(); },
       burndownTaskFilter() { this.renderBurndownChart(); },
       progressView(v) {

@@ -809,6 +809,10 @@ button.pr-bd-toggle { cursor: pointer; }
 .pr-sched-bar { position: absolute; top: 7px; height: 14px; min-width: 4px; box-sizing: border-box; border: 1px solid var(--chart-actual); border-radius: var(--radius-sm); background: var(--surface-light); overflow: hidden; }
 .pr-sched-fill { display: block; height: 100%; background: var(--chart-actual); }
 .pr-sched-ghost { position: absolute; bottom: 3px; height: 4px; min-width: 4px; border-radius: var(--radius-sm); background: var(--chart-phasing); opacity: 0.6; }
+.pr-sched-sheet { font-size: var(--text-xs); color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-sched-bar--group { top: 11px; height: 6px; background: var(--chart-actual); }
+.pr-sched-ghost-diamond { position: absolute; top: 9px; width: 10px; height: 10px; margin-left: -5px; box-sizing: border-box; transform: rotate(45deg); border: 2px solid var(--chart-phasing); background: transparent; }
+.pr-sched-pmark { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); transform: rotate(45deg); background: var(--chart-actual); vertical-align: middle; }
 .pr-sched-diamond { position: absolute; top: 8px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: var(--chart-actual); }
 .pr-sched-today { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-danger-text); pointer-events: none; }
 .pr-sched-legend { display: flex; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-3); }
@@ -819,7 +823,7 @@ button.pr-bd-toggle { cursor: pointer; }
 .pr-sched-swatch--diamond { width: 8px; height: 8px; transform: rotate(45deg); background: var(--chart-actual); border-radius: 0; }
 .pr-sched-swatch--today { width: 2px; height: 12px; background: var(--color-danger-text); border-radius: 0; }
 .pr-sched-bar:focus-visible, .pr-sched-diamond:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; }
-.pr-sched-tip { position: fixed; z-index: var(--z-tooltip); max-width: 280px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--surface-white); box-shadow: var(--shadow-md); color: var(--text-primary); font-size: var(--text-xs); pointer-events: none; }
+.pr-sched-tip { position: fixed; z-index: var(--z-tooltip); width: max-content; max-width: 280px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--surface-white); box-shadow: var(--shadow-md); color: var(--text-primary); font-size: var(--text-xs); pointer-events: none; }
 .pr-sched-tip-name { font-weight: var(--weight-semibold); font-size: var(--text-sm); overflow-wrap: anywhere; margin-bottom: var(--space-1); }
 .pr-sched-tip-line { display: flex; gap: var(--space-2); justify-content: space-between; padding-top: 2px; }
 .pr-sched-tip-label { color: var(--text-muted); }

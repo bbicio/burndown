@@ -42,6 +42,26 @@ describe('portfolio Schedule card', () => {
     expect(js).toMatch(/resetSchedule\(\) \{\s*this\.scheduleTip = null;/);
     expect(css).toMatch(/\.pr-sched-tip\s*\{[^}]*position:\s*fixed[^}]*var\(--z-tooltip\)/);
   });
+  it('names the sheet, draws groups as thin bars and baseline milestones as hollow diamonds, marks phone milestones', () => {
+    expect(card).toContain('{{ schedule.sheetName }}');
+    expect(card).toContain(":class=\"{ 'pr-sched-bar--group': row.hasKids }\"");
+    expect(card).toContain('pr-sched-ghost-diamond');
+    expect(card).toContain('pr-sched-pmark');
+    expect(css).toMatch(/\.pr-sched-bar--group\s*\{[^}]*height:\s*6px/);
+    expect(css).toMatch(/\.pr-sched-ghost-diamond\s*\{[^}]*background:\s*transparent/);
+  });
+  it('measures the tooltip hidden before placing it, and hides it when the answer changes', () => {
+    expect(js).toMatch(/scheduleTip = \{ tip: row\.tip, x: 0, y: 0, ready: false \}/);
+    expect(card).toContain("visibility: scheduleTip.ready ? 'visible' : 'hidden'");
+    expect(js).toMatch(/watch: \{\s*\/\/[^\n]*\n\s*schedule\(\) \{ this\.scheduleTip = null; \}/);
+    expect(css).toMatch(/\.pr-sched-tip\s*\{[^}]*width:\s*max-content/);
+  });
+  it('does not read the sheet again in the view that just Created it', () => {
+    expect(js).toMatch(/ssAdopt\(out, pid, created\)/);
+    expect(js).toMatch(/this\.scheduleNoAuto = created \? pid : null/);
+    expect(js).toMatch(/ssAdopt\(out, pid, true\)/);
+    expect(js).toMatch(/this\.scheduleAutoTried !== pid && this\.scheduleNoAuto !== pid/);
+  });
   it('opens the permalink in a new tab, noopener, only when safe', () => {
     expect(card).toContain('target="_blank"');
     expect(card).toContain('rel="noopener"');
@@ -60,7 +80,7 @@ describe('portfolio Schedule card', () => {
       'Link broken — PDash can no longer open this sheet. Share it with ',
       ' or unlink it.', '>Unlink<',
       'Could not reach Smartsheet.', 'Showing the reading of ',
-      'Showing the first 1000 rows of the sheet.', 'The sheet has no dated rows.',
+      'Showing the first 1000 rows of the sheet.', 'The sheet has no dated rows.', 'The sheet has not been read yet.',
 
     ]) expect(card, t).toContain(t);
     expect(card).toMatch(/title="[^"]*'Smartsheet is not configured'/);
