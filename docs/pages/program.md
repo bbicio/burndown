@@ -115,7 +115,7 @@ Chart.js cannot resolve `var()`), with a "Today" marker drawn by a Chart.js plug
 positioned at the current month's point. Replaced entirely by the `No dated projects in this program`
 message when `programRange()` is `null`.
 
-**Projects card**: a `List`/`Timeline` segmented control (Timeline disabled without a date range);
+**Projects card**: a `List`/`Timeline` segmented control (Timeline disabled only for a program with no project, since 2026-12-31);
 the reporting-scope note (`Task, role and entry analysis is in each project's reporting`) sits beside
 it. **List**: 8 columns (Project/Status/Sold/Spent/Remaining/Consumption/Vs time/action), a grey tick
 on the Consumption bar at the project's own `timePct`, a `PROGRAM TOTAL` row, `No budget`/`No actuals`
@@ -194,3 +194,7 @@ Report `docs/superpowers/reports/2026-10-20-backlog-quickwins-finish-cycle.md`. 
 ## Backlog B-110, B-112 (2026-10-23)
 
 Plan `docs/superpowers/plans/2026-10-23-backlog-b110-b112.md`, report `docs/superpowers/reports/2026-10-23-backlog-b110-b112-finish-cycle.md`. `.pg-tile-of` is `white-space: nowrap`, so the "of <amount>" of a KPI tile wraps as one unit instead of splitting between the currency symbol and the amount (B-110). `css/portfolio.css?v=7`, pinned by `js/lib/portfolio-guard.test.js`. `--tile-value-size` stays outside the `--text-*` scale.
+
+## Timeline with the Smartsheet readings (2026-12-31, Smartsheet C3)
+
+Spec `docs/superpowers/specs/2026-12-31-smartsheet-c3-program-timeline-design.md`, plan `docs/superpowers/plans/2026-12-31-smartsheet-c3-program-timeline.md`. The first switch to `Timeline` reads `GET /api/projects/:id/smartsheet/schedule` once per project (`loadSchedules`, `apiFetch` with `background: true`), into `schedules`/`schedulesFailed` keyed by project id; the page never calls `/refresh` nor writes. `timelineSources`, `timelineAxisData` and `timelineBarsData` come from `js/lib/program-timeline.js` (`docs/js/lib.md`): a project with a usable reading is placed by day from its sheet dates, with phase separators and milestone diamonds in a `.pg-timeline-marks` layer beside the bar (outside its `overflow: hidden`) and the tooltip of the Schedule card (`.pr-sched-tip`, `timelineTip`); every other project keeps `timelineBars()`' month bar, and the line `.pg-timeline-source` under the name says where its dates come from. The month axis is `timelineAxis()`, not `rangeData`, so a project without PDash dates but with a dated reading now appears in the Timeline while the burndown, the List and the KPIs still use `rangeData`; the Today line is placed with `dayLeftPct()` on that axis. Without an axis the Timeline view shows `No dated projects in this program`. `js/pages/program.js?v=3`, `css/portfolio.css?v=11`; tests `js/lib/program-timeline.test.js`, `js/lib/program-timeline-page.test.js`.

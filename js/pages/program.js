@@ -12,6 +12,10 @@
         today: new Date(),
         layout: 'list',
         attentionFilter: false,
+        schedules: {}, // projectId → the answer of GET …/smartsheet/schedule
+        schedulesFailed: {}, // projectId → true when that request failed
+        schedulesRequested: false, // the readings are asked once, at the first opening of the Timeline
+        timelineTip: null, // { tip, x, y, ready } of the hovered phase or milestone
       };
     },
     computed: {
@@ -49,18 +53,30 @@
       visibleRows() {
         return this.attentionFilter ? this.rows.filter(r => r.flagged) : this.rows;
       },
-      timelineBarsData() { return timelineBars(this.rangeData, this.visibleRows); },
+      // One source per project, keyed by id, so a reading that arrives while the attention filter
+      // hides its row is still there when the row comes back.
+      timelineSources() {
+        const out = {};
+        for (const c of this.children) out[c.id] = timelineSource(this.schedules[c.id] || null, !!this.schedulesFailed[c.id]);
+        return out;
+      },
+      timelineAxisData() { return timelineAxis(this.children, this.timelineSources); },
+      timelineBarsData() {
+        return scheduleTimelineBars(this.timelineAxisData, this.visibleRows, this.timelineSources, this.today.getTime(), window.formatDayText);
+      },
       burndownSeries() {
         const projects = this.metricsList.map(m => ({ cfg: m.cfg, rows: m.rows }));
         return programBurndown(this.rangeData, projects, this.deps);
       },
-      todayPct() { return todayPosition(this.rangeData, this.today); },
       // The label column is a fixed 220px; the track beyond it is the remaining width —
-      // calc() lets one percentage (0-100, from todayPosition) place a single marker
+      // calc() lets one percentage (0-100, from dayLeftPct on the Timeline axis) place a single marker
       // correctly against that mixed px+% layout without knowing the rendered width in JS.
       timelineTodayLeft() {
-        if (this.todayPct === null) return null;
-        return `calc(220px + (100% - 220px) * ${(this.todayPct / 100).toFixed(4)})`;
+        const t = this.today;
+        const iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+        const pct = dayLeftPct(this.timelineAxisData, iso);
+        if (pct === null) return null;
+        return `calc(220px + (100% - 220px) * ${(pct / 100).toFixed(4)})`;
       },
       domPipeline() {
         const pipelines = this.children.map(c => getProjectPipeline(c.id) || c.pipeline).filter(Boolean);
@@ -78,6 +94,18 @@
         if (this.currency) parts.push(this.currency);
         return parts.join(' · ');
       },
+    },
+    watch: {
+      layout(v) {
+        if (v === 'timeline') this.loadSchedules();
+      },
+    },
+    mounted() {
+      this._timelineTipScroll = () => this.timelineTipHide();
+      window.addEventListener('scroll', this._timelineTipScroll, true);
+    },
+    beforeUnmount() {
+      window.removeEventListener('scroll', this._timelineTipScroll, true);
     },
     async created() {
       this._burndownChart = null;
@@ -149,6 +177,35 @@
         if (metrics.vsTime > 10) return 'pg-vstime-danger';
         if (metrics.vsTime < -10) return 'pg-vstime-success';
         return '';
+      },
+      // The saved Smartsheet readings (Schedule card, cycle C2): one read per project, no call to
+      // Smartsheet, no Refresh. A failed read marks only that row.
+      loadSchedules() {
+        if (this.schedulesRequested) return;
+        this.schedulesRequested = true;
+        for (const c of this.children) {
+          window.apiFetch(`/projects/${encodeURIComponent(c.id)}/smartsheet/schedule`, { background: true })
+            .then(data => { this.schedules = { ...this.schedules, [c.id]: data }; })
+            .catch(() => { this.schedulesFailed = { ...this.schedulesFailed, [c.id]: true }; });
+        }
+      },
+      timelineTipShow(item, ev) {
+        if (!item.tip) return;
+        const r = ev.currentTarget.getBoundingClientRect();
+        // First pass: hidden at the top-left corner, so its width is measured unsqueezed by the right edge.
+        this.timelineTip = { tip: item.tip, x: 0, y: 0, ready: false };
+        this.$nextTick(() => {
+          const el = this.$refs.timelineTipEl;
+          if (!el || !this.timelineTip) return;
+          const w = el.offsetWidth, h = el.offsetHeight, m = 8;
+          const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+          const x = Math.max(m, Math.min(r.left + r.width / 2 - w / 2, vw - w - m));
+          const y = r.bottom + 6 + h > vh - m ? Math.max(m, r.top - 6 - h) : r.bottom + 6;
+          this.timelineTip = { ...this.timelineTip, x, y, ready: true };
+        });
+      },
+      timelineTipHide() {
+        if (this.timelineTip) this.timelineTip = null;
       },
       goPortfolio() { window.location.href = '/portfolio.html'; },
       goProjectReporting(id) { window.location.href = '/portfolio.html?projectId=' + encodeURIComponent(id); },

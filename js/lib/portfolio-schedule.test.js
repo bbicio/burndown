@@ -105,7 +105,7 @@ describe('portfolio Schedule card', () => {
     expect(served).toContain('js/lib/schedule-view.js?v=1');
     expect(served).toContain('js/pages/portfolio.js?v=5');
     expect(served.indexOf('schedule-view.js?v=1')).toBeLessThan(served.indexOf('js/pages/portfolio.js?v=5'));
-    expect(served).toContain('css/portfolio.css?v=10');
-    expect(read('program.html')).toContain('css/portfolio.css?v=10');
+    expect(served).toContain('css/portfolio.css?v=11');
+    expect(read('program.html')).toContain('css/portfolio.css?v=11');
   });
 });
