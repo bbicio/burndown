@@ -239,7 +239,9 @@ router.post('/refresh', requireAuth, async (req, res) => {
     if (!rows[0]) return res.status(409).json({ error: 'This project is not linked to a Smartsheet sheet' });
     const cfg = smartsheetConfig();
     if (!cfg.configured) return notConfigured(res);
-    const wait = refreshCooldown.take(project.id) || refreshBudget.take(req.user.id);
+    // Check the cooldown, then take the budget, then take the cooldown, with no await between them: a refusal
+    // consumes neither limit, and two concurrent Refreshes of one project give one 200 and one 429.
+    const wait = refreshCooldown.peek(project.id) || refreshBudget.take(req.user.id) || refreshCooldown.take(project.id);
     if (wait > 0) {
       return res.status(429).json({ error: `Try again in ${wait} s`, code: 'SMARTSHEET_COOLDOWN', retryAfter: wait });
     }

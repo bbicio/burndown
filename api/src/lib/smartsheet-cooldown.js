@@ -10,16 +10,22 @@ function cooldownMs(env = process.env) {
 
 function createCooldown({ now = Date.now, ms = cooldownMs } = {}) {
   const last = new Map();
+  function peek(key) {
+    const t = now();
+    const window = typeof ms === 'function' ? ms() : ms;
+    const before = last.get(key);
+    if (before !== undefined && t - before < window) {
+      return Math.max(1, Math.ceil((window - (t - before)) / 1000));
+    }
+    return 0;
+  }
   return {
+    // Same answer as `take`, without starting the cooldown.
+    peek,
     take(key) {
-      const t = now();
-      const window = typeof ms === 'function' ? ms() : ms;
-      const before = last.get(key);
-      if (before !== undefined && t - before < window) {
-        return Math.max(1, Math.ceil((window - (t - before)) / 1000));
-      }
-      last.set(key, t);
-      return 0;
+      const left = peek(key);
+      if (left === 0) last.set(key, now());
+      return left;
     },
   };
 }

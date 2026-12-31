@@ -36,6 +36,20 @@ test('take: a refused take does not restart the window; keys are independent; wi
   assert.equal(c.take('a'), 0);
 });
 
+test('peek: answers the seconds left without starting or restarting the cooldown', () => {
+  let t = 0;
+  const c = createCooldown({ now: () => t, ms: 30000 });
+  assert.equal(c.peek('a'), 0);
+  assert.equal(c.peek('a'), 0);
+  assert.equal(c.take('a'), 0);
+  t = 10000;
+  assert.equal(c.peek('a'), 20);
+  assert.equal(c.peek('a'), 20);
+  t = 30000;
+  assert.equal(c.peek('a'), 0);
+  assert.equal(c.take('a'), 0);
+});
+
 test('take: ms may be a function read at each call', () => {
   let t = 0;
   let ms = 5000;
