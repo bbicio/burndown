@@ -100,4 +100,4 @@ Tell the user, in their language: where the report is, the confirmed counts by s
 
 ## Updating the tool versions
 
-The image tags are pinned at the top of `scripts/scan.sh`. To update one, choose a release at least two weeks old, change the tag, and run the scan once to check that its JSON output still parses in `summarize.mjs`.
+The image tags are pinned at the top of `.claude/skills/security-scan/scripts/scan.sh`. To update one, choose a release at least two weeks old, change the tag, and run the scan once to check that its JSON output still parses in `summarize.mjs`.
