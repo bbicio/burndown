@@ -36,3 +36,6 @@ backups/
 
 # scripts/shoot.mjs renders of the running app (real data) — verification artefacts only
 shots/
+
+# .claude/skills/security-scan writes scanner output and triaged reports here (vulnerability details)
+security-reports/
