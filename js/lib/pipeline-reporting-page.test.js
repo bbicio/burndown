@@ -1791,7 +1791,7 @@ describe('pipeline-reporting.html Clients tab, By client source', () => {
 
   it('loads pipeline-clients.js as a versioned module before the page script, and bumps the versions', () => {
     const clients = raw.indexOf('<script type="module" src="js/lib/pipeline-clients.js?v=5"></script>');
-    const phasing = raw.indexOf('<script type="module" src="js/lib/pipeline-phasing.js?v=2"></script>');
+    const phasing = raw.indexOf('<script type="module" src="js/lib/pipeline-phasing.js?v=3"></script>');
     const pageScript = raw.indexOf('<script type="module" src="js/pages/pipeline-reporting.js?v=19"></script>');
     expect(clients).toBeGreaterThan(-1);
     expect(phasing).toBeGreaterThan(clients);
@@ -2892,7 +2892,7 @@ describe('pipeline-reporting.html Phasing tab source', () => {
     expect(script).toContain('async ensurePhasing()');
     expect(script).toContain('Api.pipelineReporting.phasing(');
     expect(script).toContain('this._phasingCounter = window.createRequestCounter()');
-    expect(raw).toContain('<script type="module" src="js/lib/pipeline-phasing.js?v=2"></script>');
+    expect(raw).toContain('<script type="module" src="js/lib/pipeline-phasing.js?v=3"></script>');
   });
 
   it('has the toolbar: Proposal | Project, four stage chips without Canceled, Client, POT, Clear and amounts', () => {
