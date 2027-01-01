@@ -19,6 +19,18 @@ export function inPortfolioScope(cfg, { year, showAll, stageFilter, statusFilter
   return true;
 }
 
+// The projects of the overview's scope: those `inPortfolioScope` keeps, plus every child of the selected year
+// of a programme that has at least one such child (its Completed and Canceled children included).
+export function scopeProjects(cfgs, programs, opts = {}) {
+  const active = new Set();
+  cfgs.forEach(cfg => {
+    if (cfg.programId && inPortfolioScope(cfg, opts) && cfg.pipelineYear === opts.year) active.add(cfg.programId);
+  });
+  return cfgs.filter(cfg => inPortfolioScope(cfg, opts)
+    || (cfg.programId && cfg.pipelineYear === opts.year && active.has(cfg.programId)
+        && programs.some(p => p.id === cfg.programId)));
+}
+
 // One group per programme that has at least one of `cfgs` (already filtered and ordered), by programme name.
 export function groupPrograms(cfgs, programs) {
   const grouped = {};
@@ -40,5 +52,6 @@ export function groupPrograms(cfgs, programs) {
 if (typeof window !== 'undefined') {
   window.projectStage = projectStage;
   window.inPortfolioScope = inPortfolioScope;
+  window.scopeProjects = scopeProjects;
   window.groupPrograms = groupPrograms;
 }

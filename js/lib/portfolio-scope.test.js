@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { projectStage, inPortfolioScope, groupPrograms } from './portfolio-scope.js';
+import { projectStage, inPortfolioScope, groupPrograms, scopeProjects } from './portfolio-scope.js';
 
 const opts = (o = {}) => ({ year: 2026, showAll: false, stageFilter: [], statusFilter: [], ...o });
 const proj = (o = {}) => ({ id: 'p', pipelineYear: 2026, versionPipeline: 'Committed', pipeline: 'Committed', status: 'Started', ...o });
@@ -42,6 +42,54 @@ describe('groupPrograms', () => {
     ];
     const scoped = all.filter(c => inPortfolioScope(c, opts()));
     expect(groupPrograms(scoped, programs)[0].children.map(c => c.id)).toEqual(['a1']);
+  });
+});
+
+describe('scopeProjects', () => {
+  const programs = [{ id: 'pa', name: 'Alpha' }, { id: 'pb', name: 'Beta' }];
+  const ids = list => list.map(c => c.id);
+
+  it('keeps the Completed and Canceled children of a programme that has an active child', () => {
+    const cfgs = [
+      proj({ id: 'a1', programId: 'pa' }),
+      proj({ id: 'a2', programId: 'pa', status: 'Completed' }),
+      proj({ id: 'a3', programId: 'pa', versionPipeline: 'Canceled' }),
+    ];
+    expect(ids(scopeProjects(cfgs, programs, opts()))).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('drops a programme whose children are all Completed or Canceled', () => {
+    const cfgs = [
+      proj({ id: 'a2', programId: 'pa', status: 'Completed' }),
+      proj({ id: 'a3', programId: 'pa', versionPipeline: 'Canceled' }),
+    ];
+    expect(scopeProjects(cfgs, programs, opts())).toEqual([]);
+  });
+
+  it('never pulls in a programme child of another year', () => {
+    const cfgs = [
+      proj({ id: 'a1', programId: 'pa' }),
+      proj({ id: 'a2', programId: 'pa', pipelineYear: 2027 }),
+      proj({ id: 'a3', programId: 'pa', pipelineYear: 2027, status: 'Completed' }),
+    ];
+    expect(ids(scopeProjects(cfgs, programs, opts()))).toEqual(['a1']);
+  });
+
+  it('leaves projects without a programme to inPortfolioScope', () => {
+    const cfgs = [
+      proj({ id: 'x1' }),
+      proj({ id: 'x2', status: 'Completed' }),
+      proj({ id: 'x3', programId: 'gone', status: 'Completed' }),
+    ];
+    expect(ids(scopeProjects(cfgs, programs, opts()))).toEqual(['x1']);
+  });
+
+  it('shows every child with showAll', () => {
+    const cfgs = [
+      proj({ id: 'a2', programId: 'pa', status: 'Completed' }),
+      proj({ id: 'b1', programId: 'pb', pipelineYear: 2027 }),
+    ];
+    expect(ids(scopeProjects(cfgs, programs, opts({ showAll: true })))).toEqual(['a2', 'b1']);
   });
 });
 

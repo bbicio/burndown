@@ -523,7 +523,7 @@ describe('portfolio overview scope: pipeline year, Show all, stage from the prop
     expect(at('js/lib/portfolio-scope.js')).toBeLessThan(at('js/pages/portfolio.js'));
   });
   it('the page uses the scope rules, stores the year and shows the two controls', () => {
-    expect(html).toContain('inPortfolioScope(');
+    expect(html).toContain('scopeProjects(');
     expect(html).toContain('groupPrograms(');
     expect(html).toContain('storePipelineYear(');
     expect(html).toContain('Show all');

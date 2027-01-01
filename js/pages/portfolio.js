@@ -257,8 +257,7 @@
           ? (a, b) => getClientName(a.clientId).localeCompare(getClientName(b.clientId)) || (a.name||a.id).localeCompare(b.name||b.id)
           : (a, b) => (a.name||a.id).localeCompare(b.name||b.id);
         const term = this.portfolioSearch.trim().toLowerCase();
-        return [...this.projects]
-          .filter(p => inPortfolioScope(p, { year: this.selectedYear, showAll: this.portfolioShowAll, stageFilter: this.portfolioStageFilter, statusFilter: this.portfolioStatusFilter }))
+        return scopeProjects(this.projects, getPrograms(), { year: this.selectedYear, showAll: this.portfolioShowAll, stageFilter: this.portfolioStageFilter, statusFilter: this.portfolioStatusFilter })
           .filter(p => !this.portfolioClientFilter.length || this.portfolioClientFilter.includes(p.clientId))
           .filter(p => !this.portfolioStageFilter.length || this.portfolioStageFilter.includes(projectStage(p)))
           // p.status || 'Not started yet' matches statusBadgeLarge()'s own default (js/core.js) — a
