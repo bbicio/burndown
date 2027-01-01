@@ -559,7 +559,7 @@ Actual hours reach PDash from a timesheet export in Excel. The upload replaces w
 
 ### Where to upload
 
-The same upload is offered in three places: **Load Actuals** on a project's configuration form, **Load Actuals** on a project's report, and **Load XLSX** in Planning. Anyone who can change the project can use it; viewers cannot.
+The same upload is offered in three places: **Load Actuals** on a project's configuration form, **Load Actuals** on a project's report, and **Load XLSX** in Planning. The first two are offered only to people who can change the project; the button in Planning is offered to everyone who opens the page.
 
 ### The file
 

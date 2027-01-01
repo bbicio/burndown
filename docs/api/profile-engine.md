@@ -68,7 +68,7 @@ Spec: `docs/superpowers/specs/2026-09-29-profile-descriptions-topics-design.md` 
 
 **Deploy.** Migrations `027` (its backfill is apply-once) and `028` must be applied by hand to the real `pdash-db` and to any `test-branch.sh` stack (it skips migrations on an existing schema); set `ANTHROPIC_API_KEY` in the server `.env`. Backfilled descriptions are extracted as their codes flow through the queue (no automatic mass re-extraction).
 
-Integration tests: `PD-*`, `TP-*`, `TX-*`, `PT-*` in `test-api.js` (`TEST_CASES.md` section 24).
+Integration tests: `PD-*`, `TP-*`, `TX-*`, `PT-*` in `test-api.js` (`handbook/restricted/TEST_CASES.md` section 24).
 
 ## Profile version 2: topic provenance (Planning team assistant cycle, 2026-09-30)
 

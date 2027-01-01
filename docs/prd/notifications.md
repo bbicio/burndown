@@ -1,8 +1,8 @@
-# Settings and Notifications
+# Privacy Notice and Notifications
 
-Part of [PRD.md](../../PRD.md) — carries PRD §9 Settings, §10 Notifications, §11 Team assistant.
+Part of [PRD.md](../../PRD.md) — carries PRD §9 Privacy Notice, §10 Notifications, §11 Team assistant.
 
-## 9. Settings
+## 9. Privacy Notice
 
 Accessed via **account dropdown → Privacy Notice** (available on all pages), which opens `/privacy-notice.html` (renamed from Settings, 2026-11-06; the former `/settings.html` no longer exists). The page shows, read-only, the latest published Terms & Conditions (the same text users accept at first login, §17.1) with the standard navigation and breadcrumb (Home › Privacy Notice), and below the text a line with the version number and the publication date (e.g. `Version 3 · Published Dec 1, 2025`; the day is the UTC day of publication). It has no buttons or checkboxes. Any authenticated user can open it, and a logged-out visit redirects to login.
 

@@ -22,18 +22,16 @@ The former single Vue app `config.html` (six `v-show` tab panels, one `loadAll()
 - **Programs:** removed from the Config UI only (tab, panel, state, methods, `Api.programs.list()` in the load). DB, `/programs*` API, `js/programs.js` and the other pages (portfolio grouping and share, costgrid Generate Project, project-config "0. Program") are unchanged; consequence: no UI can rename or delete a program any more, programs can only be created from project-config/costgrid.
 - **Redirect:** `config.html` = meta refresh to `/master-clients.html` plus a link, no script (the CSP refuses inline ones), no shell, no Vue.
 - **Final review fixes (before merge):** the Clients page originally lost the rate card's non-EUR columns (nothing set `window.__currencies`) so saving would have overwritten stored per-currency overrides with `{}`, and its "agency default" placeholders (roles not loaded/mapped); the sub-menu was not sticky (`align-self: stretch`). Pinned by `master-data-guard.test.js`; manual case `MD-08`.
-- **Known leftovers (deferred minors):** load error text is "Failed to load data."; manual-case wording drift (section headings in `TEST_CASES.md` still say `config.html`).
+- **Known leftovers (deferred minors):** load error text is "Failed to load data."; manual-case wording drift (section headings in `handbook/restricted/TEST_CASES.md` still say `config.html`).
 - **Tests:** `js/lib/master-data-guard.test.js` (sub-nav and card CSS, per-page shell structure/names/access check/API namespaces/required pieces, redirect, nav entry), `page-names.test.js`, `nav-shell-guard.test.js`; manual cases `MD-01…MD-08`, `N-04`, `CN-01`, `CN-02`.
 
 ## Base state
 
 Tab order (2026-09) is Currencies → Roles → Clients → Client Groups → Pipelines & POTs; the "Programs" tab button was hidden in 2026-09 and **restored 2026-09-30** ("🗂 Programs (N)" after Pipelines & POTs) so rename/delete have a UI entry point again — the panel, `programs` data and `saveProgram`/`deleteProgram`/`Api.programs.*` methods were never changed. `deleteProgram`'s native `confirm()` text now says a program with linked projects cannot be deleted (the backend `DELETE /programs/:id` returns 400 "Cannot delete program with linked projects"; it never unlinked projects); replacing the native `confirm()` is the deferred consistency point. Spec `docs/superpowers/specs/2026-09-30-ui-defects-data-loss-design.md`. Roles form's per-currency rate fields (`v-for="cu in currencies.filter(...)"`) now also filter on `c.active` — previously showed every non-EUR currency in the registry regardless of activation status, contradicting `PRD.md`'s own documented "one field per active currency" behavior; fixed to match, in both the create and edit paths (one shared form).
 
-## Rate-update confirmation modal (2026-09)
+## Rate-update confirmation dialog (2026-09, rewritten 2026-11-05)
 
-The Currencies tab's per-row rate Save button now calls `confirmUpdateCurrencyRate(cur)` instead of `updateCurrencyRate(code)` directly, opening a new `#crRateConfirmModal` showing old→new rate and explaining the update does not retroactively affect any proposal/project already in the system — verified against `cost_grid_versions.currency_rate` being a frozen per-version snapshot (`api/src/routes/pots.js`'s fee subqueries always read `cgv.currency_rate`, never a live join to `currencies.current_rate`).
-
-The modal does not close on Confirm click (`data-bs-dismiss` removed) — `updateCurrencyRate()` now gates on a `saving` reentrancy guard (`if (ed.saving) return;`, matching this codebase's established idiom elsewhere), shows a spinner and disables both buttons while the API call is in flight, and closes itself (`bootstrap.Modal.getInstance(...).hide()`) only on success; a failure keeps the modal open with the error shown inline, rather than closing first and surfacing the error next to an already-dismissed modal.
+Saving a rate on `master-currencies.html` opens the confirm dialog `.mdc-dialog` (the `confirm` state of `js/pages/master-currencies.js`): it shows the old and the new rate and says the update does not affect a proposal or project already in the system: each cost grid version keeps the `currency_rate` it was saved with. While the request runs (`confirm.saving`) both buttons are disabled and a second click does nothing; on success the dialog closes, on failure it stays open with the error inline (`confirm.error`). The Bootstrap modal `#crRateConfirmModal` and its `confirmUpdateCurrencyRate` went with the page's rewrite; `js/lib/master-currencies-page-guard.test.js` pins that the modal is gone.
 
 ## Role delete guard and error-banner scroll (2026-09-25, Team role by id)
 
@@ -50,10 +48,10 @@ On `master-pipelines.html`, Expected and SIP are shown as **informative** values
 - **POT table:** two muted columns, Expected and SIP, after Anticipated (`pot.expected_total`/`pot.sip_total` from `GET /api/pots`).
 - **Year row:** the second line is `C: … · A: … · E: … · S: …`, E and S muted (`yearTotals[year].expected_total`/`sip_total` from `GET /api/pots/year-totals`).
 - **POT Details modal (`openPotDetails`):** a non-EUR proposal's Value cell shows `formatMoney(p.value_original, p.currency, …)` with the EUR `value` in parentheses below; an EUR proposal (or no currency) shows one amount. A muted "Not in total · Expected … · SIP …" line sits below the cards. The modal body writes no literal hex: cards, badges and stage badges take `--pipeline-*-bg/-color`, `--text-primary`, `--text-muted`, `--indigo-50`, `--brand-navy`; `stageBg()`/`stageColor()` are still used by the phasing tables. The rest of the page keeps its hexes.
-- (2026-10-29, B-177) The page loads every currency (`Api.currencies.list()`, admin-only route), so a proposal in a currency deactivated since is formatted with its own locale and symbol (`TEST_CASES.md` PP-49).
+- (2026-10-29, B-177) The page loads every currency (`Api.currencies.list()`, admin-only route), so a proposal in a currency deactivated since is formatted with its own locale and symbol (`handbook/restricted/TEST_CASES.md` PP-49).
 - (2026-10-29, B-174/B-175) The cards, POT table, year row and Details list count each proposal once, through its reference version; the Details list leaves Canceled out. The page code is unchanged: the rule lives in the API.
 
-API side: `docs/api/lib.md` (`pot-fee-sql.js`, `version-rate.js`). Tests: `js/lib/master-pipelines-pot-details.test.js`, `test-api.js` `POT-13..POT-28`; manual `TEST_CASES.md` PP-42..PP-49.
+API side: `docs/api/lib.md` (`pot-fee-sql.js`, `version-rate.js`). Tests: `js/lib/master-pipelines-pot-details.test.js`, `test-api.js` `POT-13..POT-28`; manual `handbook/restricted/TEST_CASES.md` PP-42..PP-49.
 
 ## Rates and the POT amount through money.js (2026-10-30, currency cycle 2)
 
@@ -62,7 +60,7 @@ Spec `docs/superpowers/specs/2026-10-29-currency-c2-vue-rate-inputs-design.md`, 
 - **`master-pipelines.html`.** `potf.amountText` replaces `potf.amount`, same open/focus/blur rules; `savePot` reads it in EUR and refuses blank or invalid text. The label symbol comes from a `currencyInfo` template method.
 - **Client rate card (currency cycle 3, 2026-10-30).** Spec `docs/superpowers/specs/2026-10-30-currency-c3-ratecard-design.md`. The modal is a Vue template over `rc` (`rc.rows[].texts[code]`, one text input per role and column, formatted on focus/blur in the column's currency like `master-roles.html`); an empty EUR field means the agency default and is saved as `hourlyRate: null`, a role with every field blank is not sent and loses its entry, unless it holds an override in a currency that has no column (inactive), which is kept and re-sent (the entries `PATCH` replaces the whole set, see [docs/api/config.md](../api/config.md)), an invalid text refuses the save as a whole. "Agency default" and the placeholders come only from the role (`roles.hourly_rate`, `rate_overrides[code]`), formatted with `formatMoney`; the client-less rate card is no longer read. The dead editor of `js/ratecards.js` is deleted.
 
-Guards: `js/lib/master-roles-rate-input-guard.test.js`, `js/lib/master-pipelines-pot-input-guard.test.js`. Manual cases: `TEST_CASES.md` MD-09, MD-10.
+Guards: `js/lib/master-roles-rate-input-guard.test.js`, `js/lib/master-pipelines-pot-input-guard.test.js`. Manual cases: `handbook/restricted/TEST_CASES.md` MD-09, MD-10.
 
 ## Shared shell (2026-11-03, Master Data phase 1)
 

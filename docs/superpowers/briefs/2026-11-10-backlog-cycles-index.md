@@ -1,5 +1,7 @@
 # Backlog — sequenza dei cicli
 
+**Superato dal 2027-01-01:** l'ordine e i gruppi di lavoro sono in `docs/superpowers/briefs/2027-01-01-backlog-groups-index.md`; i brief dei cicli 4 e 6–14 qui sotto non si eseguono più.
+
 **Origine:** triage di `docs/BACKLOG.md` del 2026-11-10, a redesign concluso. Raggruppamento confermato dall'utente il 2026-11-10; i brief si eseguono in questo ordine.
 
 | Ciclo | Brief | Contenuto |
