@@ -1,8 +1,7 @@
-// The phasing calculation (spec 2026-12-21-pipeline-reporting-c3-snapshot-phasing §3.1), one copy shared by
-// /api/reporting/phasing, /api/reporting/project-phasing, /api/exports/phasing, the snapshot capture and the
-// "as of" phasing reading. task_roles.days stores HOURS: a month's hours are the stored hours spread evenly over
-// the months of the task, or of the version when the task has no dates. Everything works on the whole arc of
-// months; clipToYear cuts it to one year where a caller needs it.
+// The phasing calculation (spec 2026-12-21-pipeline-reporting-c3-snapshot-phasing §3.1), shared by the snapshot
+// capture and the "as of" phasing reading. task_roles.days stores HOURS: a month's hours are the stored hours
+// spread evenly over the months of the task, or of the version when the task has no dates. Everything works on
+// the whole arc of months.
 
 const pad = (m) => String(m).padStart(2, '0');
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -36,9 +35,7 @@ function distribute(hours, taskStart, taskEnd, verStart, verEnd) {
 
 // Task-role rows → Map versionId → { meta, months: { month: { hours, amount } } }, amounts in the version's
 // currency, unrounded, over the whole arc. A version whose rows have no dates is listed with months {}.
-// { perRowRate: true } (the phasing export): each row's amount is divided by the version's rate before it is
-// added, so the months are in EUR in the export's own conversion order.
-function phasingByVersion(rows, { perRowRate = false } = {}) {
+function phasingByVersion(rows) {
   const versions = new Map();
   for (const r of rows) {
     if (!versions.has(r.version_id)) {
@@ -55,20 +52,13 @@ function phasingByVersion(rows, { perRowRate = false } = {}) {
     }
     const v = versions.get(r.version_id);
     const rate = parseFloat(r.hourly_rate) || 0;
-    const fx = rateOf(r.currency_rate);
     for (const [mo, h] of Object.entries(distribute(r.days, r.task_start, r.task_end, r.ver_start, r.ver_end))) {
       if (!v.months[mo]) v.months[mo] = { hours: 0, amount: 0 };
       v.months[mo].hours += h;
-      v.months[mo].amount += perRowRate ? (h * rate) / fx : h * rate;
+      v.months[mo].amount += h * rate;
     }
   }
   return versions;
-}
-
-// Only the months 'year-01'…'year-12'.
-function clipToYear(months, year) {
-  const lo = `${year}-01`, hi = `${year}-12`;
-  return Object.fromEntries(Object.entries(months || {}).filter(([mo]) => mo >= lo && mo <= hi));
 }
 
 // projects.phasing { YYYYMM: amount } → { 'YYYY-MM': number }, whole arc.
@@ -147,4 +137,4 @@ function phasingReading({ year, kind, phasingRecorded, deals, rows }) {
   return { phasingRecorded: true, months, entities, totals };
 }
 
-module.exports = { monthsBetween, distribute, phasingByVersion, clipToYear, projectMonths, roundMonth, phasingReading };
+module.exports = { monthsBetween, distribute, phasingByVersion, projectMonths, roundMonth, phasingReading };

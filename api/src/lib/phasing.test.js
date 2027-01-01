@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  monthsBetween, distribute, phasingByVersion, clipToYear, projectMonths, roundMonth, phasingReading,
+  monthsBetween, distribute, phasingByVersion, projectMonths, roundMonth, phasingReading,
 } = require('./phasing');
 
 const YEAR_MONTHS = Array.from({ length: 12 }, (_, i) => `2086-${String(i + 1).padStart(2, '0')}`);
@@ -80,11 +80,11 @@ test('phasingByVersion: a missing currency is EUR, a missing or zero rate is 1',
   assert.equal(m.get('z').months['2085-12'].amount, 100);   // original currency, not converted
 });
 
-// ── clipToYear ───────────────────────────────────────────────────────────────
-test('clipToYear keeps only the months of the year', () => {
-  const v = phasingByVersion(rowsA).get('A');
-  assert.deepStrictEqual(Object.keys(clipToYear(v.months, 2086)), ['2086-01', '2086-02', '2086-03']);
-  assert.deepStrictEqual(clipToYear({}, 2086), {});
+// ── the module's surface ──
+test('the year-clipping and per-row-rate leftovers of the removed routes are gone', () => {
+  assert.strictEqual(require('./phasing')['clip' + 'ToYear'], undefined); // built from parts: the residue grep must not match this file
+  assert.deepStrictEqual(Object.keys(require('./phasing')).sort(),
+    ['distribute', 'monthsBetween', 'phasingByVersion', 'phasingReading', 'projectMonths', 'roundMonth']);
 });
 
 // ── the cases of the former phasing-export.test.js ──────────────────────────
@@ -113,31 +113,12 @@ test('a row with no dates at all yields no months', () => {
   assert.deepStrictEqual(v.months, {});
   assert.equal(v.startDate, '');
 });
-test('months outside the year are dropped by clipToYear', () => {
-  const r = { ...base, task_start: '20251201', task_end: '20260131', days: 100 };
-  const months = clipToYear(phasingByVersion([r]).get('v').months, 2026);
-  assert.deepStrictEqual(Object.keys(months), ['2026-01']);
-  assert.equal(months['2026-01'].hours, 50);
-});
 test('the version currency_rate is carried for the caller to convert, hours untouched', () => {
   const m = phasingByVersion([{ ...base, version_id: 'e', currency_rate: '1' }, { ...base, version_id: 'u', currency_rate: '1.1' }]);
   assert.equal(m.get('e').currencyRate, 1);
   assert.equal(m.get('u').currencyRate, 1.1);
   assert.ok(Math.abs(m.get('u').months['2026-01'].amount / m.get('u').currencyRate - 2000 / 1.1) < 1e-9);
   assert.equal(m.get('u').months['2026-01'].hours, 40);
-});
-
-test('phasingByVersion with { perRowRate: true } divides each row by the rate before summing, like the export always did', () => {
-  const rows = [
-    { ...base, version_id: 'u', currency_rate: '1.1', days: 7, hourly_rate: '33.3' },
-    { ...base, version_id: 'u', currency_rate: '1.1', days: 13, hourly_rate: '47.7' },
-  ];
-  let expected = 0;
-  for (const r of rows) expected += ((r.days / 3) * parseFloat(r.hourly_rate)) / 1.1;   // the former per-row order
-  const m = phasingByVersion(rows, { perRowRate: true }).get('u').months['2026-01'];
-  assert.strictEqual(m.amount, expected);
-  assert.strictEqual(m.hours, 7 / 3 + 13 / 3);
-  assert.equal(phasingByVersion(rows).get('u').months['2026-01'].amount > m.amount, true);   // default: original currency
 });
 
 // ── projectMonths ────────────────────────────────────────────────────────────

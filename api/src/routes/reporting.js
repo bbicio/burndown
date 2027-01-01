@@ -1,9 +1,7 @@
 const express = require('express');
-const { pool, query } = require('../db/client');
+const { query } = require('../db/client');
 const { requireAuth } = require('../middleware/auth');
 const { isAdminRole } = require('../lib/is-admin');
-const { phasingByVersion, clipToYear, projectMonths } = require('../lib/phasing');
-const { versionPhasingRows, projectPhasingRows } = require('../services/phasing');
 
 const router = express.Router();
 
@@ -197,95 +195,6 @@ router.get('/projects/:id', requireAuth, async (req, res, next) => {
     }
 
     res.json({ project: proj, tasks, timesheetEntries, cgBudget });
-  } catch (err) { next(err); }
-});
-
-// ── PHASING ───────────────────────────────────────────────────────────────────
-// GET /api/reporting/phasing?year=YYYY (admin only)
-// Returns monthly hours+amount breakdown for all versions in the year (all pipeline stages).
-router.get('/phasing', requireAuth, async (req, res, next) => {
-  try {
-    if (!isAdminRole(req.user.role)) return res.status(403).json({ error: 'Admin required' });
-    const { year } = req.query;
-    if (!year) return res.status(400).json({ error: 'year is required' });
-    const yr = parseInt(year);
-
-    const yearMonths = [];
-    for (let m = 1; m <= 12; m++) yearMonths.push(`${yr}-${String(m).padStart(2, '0')}`);
-
-    // Task-role hours spread over the months (api/src/lib/phasing.js), clipped to the requested year
-    const versionMap = phasingByVersion(await versionPhasingRows(pool, { year: yr }));
-    for (const v of versionMap.values()) v.months = clipToYear(v.months, yr);
-
-    // Totals are always in EUR: convert each version's local amounts using the currency_rate snapshot
-    const totals = {};
-    for (const mo of yearMonths) totals[mo] = { hours: 0, amount: 0 };
-    for (const v of versionMap.values()) {
-      const rate = v.currencyRate || 1.0;
-      for (const [mo, val] of Object.entries(v.months)) {
-        if (totals[mo]) {
-          totals[mo].hours  += val.hours;
-          totals[mo].amount += val.amount / rate;
-        }
-      }
-    }
-    for (const mo of yearMonths) {
-      totals[mo].hours  = Math.round(totals[mo].hours * 10) / 10;
-      totals[mo].amount = Math.round(totals[mo].amount * 100) / 100;
-    }
-
-    const projects = [...versionMap.values()].map(v => ({
-      ...v,
-      months: Object.fromEntries(Object.entries(v.months).map(([mo, val]) => [mo, {
-        hours:  Math.round(val.hours * 10) / 10,
-        amount: Math.round(val.amount * 100) / 100,
-      }])),
-    }));
-
-    res.json({ year: yr, months: yearMonths, totals, projects, totalsCurrency: 'EUR' });
-  } catch (err) { next(err); }
-});
-
-// ── PROJECT PHASING ───────────────────────────────────────────────────────────
-// GET /api/reporting/project-phasing?year=YYYY (admin only)
-// Reads projects.phasing directly — values already reflect actuals if user ran Reforecast + saved.
-// Excludes Draft and Canceled pipeline stages.
-router.get('/project-phasing', requireAuth, async (req, res, next) => {
-  try {
-    if (!isAdminRole(req.user.role)) return res.status(403).json({ error: 'Admin required' });
-    const { year } = req.query;
-    if (!year) return res.status(400).json({ error: 'year is required' });
-    const yr = parseInt(year);
-
-    const yearMonths = [];
-    for (let m = 1; m <= 12; m++) yearMonths.push(`${yr}-${String(m).padStart(2, '0')}`);
-
-    // Projects linked to cost grid versions in this pipeline year (excludes Draft + Canceled)
-    const projRows = await projectPhasingRows(pool, { year: yr, excludeStages: ['Draft', 'Canceled'] });
-
-    if (!projRows.length) {
-      return res.json({ year: yr, months: yearMonths, totals: Object.fromEntries(yearMonths.map(m => [m, 0])), projects: [], totalsCurrency: 'EUR' });
-    }
-
-    // projects.phasing keys are YYYYMM (no dash); projectMonths turns them into YYYY-MM
-    const projects = projRows.map(p => {
-      const phasing      = clipToYear(projectMonths(p.phasing), yr);
-      const clientId     = p.client_id || p.version_client_id || null;
-      const currencyRate = parseFloat(p.currency_rate) || 1.0;
-      const months       = {};
-      for (const mo of yearMonths) months[mo] = Math.round((phasing[mo] || 0) * 100) / 100;
-      return { projectId: p.id, name: p.name, pipeline: p.pipeline, currency: p.currency || 'EUR', currencyRate, clientId, months };
-    });
-
-    // Totals always in EUR: divide each project's local amount by its currency_rate snapshot
-    const totals = Object.fromEntries(yearMonths.map(m => [m, 0]));
-    for (const p of projects) {
-      const rate = p.currencyRate || 1.0;
-      for (const mo of yearMonths) totals[mo] += p.months[mo] / rate;
-    }
-    for (const mo of yearMonths) totals[mo] = Math.round(totals[mo] * 100) / 100;
-
-    res.json({ year: yr, months: yearMonths, totals, projects, totalsCurrency: 'EUR' });
   } catch (err) { next(err); }
 });
 

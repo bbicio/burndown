@@ -1846,7 +1846,7 @@ async function testPipelineSnapshots() {
   }
 }
 
-// ── Phasing routes (pipeline reporting cycle 3) ──────────────────────────────
+// ── Phasing reading (pipeline reporting cycle 3) ──────────────────────────────
 // The phasing fixture (plan 2026-12-21-pipeline-reporting-c3-snapshot-phasing, Task 1), in its own pipeline
 // year. Dates are written with sql(): the Save checks periods and task dates, the fixture needs a version
 // without dates holding tasks without dates and an arc across two years.
@@ -1907,9 +1907,9 @@ async function phasingFixture() {
   return { year, tag, role, a, b, c, projectId, makeProposal, taskDates };
 }
 
-// PHS-01..05: the numbers of the live phasing routes, fixed before their calculation moved to api/src/lib/phasing.js.
-async function testPhasingRoutes() {
-  section('Phasing routes');
+// PHS-01..03: the numbers of the "as of" phasing reading (GET /api/pipeline-reporting/phasing), then SNP-13..34.
+async function testPhasingReading() {
+  section('Phasing reading');
   const fx = await phasingFixture();
   if (!fx) return;
   const { year, a, b, c, projectId } = fx;
@@ -1917,34 +1917,7 @@ async function testPhasingRoutes() {
   const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
 
-  // PHS-01 per-version months.
-  const ph = await q(`/api/reporting/phasing?year=${year}`);
-  const byV = id => (ph.data?.projects || []).find(p => p.versionId === id);
-  ok(ph.status === 200 && same(byV(a.vId)?.months, {
-    [`${year}-01`]: { hours: 20, amount: 2000 }, [`${year}-02`]: { hours: 20, amount: 2000 }, [`${year}-03`]: { hours: 10, amount: 1000 },
-  }), `PHS-01 /reporting/phasing A: Jan 20/2000, Feb 20/2000, Mar 10/1000, Dec of the year before clipped (got ${JSON.stringify(byV(a.vId)?.months)})`);
-  ok(same(byV(b.vId)?.months, { [`${year}-11`]: { hours: 10, amount: 500 }, [`${year}-12`]: { hours: 10, amount: 500 } }),
-    `PHS-01 /reporting/phasing B: Nov and Dec 10/500 in USD, next year's months clipped (got ${JSON.stringify(byV(b.vId)?.months)})`);
-  ok(byV(c.vId) && same(byV(c.vId).months, {}), `PHS-01 /reporting/phasing C (no dates): listed with months {} (got ${JSON.stringify(byV(c.vId))})`);
-
-  // PHS-02 totals in EUR.
-  const expTotals = Object.fromEntries(months.map(m => [m, { hours: 0, amount: 0 }]));
-  Object.assign(expTotals, {
-    [`${year}-01`]: { hours: 20, amount: 2000 }, [`${year}-02`]: { hours: 20, amount: 2000 }, [`${year}-03`]: { hours: 10, amount: 1000 },
-    [`${year}-11`]: { hours: 10, amount: 250 }, [`${year}-12`]: { hours: 10, amount: 250 },
-  });
-  ok(same(ph.data?.totals, expTotals) && ph.data?.totalsCurrency === 'EUR',
-    `PHS-02 /reporting/phasing totals: B converted at rate 2, totalsCurrency EUR (got ${JSON.stringify(ph.data?.totals)})`);
-
-  // PHS-03 project phasing.
-  const pp = await q(`/api/reporting/project-phasing?year=${year}`);
-  const proj = (pp.data?.projects || []).find(p => p.projectId === projectId);
-  const expProj = Object.fromEntries(months.map(m => [m, 0]));
-  expProj[`${year}-01`] = 1000; expProj[`${year}-02`] = 500;
-  ok(pp.status === 200 && same(proj?.months, expProj), `PHS-03 /reporting/project-phasing: Jan 1000, Feb 500, the rest 0 (got ${JSON.stringify(proj?.months)})`);
-  ok(same(pp.data?.totals, expProj), `PHS-03 /reporting/project-phasing totals equal (got ${JSON.stringify(pp.data?.totals)})`);
-
-  // PHS-01..03 on the "as of" reading, the numbers the live routes above give (spec 2027-01-01 §2.1).
+  // PHS-01..03 on the "as of" reading, read before testSnapshotPhasing adds D (Canceled) and doubles A's hours (SNP-17).
   const rp = await q(`/api/pipeline-reporting/phasing?year=${year}&asOf=today&kind=proposal`);
   const rEnt = id => (rp.data?.entities || []).find(e => e.entityId === id);
   ok(rp.status === 200 && same(rEnt(a.vId)?.months, {
@@ -1973,41 +1946,14 @@ async function testPhasingRoutes() {
   }) && rProj?.costGridId === a.cgId, `PHS-03 pipeline-reporting project: Jan 1000, Feb 500, hours null, costGridId of A (got ${JSON.stringify(rProj)})`);
   ok(rpp.data?.totals?.[`${year}-01`]?.hours === null, `PHS-03 pipeline-reporting project totals: hours null (got ${JSON.stringify(rpp.data?.totals?.[`${year}-01`])})`);
 
-  // PHS-04 the XLS export.
-  const XLSX = require('/tmp/node_modules/xlsx');
-  let wb = null;
-  try {
-    const res = await fetch(`${BASE}/api/exports/phasing?year=${year}`, { headers: { Cookie: adminCookie } });
-    if (res.status === 200) wb = XLSX.read(Buffer.from(await res.arrayBuffer()), { type: 'buffer' });
-  } catch (e) { fail(`PHS-04 FETCH ERROR: ${e.message}`); }
-  if (ok(!!wb, 'PHS-04 /exports/phasing → 200 workbook')) {
-    const aoa = name => wb.Sheets[name] ? XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1 }) : [];
-    const eur = aoa(`Phasing ${year} (€)`), hrs = aoa(`Phasing ${year} (h)`);
-    const rowOf = (sheet, name) => sheet.find(r => r[0] === name);
-    const nums = r => (r || []).slice(4);
-    ok(same(nums(eur[1]), [2000, 2000, 1000, 0, 0, 0, 0, 0, 0, 0, 250, 250, 5500]),
-      `PHS-04 € sheet TOTAL row (got ${JSON.stringify(eur[1])})`);
-    ok(nums(rowOf(eur, a.name))[12] === 5000 && nums(rowOf(eur, b.name))[12] === 500 && !rowOf(eur, c.name),
-      `PHS-04 € sheet: A total 5000, B total 500, no row for C (SIP) (got ${JSON.stringify(eur.slice(2))})`);
-    ok(same(nums(hrs[1]), [20, 20, 10, 0, 0, 0, 0, 0, 0, 0, 10, 10, 70]), `PHS-04 h sheet TOTAL row (got ${JSON.stringify(hrs[1])})`);
-  }
-
-  // PHS-05 admin only.
-  const plain = await getPlainUserCookie();
-  if (ok(!!plain, 'PHS-05 setup: a plain-user session')) {
-    for (const p of ['phasing', 'project-phasing']) {
-      const r = await api('GET', `/api/reporting/${p}?year=${year}`, null, plain);
-      ok(r.status === 403, `PHS-05 a plain user GET /api/reporting/${p} → 403 (got ${r.status})`);
-    }
-  }
-
-  await testSnapshotPhasing(fx, { ph: ph.data, pp: pp.data, plain });
+  await testSnapshotPhasing(fx);
 }
 
 // SNP-13..19 (spec 2026-12-21-pipeline-reporting-c3-snapshot-phasing §6): the phasing captured by a snapshot
 // and GET /api/pipeline-reporting/phasing, on the PHS fixture plus D (Canceled, fully dated inside the year).
-async function testSnapshotPhasing(fx, { ph, pp, plain }) {
-  const { year, a, b, c, projectId } = fx;
+async function testSnapshotPhasing(fx) {
+  const { year, a, b } = fx;
+  const plain = await getPlainUserCookie();
   const q = (path) => api('GET', path, null, adminCookie);
   const read = (asOf, kind, y = year) => q(`/api/pipeline-reporting/phasing?year=${y}&asOf=${asOf}&kind=${kind}`);
   const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
@@ -2037,25 +1983,8 @@ async function testSnapshotPhasing(fx, { ph, pp, plain }) {
       `SNP-14 ${kind}: entities and totals of the snapshot equal today's (got ${JSON.stringify(s.data)} vs ${JSON.stringify(t.data)})`);
   }
 
-  // SNP-15 parity with the live routes.
-  const prop = readings.proposal.s, proj = readings.project.s;
+  const prop = readings.proposal.s;
   const ent = (r, id) => (r?.entities || []).find(e => e.entityId === id);
-  for (const p of [a, b]) {
-    const live = (ph?.projects || []).find(v => v.versionId === p.vId)?.months || {};
-    const mine = ent(prop, p.vId)?.months || {};
-    const equal = same(Object.keys(mine).sort(), Object.keys(live).sort())
-      && Object.entries(live).every(([m, v]) => mine[m]?.hours === v.hours && mine[m]?.amountOriginal === v.amount);
-    ok(equal && ent(prop, p.vId)?.phased === true, `SNP-15 ${p === a ? 'A' : 'B'}: months equal /reporting/phasing in hours and amount (got ${JSON.stringify(mine)} vs ${JSON.stringify(live)})`);
-  }
-  ok(ent(prop, b.vId)?.months?.[`${year}-11`]?.amountEur === 250 && ent(prop, b.vId)?.currency === 'USD',
-    `SNP-15 B: amountEur 250 at rate 2 (got ${JSON.stringify(ent(prop, b.vId))})`);
-  ok(ent(prop, c.vId)?.phased === false && same(ent(prop, c.vId)?.months, {}), `SNP-15 C (no dates): phased false (got ${JSON.stringify(ent(prop, c.vId))})`);
-  const pe = ent(proj, projectId);
-  const liveProj = (pp?.projects || []).find(x => x.projectId === projectId)?.months || {};
-  ok(pe?.months?.[`${year}-01`]?.amountOriginal === liveProj[`${year}-01`] && pe?.months?.[`${year}-02`]?.amountOriginal === liveProj[`${year}-02`]
-    && pe?.months?.[`${year}-01`]?.amountOriginal === 1000 && pe?.months?.[`${year}-02`]?.amountOriginal === 500
-    && pe?.months?.[`${year}-01`]?.hours === null && pe?.costGridId === a.cgId && proj?.totals?.[`${year}-01`]?.hours === null,
-    `SNP-15 project: 1000 and 500 as /reporting/project-phasing, hours null (got ${JSON.stringify(pe)})`);
 
   // SNP-16 D: fee parity, listed, out of the totals.
   const dealD = ((await q(`/api/pipeline-reporting/deals?year=${year}&asOf=${sid}`)).data?.deals || []).find(x => x.costGridId === d.cgId);
@@ -2082,7 +2011,8 @@ async function testSnapshotPhasing(fx, { ph, pp, plain }) {
   }
 
   // SNP-19 permissions and input.
-  if (plain) ok((await api('GET', `/api/pipeline-reporting/phasing?year=${year}&asOf=today&kind=proposal`, null, plain)).status === 403, 'SNP-19 a plain user → 403');
+  ok(!!plain, 'SNP-19 setup: a plain-user session');
+  ok((await api('GET', `/api/pipeline-reporting/phasing?year=${year}&asOf=today&kind=proposal`, null, plain)).status === 403, 'SNP-19 a plain user → 403');
   ok((await read('today', 'foo')).status === 400 && (await q(`/api/pipeline-reporting/phasing?year=${year}&asOf=today`)).status === 400,
     'SNP-19 kind=foo or no kind → 400');
   ok((await read('today', 'proposal', 86)).status === 400, 'SNP-19 year=86 → 400');
@@ -7239,7 +7169,7 @@ async function testPipelineYearDraft() {
   const vs5 = (await api('GET', `/api/cost-grids/${cg5}/versions`, null, adminCookie)).data || [];
   ok(dup2.status === 201 && vs5.find(x => x.id === dup2.data?.id)?.pipeline_year == null, 'PYP-05 duplicate of a Draft without a year has none');
 
-  // PYP-06: the monthly phasing report does not count a Draft that carries a year
+  // PYP-06: the phasing reading (as of today) does not count a Draft that carries a year
   const cg6 = await mkGrid();
   const d6 = await mkDraft(cg6, { pipelineYear: TEST_YEAR_D });
   const vId6 = d6.data?.id;
@@ -7247,10 +7177,10 @@ async function testPipelineYearDraft() {
     phases: [{ title: 'Phase A', tasks: [{ title: 'Task 1', roles: [{ roleId: role.id, days: 12 }] }] }],
   }, adminCookie) : null;
   ok(put?.status === 200, 'PYP-06 setup: Draft structure saved');
-  const rep = async () => ((await api('GET', `/api/reporting/phasing?year=${TEST_YEAR_D}`, null, adminCookie)).data?.projects || []).map(p => p.versionId);
-  ok(!(await rep()).includes(vId6), 'PYP-06 a Draft with a year is not in the phasing report');
+  const rep = async () => ((await api('GET', `/api/pipeline-reporting/phasing?year=${TEST_YEAR_D}&asOf=today&kind=proposal`, null, adminCookie)).data?.entities || []).map(e => e.entityId);
+  ok(!(await rep()).includes(vId6), 'PYP-06 a Draft with a year is not in the phasing reading');
   await api('POST', `/api/cost-grids/${cg6}/versions/${vId6}/publish`, null, adminCookie);
-  ok((await rep()).includes(vId6), 'PYP-06 once published, the same version is in the report');
+  ok((await rep()).includes(vId6), 'PYP-06 once published, the same version is in the reading');
 }
 
 // ── Mail failures (B-416, B-432) ──────────────────────────────────────────────
@@ -8515,7 +8445,7 @@ async function main() {
     await testPipelineYears();
     await testPipelineTargets();
     await testPipelineSnapshots();
-    await testPhasingRoutes();
+    await testPhasingReading();
     await testDealHistory();
     await testStageWeights();
     await testClients();

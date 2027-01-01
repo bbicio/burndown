@@ -582,7 +582,6 @@
 | SNP-12 | Two retries at once | The month end without its snapshot; two `POST …/retry` together | One 201, one 409 `SNAPSHOT_EXISTS` or `SNAPSHOT_BUSY`; one `month_end` for that date | ✓ |
 | SNP-13 | A snapshot records its phasing (2026-12-21) | The PHS fixture plus D, Canceled, fully dated inside the year; `POST /api/pipeline-snapshots` | 201 with `phasingRecorded` true | ✓ |
 | SNP-14 | Snapshot and today give the same phasing | `GET /api/pipeline-reporting/phasing?year=&asOf=<id>` and `asOf=today`, for `kind=proposal` and `kind=project` | Same `months`, `entities` and `totals` | ✓ |
-| SNP-15 | The phasing reading matches the live routes | Same readings, `GET /api/reporting/phasing` and `/project-phasing` | A and B: the year's months equal in hours and original amount, B's `amountEur` 250 at rate 2; C `phased` false with no months; the project 1000 and 500 with hours null | ✓ |
 | SNP-16 | A Canceled deal is recorded but not totalled | D in the snapshot reading and in `deals` | D `phased`, its months sum to its `feeOriginal` within 0.01 per month; the totals leave it out | ✓ |
 | SNP-17 | The recorded phasing never moves | After the snapshot, A's hours doubled | `today` January 40 h / 4000, the snapshot still 20 h / 2000 | ✓ |
 | SNP-18 | A year without deals | Reading of a year with no proposal, as of the snapshot and today | 200, no entities, twelve months of zero totals | ✓ |
@@ -598,8 +597,6 @@
 | PHS-01 | Monthly phasing per version (2026-12-21) | One year with: A Committed EUR, version Dec–Mar across the year boundary, a task over Jan–Feb and an undated task; B Anticipated USD at rate 2, undated version, a task Nov–Feb of the next year; C SIP, version and task undated. `GET /api/pipeline-reporting/phasing?year=&asOf=today&kind=proposal` | A: Jan and Feb 20 h / 2000, Mar 10 h / 1000, no month of the year before; B: Nov and Dec 10 h / 500 in USD, no month of the next year; C not phased, no months | ✓ |
 | PHS-02 | Phasing totals are in EUR | Same request | Totals per month in EUR (`amountEur`): B's amounts divided by its rate (250), the other months at zero | ✓ |
 | PHS-03 | Project phasing | A project generated from A whose phasing is Dec 300, Jan 1000, Feb 500; `GET /api/pipeline-reporting/phasing?year=&asOf=today&kind=project` | The project's months are Jan 1000, Feb 500 (hours null), linked to A's cost grid; the January total has hours null | ✓ |
-| PHS-04 | The phasing export | `GET /api/exports/phasing?year=` | € sheet: TOTAL row 2000, 2000, 1000, …, 250, 250 and 5500; A totals 5000, B 500, no row for the SIP proposal; hours sheet: TOTAL 20, 20, 10, …, 10, 10 and 70 | ✓ |
-| PHS-05 | Only admins read phasing | As a plain user, `GET /api/reporting/phasing` and `/project-phasing` | 403 each | ✓ |
 
 ---
 
