@@ -10,7 +10,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g" crossorigin="anonymous"></script>
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
-  <link rel="stylesheet" href="css/portfolio.css?v=11">
+  <link rel="stylesheet" href="css/portfolio.css?v=12">
 </head>
 <body>
 
@@ -40,7 +40,7 @@
       </div>
       <div class="ph-side"><div class="ph-actions">
         <button type="button" class="ph-btn" @click="exportBurndownPng"><ph-icon name="download" :size="14"></ph-icon>Export</button>
-        <button type="button" class="ph-btn" @click="openShareModal('program', programId, program.name)"><ph-icon name="share" :size="14"></ph-icon>Share</button>
+        <button type="button" class="ph-btn" @click="openShareModal('program', program.id, program.name)"><ph-icon name="share" :size="14"></ph-icon>Share</button>
       </div></div>
     </div>
 
@@ -290,12 +290,12 @@
 <script type="module" src="js/lib/program-calc.js?v=5"></script>
 <script type="module" src="js/lib/chart-today.js?v=2"></script>
 <script type="module" src="js/lib/dates.js?v=10"></script>
-<script defer src="js/api-sync.js?v=35"></script>
+<script defer src="js/api-sync.js?v=36"></script>
 <script type="module" src="js/lib/icons.js?v=8"></script>
 <script type="module" src="js/lib/save.js?v=5"></script>
 <script defer src="js/nav.js?v=26"></script>
 <script type="module" src="js/lib/schedule-view.js?v=1"></script>
 <script type="module" src="js/lib/program-timeline.js?v=2"></script>
-<script type="module" src="js/pages/program.js?v=4"></script>
+<script type="module" src="js/pages/program.js?v=5"></script>
 </body>
 </html>

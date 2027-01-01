@@ -14,11 +14,11 @@ describe('program.html Timeline with the Smartsheet readings', () => {
   it('loads the timeline modules before the page script, with the bumped versions', () => {
     const sv = served.indexOf('src="js/lib/schedule-view.js?v=1"');
     const pt = served.indexOf('src="js/lib/program-timeline.js?v=2"');
-    const page = served.indexOf('src="js/pages/program.js?v=4"');
+    const page = served.indexOf('src="js/pages/program.js?v=5"');
     expect(sv).toBeGreaterThan(-1);
     expect(pt).toBeGreaterThan(-1);
     expect(page).toBeGreaterThan(Math.max(sv, pt));
-    expect(served).toContain('css/portfolio.css?v=11');
+    expect(served).toContain('css/portfolio.css?v=12');
   });
   it('draws rows from timelineBarsData with the source label, phases and milestones', () => {
     expect(timeline).toContain('v-for="bar in timelineBarsData"');

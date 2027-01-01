@@ -3898,6 +3898,11 @@ async function testPrograms() {
   ok((await api('POST', '/api/programs', { id, name }, adminCookie)).status === 409,
     'PRG-04 POST /programs with a duplicate id → 409');
 
+  const prgList = await api('GET', '/api/programs', null, adminCookie);
+  const prgMine = (prgList.data || []).find(p => p.id === id);
+  ok(!!prgMine && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(prgMine.uid || ''),
+    `PRG-05 GET /programs returns a uuid uid (got ${JSON.stringify(prgMine)})`);
+
   // PG-01..05 (save-contract cycle 3): a registered create, and a share that never lowers a permission
   const logRows = async pid =>
     (await sql('SELECT action, snapshot FROM change_log WHERE entity_type = $1 AND entity_id = $2 ORDER BY id', ['program', String(pid)])) || [];
@@ -6807,6 +6812,17 @@ async function testProjectCurrencyLock() {
   if (!pId) return;
   const lnk = await api('POST', `${verPath(vId)}/linked-projects`, { projectId: pId, taskIds: [], taskNames: [] }, adminCookie);
   ok(lnk.status === 201, `PR-03 admin: link the generated project → 201 (got ${lnk.status})`);
+
+  // PYL-01 / PYL-02: the project list carries the year and stage of the project's proposal version
+  await sql('UPDATE cost_grid_versions SET pipeline_year = 2026 WHERE id = $1', [vId]);
+  const pyList = (await api('GET', '/api/projects', null, adminCookie)).data || [];
+  const pyVer = (await sql('SELECT pipeline_year, pipeline FROM cost_grid_versions WHERE id = $1', [vId]))?.[0];
+  const pyLinked = pyList.find(p => p.id === pId);
+  ok(!!pyVer && pyVer.pipeline_year != null && pyLinked?.pipeline_year === pyVer.pipeline_year && pyLinked?.version_pipeline === pyVer.pipeline,
+    `PYL-01 GET /projects carries pipeline_year and version_pipeline of the version (got ${pyLinked?.pipeline_year}, ${pyLinked?.version_pipeline}; version ${JSON.stringify(pyVer)})`);
+  const pyDirect = pyList.find(p => p.id === dId);
+  ok(!!pyDirect && pyDirect.pipeline_year === null && pyDirect.version_pipeline === null,
+    `PYL-02 a project without a proposal has null pipeline_year and version_pipeline (got ${pyDirect?.pipeline_year}, ${pyDirect?.version_pipeline})`);
 
   // PR-04: project currency
   const curPatch = (cookie, currency) => saveProjectLegacy('PATCH', `/api/projects/${pId}`, { currency }, cookie);

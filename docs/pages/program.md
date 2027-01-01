@@ -82,7 +82,7 @@ from `portfolio-calc.js` rather than re-deriving them.
 Standard page shell (`#app-shell` > `#nav-container` + `#app-main`, `v-cloak`, head snippet),
 `initNav('portfolio', { breadcrumbs: [...] })` — the menu entry stays **Portfolio**; the active page
 is reachable only via a URL, not its own menu item, same pattern as `profile-jobs.html`.
-`programId` missing, or the programme not found, redirects to `/portfolio.html?notice=program-not-found`
+`programId` is the programme's uid (`programs.uid`), never its code; it missing, or the programme not found (an old code included), redirects to `/portfolio.html?notice=program-not-found`
 (the same `?notice=` mechanism `portfolio.html` already handles for `direct-creation-disabled`, extended
 by this cycle with the new code), where it reads exactly `Program not found.` — deliberately without a
 "or it has no projects visible to you" clause, since that case never redirects: a programme that

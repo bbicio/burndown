@@ -3,7 +3,7 @@
 // (client) and POTs, filters, totals by currency, the deals without dates, the Forecast evolution series and the
 // phone month bars. No Intl and no money formatting here: callers format with money.js.
 // Spec 2026-12-29 pipeline-reporting-c7-phasing, section 4. Bridged onto `window` for classic scripts.
-import { assignDeals } from './pipeline-clients.js?v=4';
+import { assignDeals } from './pipeline-clients.js?v=5';
 import { weighAmount } from './pipeline-reporting-view.js?v=10';
 
 const ACTIVE_STAGES = ['SIP', 'Expected', 'Anticipated', 'Committed'];

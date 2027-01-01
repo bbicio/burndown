@@ -344,10 +344,14 @@ A segmented control switches between **Card** and **List** and PDash remembers y
 
 | Control | What it does |
 |---|---|
+| Pipeline year | Lists the projects of the proposals of that pipeline year. It opens on the year you chose in Pipeline, and changing it here changes it there. |
+| Show all | Also lists completed projects, projects whose proposal is canceled, and projects with no year. The other filters still apply. |
 | Search | Matches project name, code or client. |
 | Client, Stage, Status | Multi-select filters. Choices inside one filter match any of them; the filters together must all match. |
 | Sort | Client A–Z, or Alphabetical. |
-| Clear filters | Appears while a filter is active. |
+| Clear filters | Appears while a filter is active, Show all included. It does not change the year. |
+
+A program is listed when at least one of its projects of the year is active, and its card then shows and adds up all its projects of that year, completed and canceled ones included. A program whose projects of the year are all completed or canceled is not listed unless Show all is on, or Completed or Canceled is chosen in its filter.
 
 <details>
 <summary>Details</summary>

@@ -447,9 +447,13 @@ describe('potDetails projects under the proposals', () => {
     expect(of(withCode, da)[0].label).toBe('Alpha (ACM-1)');
   });
 
-  it('builds the programme link with an encoded id', () => {
-    const d = run([prj('p1', 'A-1', 'One', [da.versionId], { programId: 'prg 1/x', programName: 'Prog' })]);
-    expect(of(d, da)[0].program).toEqual({ id: 'prg 1/x', name: 'Prog', href: '/program.html?programId=prg%201%2Fx' });
+  it('builds the programme link from the programme uid', () => {
+    const d = run([prj('p1', 'A-1', 'One', [da.versionId], {
+      programId: 'prg 1/x', programUid: '11111111-2222-3333-4444-555555555555', programName: 'Prog',
+    })]);
+    expect(of(d, da)[0].program).toEqual({
+      id: 'prg 1/x', name: 'Prog', href: '/program.html?programId=11111111-2222-3333-4444-555555555555',
+    });
   });
 
   it('returns markup in a name as plain text', () => {

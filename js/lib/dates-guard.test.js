@@ -106,7 +106,7 @@ describe('dates guard', () => {
   it('every reference to js/api-sync.js carries the same ?v=N', () => {
     const versions = new Set();
     for (const f of sources) for (const m of read(f).matchAll(/api-sync\.js\?v=(\d+)/g)) versions.add(m[1]);
-    expect([...versions]).toEqual(['35']);
+    expect([...versions]).toEqual(['36']);
   });
 
   it('every reference to js/lib/dates.js carries the same ?v=N', () => {
@@ -163,7 +163,7 @@ describe('portfolio custom range', () => {
   });
 
   it('portfolio.css is at the same version on both pages that load it', () => {
-    for (const f of ['portfolio.html', 'program.html']) expect(read(f), f).toContain('css/portfolio.css?v=11');
+    for (const f of ['portfolio.html', 'program.html']) expect(read(f), f).toContain('css/portfolio.css?v=12');
   });
 });
 
