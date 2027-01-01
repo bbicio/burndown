@@ -12,9 +12,9 @@ La priorità di una riga è quella del suo gruppo. Un gruppo diventa un ciclo co
 
 | Codice | Nome | Priorità | Tema | Ordine | Brief |
 |---|---|---|---|---|---|
-| S1 | Security and privacy | P1 | Reset e attivazione, limiter del cambio password, sanitizer dei T&C, dati restituiti a chi non è admin, durata degli stream SSE | 1 | |
+| S1 | Security and privacy | P1 | Reset e attivazione, limiter del cambio password, sanitizer dei T&C, dati restituiti a chi non è admin, durata degli stream SSE, permessi sull'upload degli actuals | 1 | |
 | S2 | Double submit, races and data integrity | P1 | Invii doppi, risposte in ritardo che sovrascrivono, scritture in più richieste, ripristino del focus dopo un invio | 1 | |
-| N1 | Reforecast engine | P2 | Motore di reforecast e distribuzione del phasing, dopo la decisione su B-319 e B-320 | 3 | |
+| N1 | Reforecast engine | P2 | Motore di reforecast e distribuzione del phasing, dopo la decisione su B-319 e B-320 | 2 | |
 | N2 | Reporting and pipeline numbers | P2 | Totali di programma in valute miste, numeri del pipeline board e della pagina POT | 3 | |
 | A1 | Team assistant correctness | P2 | Punteggio, risposta a una contestazione, suite di valutazione | 3 | |
 | P1 | Planning follow-ups | P3 | Righe figlie per ruolo, Clear nei filtri, etichette e stato su smartphone | 3 | |
