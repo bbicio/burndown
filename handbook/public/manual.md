@@ -351,7 +351,7 @@ A segmented control switches between **Card** and **List** and PDash remembers y
 | Sort | Client A–Z, or Alphabetical. |
 | Clear filters | Appears while a filter is active, Show all included. It does not change the year. |
 
-A program is listed when at least one of its projects of the year is active, and its card then shows and adds up all its projects of that year, completed and canceled ones included. A program whose projects of the year are all completed or canceled is not listed unless Show all is on.
+A program is listed when at least one of its projects of the year is active, and its card then shows and adds up all its projects of that year, completed and canceled ones included. A program whose projects of the year are all completed or canceled is not listed unless Show all is on, or Completed or Canceled is chosen in its filter.
 
 <details>
 <summary>Details</summary>

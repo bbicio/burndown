@@ -248,7 +248,7 @@
         return !!this.portfolioSearch.trim() || this.portfolioClientFilter.length > 0 || this.portfolioStageFilter.length > 0 || this.portfolioStatusFilter.length > 0 || this.portfolioShowAll;
       },
       yearMenuOpen() { return this.openMenu === 'year'; },
-      // Most recent first; the menu is absent when the list could not be loaded.
+      // Most recent first; empty when the list could not be loaded, and the menu then opens with no entries.
       yearOptions() {
         return this.pipelineYears.map(y => y.year).filter(Number.isInteger).sort((a, b) => b - a);
       },

@@ -70,7 +70,7 @@ describe('portfolio Smartsheet menu', () => {
   it('carries the cache-busting versions', () => {
     const served = rawReadFileSync(path.join(root, 'portfolio.html'), 'utf8');
     expect(served).toContain('js/lib/smartsheet-view.js?v=2');
-    expect(served).toContain('js/pages/portfolio.js?v=8');
+    expect(served).toContain('js/pages/portfolio.js?v=9');
     expect(served).toContain('js/lib/save.js?v=');
   });
 });
