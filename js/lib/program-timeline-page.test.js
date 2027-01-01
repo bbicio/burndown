@@ -14,7 +14,7 @@ describe('program.html Timeline with the Smartsheet readings', () => {
   it('loads the timeline modules before the page script, with the bumped versions', () => {
     const sv = served.indexOf('src="js/lib/schedule-view.js?v=1"');
     const pt = served.indexOf('src="js/lib/program-timeline.js?v=2"');
-    const page = served.indexOf('src="js/pages/program.js?v=4"');
+    const page = served.indexOf('src="js/pages/program.js?v=5"');
     expect(sv).toBeGreaterThan(-1);
     expect(pt).toBeGreaterThan(-1);
     expect(page).toBeGreaterThan(Math.max(sv, pt));

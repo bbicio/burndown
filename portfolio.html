@@ -151,7 +151,7 @@
                   <div class="pf-card-actions">
                     <button v-if="!portfolioFiltersActive" class="btn btn-sm" :class="expandedProgramId === row.id ? 'pf-btn-navy' : 'btn-outline-secondary'" @click="toggleProgramExpanded(row.id)">{{ expandedProgramId === row.id ? 'Hide projects' : 'Show ' + row.children.length + ' projects' }}</button>
                     <span v-else class="pf-shown-filtered">Shown (filtered)</span>
-                    <button class="btn btn-sm btn-outline-secondary" @click="goProgramDashboard(row.id)">Dashboard</button>
+                    <button class="btn btn-sm btn-outline-secondary" @click="goProgramDashboard(row.uid)">Dashboard</button>
                   </div>
                 </div>
               </div>
@@ -197,7 +197,7 @@
                   <div class="pf-children-panel-sub">Program · {{ panelRow.children.length }} project{{ panelRow.children.length === 1 ? '' : 's' }}</div>
                 </div>
                 <div class="pf-children-panel-actions">
-                  <button class="pf-clear-link" @click="goProgramDashboard(panelRow.id)">Program Dashboard →</button>
+                  <button class="pf-clear-link" @click="goProgramDashboard(panelRow.uid)">Program Dashboard →</button>
                   <!-- While a filter is active every program's children stay open by design,
                        so Close has nothing to close: hidden rather than left inert. -->
                   <button v-if="!portfolioFiltersActive" class="pf-clear-link" @click="toggleProgramExpanded(panelRow.id)">Close</button>
@@ -258,7 +258,7 @@
             <div class="pf-list-variance" :style="{color: row.stats?.hasBudget ? varColor(row.stats.grandVar) : undefined}">{{ !row.stats?.hasBudget ? '—' : fmtVar(row.stats.grandVar, row.stats.currency) }}</div>
             <div class="pf-list-actions">
               <button type="button" class="pf-clear-link" @click="openShareModal('program', row.id, row.name)">Share</button>
-              <button type="button" class="pf-clear-link" @click="goProgramDashboard(row.id)">Dashboard →</button>
+              <button type="button" class="pf-clear-link" @click="goProgramDashboard(row.uid)">Dashboard →</button>
             </div>
           </div>
           <!-- Child rows -->
@@ -324,7 +324,7 @@
             <span class="pr-dot">·</span>
             <span>{{ dashboardSiblingList.length }} project{{ dashboardSiblingList.length === 1 ? '' : 's' }}</span>
             <span class="pr-dot">·</span>
-            <a :href="'/program.html?programId=' + encodeURIComponent(dashboardProgram.id)" class="pr-program-link">Program Dashboard →</a>
+            <a :href="'/program.html?programId=' + encodeURIComponent(dashboardProgram.uid)" class="pr-program-link">Program Dashboard →</a>
           </div>
           <div class="ph-title-row">
             <div v-if="dashboardProgram" class="dropdown pr-switch" v-on="{ 'show.bs.dropdown': onSwitchShow, 'hidden.bs.dropdown': onSwitchHidden }">
@@ -345,7 +345,7 @@
                 </a>
                 <div class="pr-switch-foot">
                   <span>{{ dashboardSiblings.length }} project{{ dashboardSiblings.length === 1 ? '' : 's' }} · {{ fmtH(dashboardProgramTotals.soldHours) }} sold · {{ dashboardProgramTotals.consumptionPct !== null ? dashboardProgramTotals.consumptionPct + '%' : '—' }} consumed</span>
-                  <a :href="'/program.html?programId=' + encodeURIComponent(dashboardProgram.id)" class="pr-program-link" @click.prevent="goProgramDashboard(dashboardProgram.id)">Program Dashboard →</a>
+                  <a :href="'/program.html?programId=' + encodeURIComponent(dashboardProgram.uid)" class="pr-program-link" @click.prevent="goProgramDashboard(dashboardProgram.uid)">Program Dashboard →</a>
                 </div>
                 </template>
               </div><!-- /pr-switch -->
@@ -941,6 +941,6 @@
 <script defer src="js/nav.js?v=26"></script>
 <script type="module" src="js/lib/smartsheet-view.js?v=2"></script>
 <script type="module" src="js/lib/schedule-view.js?v=1"></script>
-<script type="module" src="js/pages/portfolio.js?v=5"></script>
+<script type="module" src="js/pages/portfolio.js?v=6"></script>
 </body>
 </html>

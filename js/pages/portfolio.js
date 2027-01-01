@@ -317,6 +317,7 @@
         const programRows = this.visibleProgramGroups.map(prog => ({
           kind: 'program',
           id: prog.id,
+          uid: prog.uid,
           name: prog.name,
           clientName: prog.domClientName,
           children: prog.children,
@@ -1123,8 +1124,8 @@
       goConfigure(id) {
         window.location.href = '/project-config.html?projectId=' + encodeURIComponent(id);
       },
-      goProgramDashboard(id) {
-        window.location.href = '/program.html?programId=' + encodeURIComponent(id);
+      goProgramDashboard(uid) {
+        window.location.href = '/program.html?programId=' + encodeURIComponent(uid);
       },
       clearPortfolioFilters() {
         this.portfolioSearch = '';

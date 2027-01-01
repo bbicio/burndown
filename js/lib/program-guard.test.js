@@ -120,6 +120,11 @@ describe('program.html Budget tile reads the amounts', () => {
     expect(hoursTile).toContain('totals.consumptionPct');
     expect(hoursTile).not.toContain('moneyPct');
   });
+  it('js/pages/program.js looks the programme up by uid, not by code', () => {
+    const src = readFileSync(join(process.cwd(), 'js', 'pages', 'program.js'), 'utf8');
+    expect(src).toContain('p.uid === ');
+    expect(src).not.toContain('p.id === this.programId');
+  });
   it('js/pages/program.js no longer passes pipelineBudget', () => {
     expect(readFileSync(join(process.cwd(), 'js', 'pages', 'program.js'), 'utf8')).not.toContain('pipelineBudget');
   });

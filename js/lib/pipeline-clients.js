@@ -245,7 +245,7 @@ function versionProjects(projects, versionId) {
       status: p.status,
       href: `/portfolio.html?projectId=${encodeURIComponent(p.id)}`,
       program: p.programId
-        ? { id: p.programId, name: p.programName, href: `/program.html?programId=${encodeURIComponent(p.programId)}` }
+        ? { id: p.programId, name: p.programName, href: `/program.html?programId=${encodeURIComponent(p.programUid)}` }
         : null,
     }));
 }

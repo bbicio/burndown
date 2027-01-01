@@ -230,7 +230,7 @@ async function readDeals({ year, snapshotId }, db = pool) {
 // program, if any.
 async function readYearProjects(year) {
   const { rows } = await query(
-    `SELECT p.id, p.code, p.name, p.status, p.client_id, p.program_id, pg.name AS program_name,
+    `SELECT p.id, p.code, p.name, p.status, p.client_id, p.program_id, pg.name AS program_name, pg.uid AS program_uid,
             ARRAY(SELECT DISTINCT v.id FROM cost_grid_versions v
                   WHERE v.pipeline_year = $1
                     AND (v.id = p.cg_version_id
@@ -244,7 +244,7 @@ async function readYearProjects(year) {
      ORDER BY p.code NULLS LAST, p.name, p.id`, [year]);
   return rows.map((r) => ({
     id: r.id, code: r.code, name: r.name, status: r.status, clientId: r.client_id, versionIds: r.version_ids,
-    programId: r.program_id || null, programName: r.program_id ? r.program_name : null,
+    programId: r.program_id || null, programUid: r.program_id ? r.program_uid : null, programName: r.program_id ? r.program_name : null,
   }));
 }
 

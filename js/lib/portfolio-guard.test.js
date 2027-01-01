@@ -95,6 +95,13 @@ describe('portfolio overview guard', () => {
     expect(dropdown).toContain('goProgramDashboard');
     expect(dropdown).toContain('Program Dashboard →');
   });
+  it('every Program Dashboard link carries the programme uid', () => {
+    expect(html).not.toContain('encodeURIComponent(dashboardProgram.id)');
+    expect(html).toContain('goProgramDashboard(row.uid)');
+    expect(html).toContain('goProgramDashboard(panelRow.uid)');
+    expect(html).toContain('goProgramDashboard(dashboardProgram.uid)');
+    expect(html).not.toMatch(/goProgramDashboard\((row|panelRow|dashboardProgram)\.id\)/);
+  });
   it('redirects an invalid/missing programId with a notice the Portfolio page displays (final review finding 2)', () => {
     expect(html).toContain("'program-not-found'");
   });

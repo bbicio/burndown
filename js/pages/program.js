@@ -125,8 +125,8 @@
 
       const params = new URLSearchParams(window.location.search);
       this.programId = params.get('programId');
-      // programs.id is a free-form code (e.g. "HITA.000001823"), not a UUID — unlike
-      // projects.id/clients.id. Presence + an existence lookup below is the real check.
+      // `programId` carries the programme's uid (a UUID), never its free-form code.
+      // Presence + an existence lookup below is the real check: an unknown value redirects.
       if (!this.programId) {
         window.location.href = '/portfolio.html?notice=program-not-found';
         return;
@@ -136,14 +136,14 @@
       this.currencies = window.__currencies || [];
       await Promise.all([loadConfigFromApi(), refreshTimesheetDataFromApi(), loadPipelineBudgetsFromApi()]);
 
-      this.program = getPrograms().find(p => p.id === this.programId) || null;
+      this.program = getPrograms().find(p => p.uid === this.programId) || null;
       if (!this.program) {
         window.location.href = '/portfolio.html?notice=program-not-found';
         return;
       }
 
       this.children = (config.projects || [])
-        .filter(p => p.id && p.programId === this.programId)
+        .filter(p => p.id && p.programId === this.program.id)
         .sort((a, b) => (a.id || '').localeCompare(b.id || ''));
 
       this.today = new Date();
