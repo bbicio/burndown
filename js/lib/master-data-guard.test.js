@@ -364,14 +364,6 @@ describe('Master Data shared controls (css/style.css, js/lib/icons.js)', () => {
   });
 });
 
-describe('wide mode (Pipelines & POTs phasing)', () => {
-  const css = read('css/style.css');
-  it('hides the sub-nav and widens the content', () => {
-    expect(css).toContain('.md-layout--wide .md-subnav { display: none');
-    expect(css).toMatch(/.md-layout--wide .md-content/);
-  });
-});
-
 describe('Pipelines & POTs responsive styles', () => {
   const html = read('master-pipelines.html');
   const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
@@ -414,10 +406,9 @@ describe('Pipelines & POTs responsive styles', () => {
     expect(html).toContain('{ this.globalError = null; this.applyState(window.parseMdpUrl(location.search)); }');
   });
 
-  it('review fixes: blur without symbol, declared potHistory, retry of a failed phasing, Esc left to modals', () => {
+  it('review fixes: blur without symbol, declared potHistory, Esc left to modals', () => {
     expect(html).toContain("formatMoney(v, 'EUR', window.__currencies, { symbol: false })");
     expect(html).toMatch(/potHistory:\s+\{\}/);
-    expect(html).toContain('this.phasing[mode] && !this.phasing[mode].error');
     expect(html).toContain("document.querySelector('.modal.show')");
     expect(html).toContain('} else if (!this.loadOk) {');
   });
@@ -455,7 +446,7 @@ describe('Pipelines & POTs responsive styles', () => {
     const apply = html.slice(html.indexOf('async applyState('), html.indexOf('} else if (!this.loadOk)'));
     expect(apply).toContain('this.pyf.show = false');
     expect(html).toContain('window.mdpDrawerDismiss(');
-    expect(html).toContain('js/lib/master-pipelines.js?v=3');
+    expect(html).toContain('js/lib/master-pipelines.js?v=4');
     expect(html).not.toContain('master-pipelines.js?v=1');
   });
 
@@ -510,9 +501,6 @@ describe('Pipelines & POTs responsive styles', () => {
     }
   });
 
-  it('phasing keeps its name column sticky', () => {
-    expect(style).toMatch(/\.mdp-ph-table \.mdp-ph-name \{[^}]*position: sticky/);
-  });
 });
 
 // nav.js calls esc() only after DOMContentLoaded; core.js, deferred before it, defines esc().

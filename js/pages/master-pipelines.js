@@ -2,7 +2,6 @@
 window.__cfgApp = Vue.createApp({
   data() {
     return {
-      phasingEntries: window.MD_PHASING_ENTRIES_ENABLED === true, // see js/lib/master-pipelines.js
       ready:        false,
       accessDenied: false,
       globalError:  null,
@@ -12,21 +11,15 @@ window.__cfgApp = Vue.createApp({
       groups:   [],
 
       // Pipelines & POT state
-      level:           'list', // 'list' | 'pots' | 'phasing' — derived from the URL (parseMdpUrl)
+      level:           'list', // 'list' | 'pots' — derived from the URL (parseMdpUrl)
       year:            null,   // pipeline year of the open level, null on the list
       potId:           null,   // POT shown in the drawer (pots level)
-      phasingMode:     'proposal',
       potDetails:      {},     // { potId: { loading, error, data } } cache of the drawer
       potHistory:      {},     // { potId: history }, dropped with the POT's details
       loadOk:          true,   // false when loadAll failed: a deep link is then not reported as unknown
       potCounts:       {},     // { year: number of POTs }, from GET /pots without a year
       loadedPotsYear:  null,
       potsLoadError:   '',
-      phasing:         { proposal: null, project: null }, // { loading, error, data } per mode, loaded once while on the year
-      phasingYearLoaded: null,
-      phFilter:        { stages: [], clientId: '', potId: '' },
-      phAmounts:       'eur',
-      activeStages:    ['SIP', 'Expected', 'Anticipated', 'Committed'],
       pyf: { show: false, year: new Date().getFullYear() + 1, targetText: '', error: null, loading: false },
       pots:            [],
       potsYear:        new Date().getFullYear(),
@@ -144,50 +137,8 @@ window.__cfgApp = Vue.createApp({
       const n = Number(y);
       return !/^[0-9]{4}$/.test(y) || n < 2000 || n > 2100 || this.pipelineYears.some(py => py.year === n);
     },
-    sortedClients() {
-      return [...this.clients].sort((a, b) => a.name.localeCompare(b.name));
-    },
     sortedGroups() {
       return [...this.groups].sort((a, b) => a.name.localeCompare(b.name));
-    },
-    phState() { return this.phasing[this.phasingMode]; },
-    phData() { return this.phState ? this.phState.data : null; },
-    phMonths() {
-      if (!this.phData) return [];
-      const d = new Date();
-      const now = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-      return this.phData.months.map(key => {
-        const [y, m] = key.split('-');
-        return {
-          key, current: key === now, past: key < now,
-          label: new Date(+y, +m - 1).toLocaleString('en', { month: 'short', year: '2-digit' }),
-        };
-      });
-    },
-    phCounts() { return window.stageCounts(this.phData ? this.phData.projects : []); },
-    phPotClients() {
-      const pot = this.phFilter.potId ? window.resolvePot(this.pots, this.phFilter.potId) : null;
-      return pot ? window.potClientIds(pot, this.groups) : null;
-    },
-    phRows() {
-      if (!this.phData) return [];
-      return window.filterPhasingRows(this.phData.projects, {
-        stages: this.phFilter.stages, clientId: this.phFilter.clientId, potClients: this.phPotClients,
-      });
-    },
-    phTotals() { return window.phasingTotals(this.phRows, this.phData ? this.phData.months : [], this.phAmounts); },
-    phFilterActive() { return !!(this.phFilter.stages.length || this.phFilter.clientId || this.phFilter.potId); },
-    phClientOptions() {
-      return [{ value: '', label: 'All' }, ...this.sortedClients.map(c => ({ value: c.id, label: c.name }))];
-    },
-    phPotOptions() {
-      const named = this.pots.filter(p => !p.special_label)
-        .map(p => ({ value: p.id, label: this.potName(p) }))
-        .sort((x, y) => x.label.localeCompare(y.label));
-      return [{ value: '', label: 'All' }, ...named];
-    },
-    phForeignCurrencies() {
-      return [...new Set(this.phRows.map(r => window.rowCurrency(r)).filter(c => c !== 'EUR'))].sort();
     },
   },
 
@@ -271,34 +222,27 @@ window.__cfgApp = Vue.createApp({
       return this.applyState(window.parseMdpUrl(url));
     },
 
-    async applyState({ year, pot, phasing }) {
+    async applyState({ year, pot }) {
       this.potf.show = false;
       this.pyf.show = false;
       if (year === null) {
         this.level = 'list'; this.year = null; this.potId = null;
-        this.loadedPotsYear = null; this.resetPhasing();
+        this.loadedPotsYear = null;
       } else if (!this.loadOk) {
         return; // the years did not load: keep the URL, the banner says why
       } else if (!this.pipelineYears.some(py => py.year === year)) {
         this.globalError = `Pipeline ${year} not found.`;
         history.replaceState(null, '', location.pathname);
-        return this.applyState({ year: null, pot: null, phasing: null });
-      } else if (phasing) {
-        this.level = 'phasing'; this.year = year; this.potId = null; this.phasingMode = phasing;
-        if (this.phasingYearLoaded !== year) { this.resetPhasing(); this.phasingYearLoaded = year; }
-        if (this.loadedPotsYear !== year) this.loadYearData(year);
-        this.ensurePhasing(phasing);
+        return this.applyState({ year: null, pot: null });
       } else {
-        this.level = 'pots'; this.year = year; this.potId = pot; this.potsYear = year; this.resetPhasing();
+        this.level = 'pots'; this.year = year; this.potId = pot; this.potsYear = year;
         if (this.loadedPotsYear !== year) this.loadYearData(year);
       }
       this.syncChrome();
     },
 
-    // Breadcrumb and wide mode follow the level.
+    // The breadcrumb follows the level.
     syncChrome() {
-      const layout = document.querySelector('.md-layout');
-      if (layout) layout.classList.toggle('md-layout--wide', this.level === 'phasing');
       const card = document.querySelector('#app > .md-card');
       if (card) card.classList.toggle('mdp-bare', this.level !== 'list');
       const crumbs = [
@@ -308,11 +252,7 @@ window.__cfgApp = Vue.createApp({
       if (this.level === 'list') crumbs.push({ label: 'Pipelines & POTs' });
       else {
         crumbs.push({ label: 'Pipelines & POTs', href: '/master-pipelines.html' });
-        if (this.level === 'pots') crumbs.push({ label: 'Pipeline ' + this.year });
-        else {
-          crumbs.push({ label: 'Pipeline ' + this.year, href: '/master-pipelines.html' + window.buildMdpUrl({ year: this.year }) });
-          crumbs.push({ label: this.phasingMode === 'proposal' ? 'Proposal phasing' : 'Project phasing' });
-        }
+        crumbs.push({ label: 'Pipeline ' + this.year });
       }
       if (typeof window.updateBreadcrumbs === 'function') window.updateBreadcrumbs(crumbs);
     },
@@ -702,55 +642,6 @@ window.__cfgApp = Vue.createApp({
       this.pots = []; this.pipelineSummary = []; this.potDetails = {}; // the drawer reads fresh totals with the table
       this.loadPots().then(ok => { if (!ok) this.globalError = this.potsLoadError || 'Failed to load POT targets.'; });
       this.loadPipelineSummary();
-    },
-
-    resetPhasing() {
-      this.phasing = { proposal: null, project: null };
-      this.phasingYearLoaded = null;
-      this.phFilter = { stages: [], clientId: '', potId: '' };
-    },
-
-    async ensurePhasing(mode) {
-      if (this.phasing[mode] && !this.phasing[mode].error) return; // a failed load is retried
-      this.phasing[mode] = { loading: true, error: null, data: null };
-      const entry = this.phasing[mode]; // the reactive proxy: writes through it re-render
-      try {
-        entry.data = mode === 'proposal' ? await Api.reporting.phasing(this.year) : await Api.reporting.projectPhasing(this.year);
-      } catch (e) {
-        entry.error = e.message || (mode === 'proposal' ? 'Failed to load phasing data.' : 'Failed to load project phasing data.');
-      } finally {
-        entry.loading = false;
-      }
-    },
-
-    toggleStage(st) {
-      const i = this.phFilter.stages.indexOf(st);
-      if (i >= 0) this.phFilter.stages.splice(i, 1); else this.phFilter.stages.push(st);
-    },
-    clearPhFilter() { this.phFilter = { stages: [], clientId: '', potId: '' }; },
-
-    // Phasing cells: rounded without the symbol, the full amount in the tooltip.
-    money(v, code, rounded = false) {
-      return rounded
-        ? window.formatMoney(v, code, window.__currencies, { rounded: true, symbol: false })
-        : window.formatMoney(v, code, window.__currencies);
-    },
-    rowCur(r) { return window.rowCurrency(r); },
-    cellCode(r) { return this.phAmounts === 'eur' ? 'EUR' : window.rowCurrency(r); },
-    cellValue(r, month) {
-      const a = window.rowMonthAmount(r, month);
-      return this.phAmounts === 'eur' ? a / (Number(r.currencyRate) || 1) : a;
-    },
-    rowTotal(r) { return this.phMonths.reduce((s, m) => s + this.cellValue(r, m.key), 0); },
-    rowHasAmounts(r) { return this.phMonths.some(m => window.rowMonthAmount(r, m.key) > 0); },
-    rowHref(r) {
-      return this.phasingMode === 'proposal'
-        ? '/costgrid.html?cgId=' + encodeURIComponent(r.cgId) + '&verId=' + encodeURIComponent(r.versionId)
-        : '/portfolio.html?projectId=' + encodeURIComponent(r.projectId);
-    },
-    rowSub(r) {
-      const c = this.clients.find(x => x.id === r.clientId);
-      return this.phasingMode === 'proposal' ? [c && c.name, r.versionLabel].filter(Boolean).join(' · ') : (c ? c.name : '');
     },
 
     async loadPipelineSummary() {

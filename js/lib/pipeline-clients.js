@@ -3,7 +3,7 @@
 // the By client rows (POTs, special POTs, No POT, total, control row) and the By owner rows.
 // With `weights` every total also has `weighted`/`weightedText`; POT achievement stays on the real values.
 // Spec 2026-12-23 pipeline-reporting-c6a-clients, section 4. Bridged onto `window` for classic scripts.
-import { achievement } from './master-pipelines.js?v=3';
+import { achievement } from './master-pipelines.js?v=4';
 import { formatMoney } from './money.js?v=8';
 import { formatDayText } from './dates.js?v=10';
 import { weighAmount } from './pipeline-reporting-view.js?v=10';
