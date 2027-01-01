@@ -16,7 +16,7 @@ is a claim about the current state of the repository, which is the defect class 
 findings in the cycle immediately before this file was created. A verdict reached by reading a report
 rather than checking the code is not triage — the column is what makes the difference visible.
 
-**`Group`** is the code of the cycle group the row belongs to in `docs/superpowers/briefs/2027-01-01-backlog-groups-index.md` (S1, S2, N1…), `D` for a decision to take one at a time in `/brainstorming`, or `—` for a row that is closed or not yet assigned. A row that `/finish-cycle` Gate 5 step `2b` writes starts with `—`. A row's priority is its group's priority, defined in that index and nowhere else.
+**`Group`** is the code of the cycle group the row belongs to in `docs/superpowers/briefs/2027-01-01-backlog-groups-index.md` (S1, S2, N1…), `D` for a decision to take one at a time in `/brainstorming`, or `—` for a row that is closed or not yet assigned. A row that `/finish-cycle` Gate 5 step `2b` writes starts with `—`. A row's priority is its group's, as that index defines it.
 
 Five rules, each of them a failure this file cannot detect on its own:
 
@@ -32,7 +32,7 @@ happened.
 
 ## Triage coverage
 
-Reports from **2026-10-01** onward have been triaged, and since then `/finish-cycle` Gate 5 step `2b` writes every follow-up a cycle accepts, so an item of such a report is a row here or was fixed in its own cycle.
+Reports from **2026-10-01** onward have been triaged; since 2026-10-13 (`398bef09`) `/finish-cycle` Gate 5 step `2b` adds the follow-ups each cycle accepts.
 
 **Reports before 2026-10-01 have not** — they carry roughly four dozen such sections and no verdict has
 been passed on any of their items. That is a declared gap, not an implied absence; the count is

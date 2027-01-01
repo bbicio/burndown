@@ -2,7 +2,7 @@
 
 **Origine:** `docs/superpowers/audits/2027-01-01-backlog-reverification-audit.md`, gruppi confermati dall'utente il 2027-01-01. Sostituisce `docs/superpowers/briefs/2026-11-10-backlog-cycles-index.md` e i brief dei suoi cicli 4 e 6–14, dichiarati superati.
 
-Le righe di un gruppo non sono elencate qui: stanno nella colonna `Group` di `docs/BACKLOG.md`, che è l'unico posto in cui l'appartenenza è scritta. Per elencare le righe aperte di un gruppo (sostituire `S1` con il codice):
+Le righe di un gruppo non sono elencate qui: stanno nella colonna `Group` di `docs/BACKLOG.md`, che fa fede; le liste del report dell'audit sono la fotografia del 2027-01-01. Per elencare le righe aperte di un gruppo (sostituire `S1` con il codice):
 
 ```bash
 grep -E '^\| B-[0-9]+ \|.*\| open \| S1 \| ' docs/BACKLOG.md
