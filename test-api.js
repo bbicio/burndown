@@ -1944,6 +1944,35 @@ async function testPhasingRoutes() {
   ok(pp.status === 200 && same(proj?.months, expProj), `PHS-03 /reporting/project-phasing: Jan 1000, Feb 500, the rest 0 (got ${JSON.stringify(proj?.months)})`);
   ok(same(pp.data?.totals, expProj), `PHS-03 /reporting/project-phasing totals equal (got ${JSON.stringify(pp.data?.totals)})`);
 
+  // PHS-01..03 on the "as of" reading, the numbers the live routes above give (spec 2027-01-01 §2.1).
+  const rp = await q(`/api/pipeline-reporting/phasing?year=${year}&asOf=today&kind=proposal`);
+  const rEnt = id => (rp.data?.entities || []).find(e => e.entityId === id);
+  ok(rp.status === 200 && same(rEnt(a.vId)?.months, {
+    [`${year}-01`]: { hours: 20, amountOriginal: 2000, amountEur: 2000 },
+    [`${year}-02`]: { hours: 20, amountOriginal: 2000, amountEur: 2000 },
+    [`${year}-03`]: { hours: 10, amountOriginal: 1000, amountEur: 1000 },
+  }), `PHS-01 pipeline-reporting A: Jan 20/2000, Feb 20/2000, Mar 10/1000, no month of the year before (got ${JSON.stringify(rEnt(a.vId)?.months)})`);
+  ok(same(rEnt(b.vId)?.months, {
+    [`${year}-11`]: { hours: 10, amountOriginal: 500, amountEur: 250 },
+    [`${year}-12`]: { hours: 10, amountOriginal: 500, amountEur: 250 },
+  }) && rEnt(b.vId)?.currency === 'USD', `PHS-01 pipeline-reporting B: Nov and Dec 10/500 USD, no month of the next year (got ${JSON.stringify(rEnt(b.vId))})`);
+  ok(rEnt(c.vId)?.phased === false && same(rEnt(c.vId)?.months, {}), `PHS-01 pipeline-reporting C (no dates): phased false, no months (got ${JSON.stringify(rEnt(c.vId))})`);
+
+  const expRpTotals = Object.fromEntries(months.map(m => [m, { hours: 0, amountEur: 0 }]));
+  Object.assign(expRpTotals, {
+    [`${year}-01`]: { hours: 20, amountEur: 2000 }, [`${year}-02`]: { hours: 20, amountEur: 2000 }, [`${year}-03`]: { hours: 10, amountEur: 1000 },
+    [`${year}-11`]: { hours: 10, amountEur: 250 }, [`${year}-12`]: { hours: 10, amountEur: 250 },
+  });
+  ok(same(rp.data?.totals, expRpTotals), `PHS-02 pipeline-reporting totals: B converted at rate 2 (got ${JSON.stringify(rp.data?.totals)})`);
+
+  const rpp = await q(`/api/pipeline-reporting/phasing?year=${year}&asOf=today&kind=project`);
+  const rProj = (rpp.data?.entities || []).find(e => e.entityId === projectId);
+  ok(rpp.status === 200 && same(rProj?.months, {
+    [`${year}-01`]: { hours: null, amountOriginal: 1000, amountEur: 1000 },
+    [`${year}-02`]: { hours: null, amountOriginal: 500, amountEur: 500 },
+  }) && rProj?.costGridId === a.cgId, `PHS-03 pipeline-reporting project: Jan 1000, Feb 500, hours null, costGridId of A (got ${JSON.stringify(rProj)})`);
+  ok(rpp.data?.totals?.[`${year}-01`]?.hours === null, `PHS-03 pipeline-reporting project totals: hours null (got ${JSON.stringify(rpp.data?.totals?.[`${year}-01`])})`);
+
   // PHS-04 the XLS export.
   const XLSX = require('/tmp/node_modules/xlsx');
   let wb = null;
