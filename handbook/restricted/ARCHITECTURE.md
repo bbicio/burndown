@@ -1182,8 +1182,6 @@ No `DELETE` exists for lists or items — see `resources` vs `attribute_lists`/`
 | POST | /api/planning-assistant/rank | ✅ admin | (2026-09-30, Cycle B) `{ projectId, asOf, params }` → `{ requirement, tables, params }`: the best / alternative / available team tables per required role and the proposed team, one person per role under capacity (deterministic, no LLM). 400 invalid body/params, 404 unknown project, 422 project without planned role hours. Full narrative: `docs/api/planning-assistant.md` |
 | POST | /api/planning-assistant/chat | ✅ admin | (2026-09-30, Cycle B) `{ projectId?, asOf, params, messages }` → `{ reply, params, tables, requirement }`: LLM (Anthropic, server key) with tools `rank_team`/`explain_resource` and, since 2026-12-18, the read-only planning tools `person_load`/`load_overview`/`project_plan`/`role_demand`; without `projectId` (absent or `null`) only the planning tools, answer `{ reply, params: {}, tables: null, requirement: null, notes: [] }`; `projectId` `""`/non-string → 400; 503 `Assistant unavailable` when `ANTHROPIC_API_KEY` is unset or the call fails |
 | GET | /api/reporting/pipeline | ✅ | Pipeline kanban data |
-| GET | /api/reporting/phasing?year= | admin | Monthly hours+amount breakdown for all versions in the year (all pipeline stages) |
-| GET | /api/reporting/project-phasing?year= | admin | Same breakdown read directly from `projects.phasing` (reflects Reforecast if run+saved); excludes Draft and Canceled |
 
 ### Exports
 
@@ -1192,7 +1190,6 @@ No `DELETE` exists for lists or items — see `resources` vs `attribute_lists`/`
 | POST | /api/exports/portfolio | ✅ | CSV of all accessible projects → emailed as attachment + self-notified in-app (2026-09); a refused email → `502 SEND_FAILED`, no in-app notification |
 | POST | /api/exports/cost-grids | ✅ | Pivoted CSV of all accessible cost grids (one row per task, role-code columns) → emailed + self-notified in-app (2026-09); a refused email → `502 SEND_FAILED`, no in-app notification |
 | POST | /api/exports/ratecards | admin | Pivoted CSV of all ratecards (roles × clients) → emailed + self-notified in-app (2026-09); a refused email → `502 SEND_FAILED`, no in-app notification |
-| GET | /api/exports/phasing?year= | admin | Direct XLS download (not emailed) of the phasing breakdown for a pipeline year; (2026-11-11) hours are the stored `task_roles.days` (no ×8), one row per proposal (its reference version), amounts in EUR (divided by the version's `currency_rate`) |
 
 ### Pipeline Years
 

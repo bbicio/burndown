@@ -1,9 +1,7 @@
 const express = require('express');
-const { pool, query } = require('../db/client');
+const { query } = require('../db/client');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { isAdminRole } = require('../lib/is-admin');
-const { phasingByVersion, clipToYear } = require('../lib/phasing');
-const { versionPhasingRows } = require('../services/phasing');
 const { sendExportEmail } = require('../services/email');
 
 let _createNotification;
@@ -258,90 +256,6 @@ router.post('/ratecards', requireAdmin, async (req, res, next) => {
     }).catch(e => console.warn('[export] notification failed:', e.message));
 
     res.json({ ok: true, email: me.email });
-  } catch (err) { next(err); }
-});
-
-// ── GET /api/exports/phasing?year=YYYY ───────────────────────────────────────
-// Direct XLS download of the phasing breakdown for a pipeline year (admin only).
-
-router.get('/phasing', requireAdmin, async (req, res, next) => {
-  try {
-    const { year } = req.query;
-    if (!year) return res.status(400).json({ error: 'year is required' });
-    const yr = parseInt(year);
-
-    const rows = await versionPhasingRows(pool, { year: yr, referenceOnly: true, stages: ['Committed', 'Anticipated'] });
-
-    const yearMonths = [];
-    for (let m = 1; m <= 12; m++) yearMonths.push(`${yr}-${String(m).padStart(2, '0')}`);
-
-    // The reference versions' months of the year, amounts in EUR (each task-role row / the version's currency_rate)
-    const versionMap = phasingByVersion(rows, { perRowRate: true });
-    for (const v of versionMap.values()) v.months = clipToYear(v.months, yr);
-
-    const totals = {};
-    for (const mo of yearMonths) totals[mo] = { hours: 0, amount: 0 };
-    for (const v of versionMap.values()) {
-      for (const [mo, val] of Object.entries(v.months)) {
-        if (totals[mo]) { totals[mo].hours += val.hours; totals[mo].amount += val.amount; }
-      }
-    }
-
-    const XLSX = require('xlsx');
-    const monthLabels = yearMonths.map(m => {
-      const [y, mo] = m.split('-');
-      return new Date(parseInt(y), parseInt(mo) - 1).toLocaleString('en', { month: 'short' }) + ' ' + y;
-    });
-
-    // Sheet 1: Amount (€)
-    const amountHeader = ['Project', 'Stage', 'Start', 'End', ...monthLabels, 'TOTAL'];
-    const totalAmountRow = ['TOTAL (€)', '', '', '',
-      ...yearMonths.map(m => Math.round(totals[m].amount)),
-      yearMonths.reduce((s, m) => s + totals[m].amount, 0),
-    ];
-    const amountRows = [...versionMap.values()].map(v => {
-      const rowTotal = yearMonths.reduce((s, m) => s + (v.months[m]?.amount || 0), 0);
-      return [
-        v.name, v.pipeline,
-        v.startDate ? v.startDate.slice(0, 4) + '/' + v.startDate.slice(4, 6) : '',
-        v.endDate   ? v.endDate.slice(0, 4)   + '/' + v.endDate.slice(4, 6)   : '',
-        ...yearMonths.map(m => Math.round(v.months[m]?.amount || 0)),
-        Math.round(rowTotal),
-      ];
-    });
-
-    const wsAmount = XLSX.utils.aoa_to_sheet([amountHeader, totalAmountRow, ...amountRows]);
-    wsAmount['!cols'] = [{ wch: 35 }, { wch: 12 }, { wch: 8 }, { wch: 8 },
-      ...yearMonths.map(() => ({ wch: 10 })), { wch: 12 }];
-
-    // Sheet 2: Hours
-    const hoursHeader = ['Project', 'Stage', 'Start', 'End', ...monthLabels, 'TOTAL'];
-    const totalHoursRow = ['TOTAL (h)', '', '', '',
-      ...yearMonths.map(m => Math.round(totals[m].hours * 10) / 10),
-      Math.round(yearMonths.reduce((s, m) => s + totals[m].hours, 0) * 10) / 10,
-    ];
-    const hoursRows = [...versionMap.values()].map(v => {
-      const rowTotal = yearMonths.reduce((s, m) => s + (v.months[m]?.hours || 0), 0);
-      return [
-        v.name, v.pipeline,
-        v.startDate ? v.startDate.slice(0, 4) + '/' + v.startDate.slice(4, 6) : '',
-        v.endDate   ? v.endDate.slice(0, 4)   + '/' + v.endDate.slice(4, 6)   : '',
-        ...yearMonths.map(m => Math.round((v.months[m]?.hours || 0) * 10) / 10),
-        Math.round(rowTotal * 10) / 10,
-      ];
-    });
-
-    const wsHours = XLSX.utils.aoa_to_sheet([hoursHeader, totalHoursRow, ...hoursRows]);
-    wsHours['!cols'] = wsAmount['!cols'];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, wsAmount, `Phasing ${yr} (€)`);
-    XLSX.utils.book_append_sheet(wb, wsHours,  `Phasing ${yr} (h)`);
-
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename="phasing_${yr}.xlsx"`);
-    res.send(buf);
   } catch (err) { next(err); }
 });
 

@@ -3,7 +3,6 @@ import {
   phasingRows, filterPhasing, phasingStageCounts, phasingFilterOptions, phasingTotalsByCurrency,
   undatedDeals, forecastWindow, forecastSeries, monthBars, monthProposals, phasingCell, soldVsPlannedSeries,
 } from './pipeline-phasing.js';
-import { filterPhasingRows, phasingTotals } from './master-pipelines.js';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`);
 
@@ -115,26 +114,6 @@ describe('phasingTotalsByCurrency', () => {
     expect(t[1].total).toBe(120);
     expect(t[1].count).toBe(1);
     expect(t[2].months['2027-02']).toBe(16000);
-  });
-  it('parity with phasingTotals and filterPhasingRows of master-pipelines', () => {
-    const rs = rows();
-    const mapped = rs.map((r) => ({
-      pipeline: r.stage, clientId: r.clientId, currency: r.currency, currencyRate: r.currencyRate,
-      months: Object.fromEntries(Object.entries(r.months).map(([k, v]) => [k, { amount: v.amountOriginal }])),
-    }));
-    const mine = phasingTotalsByCurrency(rs, MONTHS, 'eur')[0];
-    const theirs = phasingTotals(mapped, MONTHS, 'eur')[0];
-    expect(mine.count).toBe(theirs.count);
-    expect(mine.total).toBeCloseTo(theirs.total, 6);
-    for (const mo of MONTHS) expect(mine.months[mo]).toBeCloseTo(theirs.months[mo], 6);
-    const o1 = phasingTotalsByCurrency(rs, MONTHS, 'orig');
-    const o2 = phasingTotals(mapped, MONTHS, 'original');
-    expect(o1.map((x) => [x.currency, x.count, x.total])).toEqual(o2.map((x) => [x.currency, x.count, x.total]));
-    for (const f of [{}, { stages: ['Expected'] }, { clientId: 'c1' }, { stages: ['SIP', 'Committed'], clientId: 'c3' }]) {
-      const a = filterPhasing(rs, f).map((r) => r.stage + r.clientId);
-      const b = filterPhasingRows(mapped, f).map((r) => r.pipeline + r.clientId);
-      expect(a).toEqual(b);
-    }
   });
 });
 

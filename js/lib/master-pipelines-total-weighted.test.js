@@ -267,7 +267,7 @@ describe('scripts', () => {
   it('loads pipeline-weights before the page, at the bumped version', () => {
     const raw = rawReadFileSync(join(process.cwd(), 'master-pipelines.html'), 'utf8');
     const w = raw.indexOf('<script type="module" src="js/lib/pipeline-weights.js?v=1"></script>');
-    const p = raw.indexOf('<script type="module" src="js/pages/master-pipelines.js?v=6"></script>');
+    const p = raw.indexOf('<script type="module" src="js/pages/master-pipelines.js?v=7"></script>');
     expect(w).toBeGreaterThan(-1);
     expect(p).toBeGreaterThan(w);
     expect(raw).not.toContain('master-pipelines.js?v=5');

@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230B1840'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-family='Segoe UI,Arial,sans-serif' font-size='42' font-weight='700' fill='%23F0287A'%3EP%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tokens.css?v=14">
-  <link rel="stylesheet" href="css/style.css?v=38">
+  <link rel="stylesheet" href="css/style.css?v=39">
   <link rel="stylesheet" href="css/controls.css?v=1">
   <style>
     .card { border: 1px solid var(--border-light); border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.05); margin-bottom: 2rem; }
@@ -70,7 +70,7 @@
     .mdp-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: var(--weight-semibold); }
     .mdp-pill.is-visible { background: var(--color-success-bg); color: var(--color-success-text); }
     .mdp-pill.is-hidden { background: var(--surface-subtle); color: var(--text-muted); }
-    .mdp-phasing-btn, .mdp-open-pr { display: inline-flex; align-items: center; gap: var(--space-1); }
+    .mdp-open-pr { display: inline-flex; align-items: center; gap: var(--space-1); }
     .mdp-card { background: var(--card-bg); border: var(--card-border); border-radius: var(--card-radius); margin-bottom: var(--space-4); min-width: 0; overflow: hidden; }
     .mdp-card-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--card-head-pad); }
     .mdp-card-title { font-size: 15px; font-weight: var(--weight-bold); color: var(--brand-navy); margin: 0; flex: 1 1 auto; }
@@ -181,49 +181,9 @@
     .mdp-tl-note { display: inline-block; margin-top: var(--space-1); padding: 2px var(--space-3); background: var(--surface-subtle); border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--text-secondary); }
     .mdp-skel { background: var(--surface-subtle); border-radius: var(--radius-sm); }
 
-    /* ── Phasing (level 3) ── */
-    .mdp-export { display: inline-flex; align-items: center; gap: var(--space-1); }
-    .mdp-phasing-desc { font-size: var(--text-sm); color: var(--text-muted); margin: calc(-1 * var(--space-2)) 0 var(--space-4); }
-    .mdp-phasing-card { overflow: visible; }
-    .mdp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-light); }
-    .mdp-ftl { font-size: var(--text-sm); color: var(--text-muted); }
-    .mdp-chip { border: 0; border-radius: 999px; padding: 3px 12px; font-size: var(--text-sm); font-weight: var(--weight-semibold); cursor: pointer; }
-    .mdp-chip b { margin-left: 4px; font-weight: var(--weight-bold); }
-    .mdp-chip.is-off { opacity: .45; }
-    .mdp-chip:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 1px; }
-    .mdp-vsep { width: 1px; align-self: stretch; background: var(--border-light); margin: 0 var(--space-1); }
-    .mdp-filter { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
-    .mdp-filter .cg-select, .mdp-filter .cg-select-wrap { min-width: 130px; }
-    .mdp-ph-scroll { overflow: auto; max-height: calc(100vh - 340px); }
-    .mdp-ph-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: var(--text-sm); }
-    .mdp-ph-table th, .mdp-ph-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-light); white-space: nowrap; background: var(--surface-white); }
-    .mdp-ph-table th {
-      position: sticky; top: 0; z-index: 3; background: var(--surface-light);
-      font-size: 10px; font-weight: var(--weight-bold); text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted);
-    }
-    .mdp-ph-table .is-num { text-align: right; min-width: 78px; font-variant-numeric: tabular-nums; }
-    .mdp-ph-table .mdp-ph-name { position: sticky; left: 0; z-index: 2; min-width: 220px; max-width: 280px; text-align: left; }
-    .mdp-ph-table th.mdp-ph-name { z-index: 4; }
-    .mdp-ph-table th.is-past, .mdp-ph-table td.is-past { background: var(--surface-light); }
-    .mdp-ph-table th.is-current { background: var(--pipeline-sip-bg); color: var(--pipeline-sip-color); }
-    .mdp-ph-total { font-weight: var(--weight-bold); color: var(--brand-navy); }
-    .mdp-ph-sum td { background: var(--surface-subtle); font-weight: var(--weight-bold); color: var(--brand-navy); }
-    .mdp-ph-sum td.is-past { background: var(--surface-subtle); }
-    .mdp-ph-sum-sub { font-weight: var(--weight-regular, 400); font-size: 11.5px; color: var(--text-muted); margin-left: var(--space-1); }
-    .mdp-ph-name-line { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-    .mdp-ph-title { font-weight: var(--weight-semibold); color: var(--brand-navy); overflow: hidden; text-overflow: ellipsis; max-width: 230px; }
-    .mdp-ph-open { color: var(--text-muted); display: inline-flex; flex: none; }
-    .mdp-ph-open:hover { color: var(--brand-magenta); }
-    .mdp-ph-sub { display: flex; align-items: center; gap: var(--space-2); font-size: 11.5px; color: var(--text-muted); }
-    .mdp-cur-pill { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: var(--weight-bold); background: var(--violet-100); color: var(--violet-600); }
-    .mdp-ph-none { font-style: italic; color: var(--text-muted); }
-    .mdp-ph-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); font-size: 11.5px; color: var(--text-muted); }
-    .mdp-ph-legend { display: inline-flex; align-items: center; gap: var(--space-2); }
-    .mdp-ph-swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--border-light); border-radius: 2px; background: var(--surface-light); }
-
     .mdp-empty { padding: var(--space-6) var(--space-4); text-align: center; color: var(--text-muted); font-size: var(--text-sm); }
     /* ── Phone cards, drawer bar: hidden on wide screens ── */
-    .mdp-cards, .mdp-pot-cards, .mdp-dr-bar, .mdp-dr-back, .mdp-dr-more, .mdp-phasing-menu, .mdp-chev-cell { display: none; }
+    .mdp-cards, .mdp-pot-cards, .mdp-dr-bar, .mdp-dr-back, .mdp-dr-more, .mdp-chev-cell { display: none; }
     .mdp-pcard, .mdp-pot-card-m { background: var(--surface-white); border: var(--card-border); border-radius: var(--radius-lg); overflow: hidden; }
     .mdp-pcard.is-hidden .mdp-pcard-name { color: var(--text-muted); }
     .mdp-pcard-top { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
@@ -295,8 +255,6 @@
       .mdp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
       .mdp-stage-tiles { display: flex; overflow-x: auto; }
       .mdp-stage-tile { flex: 0 0 150px; }
-      .mdp-phasing-btn { display: none; }
-      .mdp-phasing-menu { display: inline-block; }
       .mdp-pot-table .mdp-actions { display: none; }
       .mdp-pot-table .mdp-row { cursor: pointer; }
       .mdp-chev-cell { display: table-cell; width: 32px; color: var(--text-muted); }
@@ -311,12 +269,10 @@
       .mdp-pot-table .mdp-actions { display: none; }
       .mdp-pot-table .mdp-row { cursor: pointer; }
       .mdp-chev-cell { display: table-cell; width: 32px; color: var(--text-muted); }
-      .mdp-phasing-btn { display: none; }
-      .mdp-phasing-menu { display: inline-block; }
       .mdp-dr-more { display: inline-block; }
       .mdp-stage-tiles { display: flex; overflow-x: auto; }
       .mdp-stage-tile { flex: 0 0 150px; }
-      .mdp-head .btn, .mdp-card-head .btn, .mdp-title-row .btn, .mdp-toolbar .btn, .mdp-dr-head .btn, .mdp-dr-foot-actions .btn,
+      .mdp-head .btn, .mdp-card-head .btn, .mdp-title-row .btn, .mdp-dr-head .btn, .mdp-dr-foot-actions .btn,
       .mdp-amount, .mdp-input, .mdp-text-input, .md-seg-btn { min-height: 40px; }
     }
     @media (max-width: 767.98px) {
@@ -480,10 +436,6 @@
                       <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
                       <li class="mdp-menu-narrow"><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
                       <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</span></a></li>
-                      <template v-if="phasingEntries">
-                        <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
-                        <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
-                      </template>
                       <li><hr class="dropdown-divider"></li>
                       <li><button type="button" class="dropdown-item mdp-menu-item" :disabled="!!deleteBlock(py) || py._loading" @click="deletePipelineYear(py)">
                         <span>Delete pipeline
@@ -572,11 +524,6 @@
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="openTargetForm(py)"><span>Edit pipeline target</span></button></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" @click="toggleHistory(py)"><span>Target history</span></button></li>
                 <li><a class="dropdown-item mdp-menu-item" :href="'/pipeline-reporting.html?year=' + py.year"><span><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</span></a></li>
-                <template v-if="phasingEntries">
-                  <li><hr class="dropdown-divider"></li>
-                  <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'proposal' })"><span>Proposal phasing</span><span class="mdp-muted">View →</span></button></li>
-                  <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: py.year, phasing: 'project' })"><span>Project phasing</span><span class="mdp-muted">View →</span></button></li>
-                </template>
                 <li><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item mdp-menu-item" :disabled="!!deleteBlock(py) || py._loading" @click="deletePipelineYear(py)"><span>Delete pipeline <span class="mdp-menu-hint">{{ deleteBlock(py) || 'Removes the pipeline year.' }}</span></span></button></li>
               </ul>
@@ -713,22 +660,13 @@
     <!-- ── VIEW B: POTs for selected pipeline ────────────────── -->
     <div v-else-if="level === 'pots'">
 
-      <!-- Header: back link, title, phasing entries -->
+      <!-- Header: back link, title -->
       <button type="button" class="mdp-back" @click="go({})"><ph-icon name="chevron-left" :size="14"></ph-icon> Pipelines</button>
       <div class="mdp-title-row">
         <h2 class="mdp-title">Pipeline {{ activePipeline.year }}</h2>
         <span class="mdp-pill" :class="activePipeline.active ? 'is-visible' : 'is-hidden'">{{ activePipeline.active ? 'Visible' : 'Hidden' }}</span>
         <span class="mdp-spacer"></span>
         <a class="btn btn-outline-secondary btn-sm mdp-open-pr" :href="'/pipeline-reporting.html?year=' + year + '&tab=phasing'"><ph-icon name="reporting" :size="14"></ph-icon> Open in Pipeline reporting</a>
-        <span class="dropdown mdp-phasing-menu" v-if="phasingEntries">
-          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false">Phasing <ph-icon name="chevron-down" :size="12"></ph-icon></button>
-          <ul class="dropdown-menu dropdown-menu-end">
-            <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: year, phasing: 'proposal' })">Proposal phasing</button></li>
-            <li><button type="button" class="dropdown-item mdp-menu-item" @click="go({ year: year, phasing: 'project' })">Project phasing</button></li>
-          </ul>
-        </span>
-        <button type="button" class="btn btn-outline-secondary btn-sm mdp-phasing-btn" v-if="phasingEntries" @click="go({ year: year, phasing: 'proposal' })"><ph-icon name="pipeline" :size="14"></ph-icon> Proposal phasing</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm mdp-phasing-btn" v-if="phasingEntries" @click="go({ year: year, phasing: 'project' })"><ph-icon name="pipeline" :size="14"></ph-icon> Project phasing</button>
       </div>
 
       <!-- Summary card -->
@@ -894,103 +832,6 @@
 
     </div><!-- /view B -->
 
-    <!-- ── VIEW C: Phasing (proposal / project) ──────────────── -->
-    <div v-else-if="level === 'phasing'">
-
-      <button type="button" class="mdp-back" @click="go({ year: year })"><ph-icon name="chevron-left" :size="14"></ph-icon> Pipeline {{ year }} · POT targets</button>
-      <div class="mdp-title-row">
-        <h2 class="mdp-title">{{ phasingMode === 'proposal' ? 'Proposal phasing' : 'Project phasing' }} · Pipeline {{ year }}</h2>
-        <div class="md-seg" role="group" aria-label="Phasing mode">
-          <button type="button" class="md-seg-btn" :class="{ active: phasingMode === 'proposal' }" @click="go({ year: year, phasing: 'proposal' }, { replace: true })">Proposal phasing</button>
-          <button type="button" class="md-seg-btn" :class="{ active: phasingMode === 'project' }" @click="go({ year: year, phasing: 'project' }, { replace: true })">Project phasing</button>
-        </div>
-        <span class="mdp-spacer"></span>
-        <a v-if="phasingMode === 'proposal'" class="btn btn-primary btn-sm mdp-export" :href="'/api/exports/phasing?year=' + year"
-           title="Committed and Anticipated proposals, all clients"><ph-icon name="download" :size="14"></ph-icon> Export XLS</a>
-      </div>
-      <p class="mdp-phasing-desc">{{ phasingMode === 'proposal' ? 'Monthly budget phasing of every proposal version in the pipeline (from its cost grid).' : 'Monthly phasing of every project in the pipeline. Open a project to see its reporting.' }}</p>
-
-      <section class="mdp-card mdp-phasing-card">
-        <div v-if="phState && phState.loading" class="mdp-empty"><div class="spinner-border text-secondary"></div></div>
-        <div v-else-if="phState && phState.error" class="alert alert-danger alert-sm m-3">{{ phState.error }}</div>
-        <template v-else-if="phData">
-          <!-- Toolbar -->
-          <div class="mdp-toolbar">
-            <span class="mdp-ftl">Stage</span>
-            <button v-for="st in activeStages" :key="st" type="button" class="mdp-chip"
-                    :class="{ 'is-off': phFilter.stages.length && !phFilter.stages.includes(st) }"
-                    :style="{ background: 'var(--pipeline-' + st.toLowerCase() + '-bg)', color: 'var(--pipeline-' + st.toLowerCase() + '-color)' }"
-                    :aria-pressed="phFilter.stages.includes(st)" @click="toggleStage(st)">{{ st }} <b>{{ phCounts[st] }}</b></button>
-            <span class="mdp-vsep"></span>
-            <label class="mdp-filter"><span class="mdp-ftl">Client</span>
-              <cg-select searchable v-model="phFilter.clientId" :options="phClientOptions" aria-label="Client filter" :width="260"></cg-select></label>
-            <label class="mdp-filter"><span class="mdp-ftl">POT</span>
-              <cg-select searchable v-model="phFilter.potId" :options="phPotOptions" aria-label="POT filter" :width="260"></cg-select></label>
-            <button type="button" class="mdp-link" v-if="phFilterActive" @click="clearPhFilter">Clear</button>
-            <span class="mdp-spacer"></span>
-            <span class="mdp-ftl">Amounts</span>
-            <div class="md-seg" role="group" aria-label="Amounts">
-              <button type="button" class="md-seg-btn" :class="{ active: phAmounts === 'eur' }" @click="phAmounts = 'eur'">All in EUR</button>
-              <button type="button" class="md-seg-btn" :class="{ active: phAmounts === 'original' }" @click="phAmounts = 'original'">Original currency</button>
-            </div>
-          </div>
-
-          <div v-if="!phData.projects.length" class="mdp-empty">{{ phasingMode === 'proposal' ? 'No proposals for Pipeline ' + year + '.' : 'No projects for Pipeline ' + year + '.' }}</div>
-          <div v-else-if="!phRows.length" class="mdp-empty">No rows match the current filters.</div>
-          <div v-else class="mdp-ph-scroll">
-            <table class="mdp-ph-table">
-              <thead>
-                <tr>
-                  <th class="mdp-ph-name">{{ phasingMode === 'proposal' ? 'Proposal · client' : 'Project · client' }}</th>
-                  <th class="mdp-ph-stage">Stage</th>
-                  <th v-for="m in phMonths" :key="m.key" class="is-num" :class="{ 'is-current': m.current, 'is-past': m.past }">{{ m.label }}</th>
-                  <th class="is-num mdp-ph-total">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="t in phTotals" :key="'t' + t.currency" class="mdp-ph-sum">
-                  <td class="mdp-ph-name">Total <span class="mdp-ph-sum-sub">{{ phAmounts === 'eur' ? '€ · all amounts in EUR' : t.currency + ' · ' + t.count + ' ' + (phasingMode === 'proposal' ? 'proposals' : 'projects') }}</span></td>
-                  <td class="mdp-ph-stage"></td>
-                  <td v-for="m in phMonths" :key="m.key" class="is-num" :class="{ 'is-current': m.current, 'is-past': m.past }"
-                      :title="t.months[m.key] ? money(t.months[m.key], t.currency) : ''">{{ t.months[m.key] ? money(t.months[m.key], t.currency, true) : '—' }}</td>
-                  <td class="is-num mdp-ph-total" :title="t.total ? money(t.total, t.currency) : ''">{{ t.total ? money(t.total, t.currency, true) : '—' }}</td>
-                </tr>
-                <tr v-for="r in phRows" :key="r.versionId || r.projectId" class="mdp-ph-row">
-                  <td class="mdp-ph-name">
-                    <div class="mdp-ph-name-line">
-                      <span class="mdp-ph-title" :title="r.name">{{ r.name }}</span>
-                      <a class="mdp-ph-open" target="_blank" rel="noopener" :href="rowHref(r)"
-                         :title="phasingMode === 'proposal' ? 'Open proposal' : 'Open project reporting'" :aria-label="'Open ' + r.name"><ph-icon name="arrow-right" :size="12"></ph-icon></a>
-                    </div>
-                    <div class="mdp-ph-sub">
-                      <span>{{ rowSub(r) }}</span>
-                      <span v-if="rowCur(r) !== 'EUR'" class="mdp-cur-pill" title="Proposal currency · converted at the version exchange rate">{{ rowCur(r) }}</span>
-                    </div>
-                  </td>
-                  <td class="mdp-ph-stage"><span class="mdp-stage-pill" :style="{ background: 'var(--pipeline-' + String(r.pipeline).toLowerCase() + '-bg)', color: 'var(--pipeline-' + String(r.pipeline).toLowerCase() + '-color)' }">{{ r.pipeline }}</span></td>
-                  <td v-if="!rowHasAmounts(r)" :colspan="phMonths.length" class="mdp-ph-none">No phasing yet</td>
-                  <template v-else>
-                    <td v-for="m in phMonths" :key="m.key" class="is-num" :class="{ 'is-current': m.current, 'is-past': m.past }"
-                        :title="cellValue(r, m.key) ? money(cellValue(r, m.key), cellCode(r)) : ''">{{ cellValue(r, m.key) ? money(cellValue(r, m.key), cellCode(r), true) : '—' }}</td>
-                  </template>
-                  <td class="is-num mdp-ph-total" :title="rowTotal(r) ? money(rowTotal(r), cellCode(r)) : ''">{{ rowTotal(r) ? money(rowTotal(r), cellCode(r), true) : '—' }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="mdp-ph-foot" v-if="phData.projects.length">
-            <span>{{ phRows.length }} {{ phasingMode === 'proposal' ? (phRows.length === 1 ? 'proposal' : 'proposals') : (phRows.length === 1 ? 'project' : 'projects') }} · rounded to the unit</span>
-            <span class="mdp-spacer"></span>
-            <span class="mdp-ph-legend"><i class="mdp-ph-swatch"></i> Past months</span>
-            <span class="mdp-ph-legend" v-if="phAmounts === 'eur' && phForeignCurrencies.length">
-              <span class="mdp-cur-pill" v-for="c in phForeignCurrencies" :key="c">{{ c }}</span> Converted to € at the version rate
-            </span>
-          </div>
-        </template>
-      </section>
-
-    </div><!-- /view C -->
 
 
     </div><!-- /pots tab -->
@@ -1221,12 +1062,12 @@
 
 <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 <script defer src="https://unpkg.com/vue@3.5.45/dist/vue.global.prod.js" integrity="sha384-K2FjvpG1y48yCE+7CBPhnKc16ShPmT3dlNwvoA3dhjV18+L5ugI0P8PWPvdjm/Fa" crossorigin="anonymous"></script>
-<script defer src="js/api.js?v=29"></script>
+<script defer src="js/api.js?v=30"></script>
 <script defer src="js/core.js?v=18"></script>
 <script type="module" src="js/lib/notif-browser.js?v=2"></script>
 <script type="module" src="js/lib/notification-url.js?v=1"></script>
 <script type="module" src="js/lib/money.js?v=8"></script>
-<script type="module" src="js/lib/master-pipelines.js?v=3"></script>
+<script type="module" src="js/lib/master-pipelines.js?v=4"></script>
 <script type="module" src="js/lib/pipeline-targets.js?v=3"></script>
 <script type="module" src="js/lib/dates.js?v=10"></script>
 <script type="module" src="js/lib/cg-controls-calc.js?v=2"></script>
@@ -1238,6 +1079,6 @@
 <script defer src="js/nav.js?v=26"></script>
 
 <script type="module" src="js/lib/pipeline-weights.js?v=1"></script>
-<script type="module" src="js/pages/master-pipelines.js?v=6"></script>
+<script type="module" src="js/pages/master-pipelines.js?v=7"></script>
 </body>
 </html>

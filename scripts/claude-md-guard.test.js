@@ -178,11 +178,12 @@ describe('CLAUDE.md size (it is loaded in full every session)', () => {
     // 16,035 on 2026-12-30: +271 B, the one-line entry for routes/smartsheet.js (smartsheet-c1-create-link).
     // 16,030 on 2026-12-31: -5 B, the routes/smartsheet.js entry names the schedule reads open to any user
     // with access instead of "writes requireAdmin" (smartsheet-c2-schedule).
+    // 16,018 on 2027-01-01: -12 B, the routes/exports.js entry loses GET /api/exports/phasing (md-phasing-removal).
     const bytes = Buffer.byteLength(fileStructureBlock().join('\n'), 'utf8');
-    expect(bytes, `the File structure block is ${bytes} LF bytes, pinned at 16,030. It is an INDEX:
+    expect(bytes, `the File structure block is ${bytes} LF bytes, pinned at 16,018. It is an INDEX:
       one or two lines per entry, pointing at the docs/ file that holds the narrative.
       If you shrank it on purpose, lower this number in the same commit`)
-      .toBe(16_030);
+      .toBe(16_018);
   });
 
   it('keeps exactly 10 entries longer than two lines', () => {

@@ -239,7 +239,5 @@ const Api = {
     portfolio: ()           => apiFetch('/reporting/portfolio'),
     project:   (id)         => apiFetch(`/reporting/projects/${id}`),
     planning:  ()           => apiFetch('/reporting/planning'),
-    phasing:        (year) => apiFetch(`/reporting/phasing?year=${encodeURIComponent(year)}`),
-    projectPhasing: (year) => apiFetch(`/reporting/project-phasing?year=${encodeURIComponent(year)}`),
   },
 };

@@ -4,6 +4,25 @@ import { join } from 'node:path';
 
 const page = readFileSync(join(process.cwd(), 'master-pipelines.html'), 'utf8');
 
+describe('the phasing level is gone', () => {
+  // Built from parts: the residue grep of the spec (criterion 4) must not match this file.
+  const j = (...parts) => parts.join('');
+  const read = f => readFileSync(join(process.cwd(), f), 'utf8');
+  it('the page has no phasing view, export link or table classes', () => {
+    for (const s of [j("level === '", "phasing'"), j('exports/', 'phasing'), j('phasing', 'Entries'), 'mdp-ph-']) expect(page).not.toContain(s);
+  });
+  it('the page script has no phasing state or wide mode', () => {
+    const js = read('js/pages/master-pipelines.js');
+    for (const s of ['ensurePhasing', 'phasingMode', j('md-layout', '--wide')]) expect(js).not.toContain(s);
+  });
+  it('the shared files have no phasing route or wide layout', () => {
+    const api = read('js/api.js');
+    expect(api).not.toContain(j('/reporting', '/phasing'));
+    expect(api).not.toContain(j('project', 'Phasing:'));
+    expect(read('css/style.css')).not.toContain(j('md-layout', '--wide'));
+  });
+});
+
 describe('master-pipelines POT table and year row', () => {
   it('folds E and SIP into the achievement bar, not into columns', () => {
     expect(page).not.toContain('>Expected</th>');
@@ -153,38 +172,3 @@ describe('POT details drawer', () => {
   });
 });
 
-describe('phasing (proposal and project)', () => {
-  it('is a Vue template: no v-html, no string-built tables', () => {
-    expect(page).not.toContain('v-html');
-    expect(page).not.toContain('phasingTableHtml');
-    expect(page).not.toContain('projectPhasingTableHtml');
-  });
-
-  it('offers Export XLS only in Proposal mode', () => {
-    const i = page.indexOf('/api/exports/phasing?year=');
-    expect(i).toBeGreaterThan(-1);
-    expect(page.slice(Math.max(0, i - 300), i)).toContain("phasingMode === 'proposal'");
-  });
-
-  it('opens a project on its reporting page', () => {
-    expect(page).toContain('/portfolio.html?projectId=');
-    expect(page).toContain('Open project reporting');
-  });
-
-  it('totals follow the amounts mode and cells drop the symbol', () => {
-    expect(page).toMatch(/phasingTotals\([^)]*this\.phAmounts/);
-    expect(page).toContain('symbol: false');
-  });
-
-  it('has the empty, filtered-out and past-months texts', () => {
-    expect(page).toContain('No phasing yet');
-    expect(page).toContain('No rows match the current filters.');
-    expect(page).toContain('Past months');
-  });
-
-  it('keeps General POTs out of the POT filter', () => {
-    const i = page.indexOf('phPotOptions() {');
-    expect(i).toBeGreaterThan(-1);
-    expect(page.slice(i, i + 400)).toContain('special_label');
-  });
-});
