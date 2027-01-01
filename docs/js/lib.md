@@ -140,7 +140,7 @@ Loaded via `<script type="module">` on `pipeline.html`, before the inline `Vue.c
 
 ## pipeline-year.js (2026-11-04, pipeline year cycle)
 
-`PIPELINE_YEAR_KEY` (`'PDash_pipelineYear'`), `resolvePipelineYear({ urlYear, storedYear, availableYears, currentYear })`, `readStoredPipelineYear()` and `storePipelineYear(year)`. The resolution order is `urlYear`, `storedYear`, `currentYear`, the first available year; a year outside `availableYears` is skipped. The two storage helpers never throw. Loaded via `<script type="module">` (`?v=1`, `window.*` bridges) on `pipeline.html` only. Tests: `pipeline-year.test.js`.
+`PIPELINE_YEAR_KEY` (`'PDash_pipelineYear'`), `resolvePipelineYear({ urlYear, storedYear, availableYears, currentYear })`, `readStoredPipelineYear()` and `storePipelineYear(year)`. The resolution order is `urlYear`, `storedYear`, `currentYear`, the first available year; a year outside `availableYears` is skipped. The two storage helpers never throw. Loaded via `<script type="module">` (`?v=1`, `window.*` bridges) on `pipeline.html`, `portfolio.html` and `pipeline-reporting.html`; `pipeline-reporting-view.js` also imports it. Tests: `pipeline-year.test.js`.
 
 ## portfolio-scope.js (2027-01-01, portfolio year and active projects cycle)
 

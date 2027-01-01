@@ -1436,7 +1436,7 @@ burndown/
                           ← the other shared classic scripts loaded as globals by the Vue pages. Detail: docs/js/shared-libs.md
   index.html              ← redirect → pipeline.html
   pipeline.html           ← kanban pipeline board. Detail: docs/pages/pipeline.md
-  portfolio.html          ← portfolio overview + per-project reporting view; adds js/lib/portfolio-calc.js, program-calc.js, project-report-calc.js, report-entries.js, chart-today.js, stylesheet css/portfolio.css. Detail: docs/pages/portfolio.md
+  portfolio.html          ← portfolio overview + per-project reporting view; adds js/lib/portfolio-calc.js, program-calc.js, project-report-calc.js, report-entries.js, chart-today.js, pipeline-year.js, portfolio-scope.js, stylesheet css/portfolio.css. Detail: docs/pages/portfolio.md
   program.html            ← Program Dashboard, no menu entry; adds js/lib/program-calc.js, chart-today.js, dates.js, schedule-view.js, program-timeline.js, shares css/portfolio.css; no endpoint of its own. Detail: docs/pages/program.md
   planning.html           ← resource planning; the three views render the server model (POST /api/planning/model) through js/lib/planning-rows.js; own stylesheet css/planning.css, period pickers from js/cg-controls.js. Detail: docs/pages/planning.md
   pipeline-reporting.html ← Pipeline reporting, admin or sysadmin (menu entry filtered by role); reads the snapshot routes (GET /api/pipeline-snapshots, /api/pipeline-reporting/reading|deals|deal-history|year-grid|pots|phasing) through Api.pipelineReporting and writes Take snapshot / Retry through apiSave; adds js/lib/pipeline-reporting-view.js, pipeline-movements.js, pipeline-year.js, pipeline-evolution-series.js, pipeline-evolution-chart.js, pipeline-evolution-lines.js, pipeline-deal-history.js, pipeline-year-grid.js, pipeline-upcoming.js, pipeline-clients.js (the Clients tab), pipeline-phasing.js and pipeline-forecast-chart.js (the Phasing tab); own stylesheet css/pipeline-reporting.css. Detail: docs/pages/pipeline-reporting.md
@@ -1498,7 +1498,7 @@ New users start fresh: an admin creates an account via the invite flow, then use
 **Current localStorage usage** (only genuinely client-side keys remain):
 - `PDash_summary` — portfolio summary project selection (UI preference)
 - `PDash_portfolioLayout` — portfolio overview layout, `'card'` or `'list'` (UI preference, 2026-10-08). Like every other kept key it must stay in `js/core.js`'s `cleanLegacyStorage()` `keep` Set, or it is wiped on the next page load.
-- `PDash_pipelineYear` — the pipeline year selected on `pipeline.html` (2026-11-04), an integer; read through `js/lib/pipeline-year.js`. Kept by `cleanLegacyStorage()` like the others.
+- `PDash_pipelineYear` — the pipeline year selected on `pipeline.html` (2026-11-04), shared with `portfolio.html` and `pipeline-reporting.html`, an integer; read through `js/lib/pipeline-year.js`. Kept by `cleanLegacyStorage()` like the others.
 - `PDash_rolesGroupBy` — the Group by choice of `master-roles.html` (2026-12-17), `'department'`, `'family'` or `'team'`; read through `readGroupBy` in `js/lib/master-roles.js`, in the `keep` Set.
 - `PDash_browserNotifDisabled` (browser-notification opt-out), `PDash_sidebarCollapsed` (sidebar open/collapsed) and `PDash_cgCompactHeader` (cost-grid editor's compact header) — in the `keep` Set too.
 - `PDash_cgSections:<cgId>` — the cost-grid editor's collapsed cards, one key per proposal; spared by a prefix test in `cleanLegacyStorage()` rather than the `keep` Set.
