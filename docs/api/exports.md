@@ -2,7 +2,7 @@
 
 CSV export routes. `CLAUDE.md`'s File structure entry keeps only a short summary plus a pointer here. See `/sync-docs`'s routing rule for where future changes belong.
 
-The three CSV routes have had **no UI** since the Settings cycle (2026-09-30) removed the Settings modal that called them — the routes themselves were deliberately kept (see [docs/pages/privacy-notice.md](../pages/privacy-notice.md)). `PRD.md` records the same.
+The three CSV routes have had **no UI** since the Settings cycle (2026-09-30) removed the Settings modal that called them — the routes themselves were deliberately kept (see [docs/pages/privacy-notice.md](../pages/privacy-notice.md)). `docs/prd/notifications.md` records the same.
 
 ## Emailed exports
 

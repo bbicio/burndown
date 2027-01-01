@@ -125,7 +125,7 @@ Spec `docs/superpowers/specs/2026-11-03-master-data-shell-design.md`, plan `docs
   - The tablet frame of the board (icon rail, tab row) belongs to a different shell; the page was checked at 1024px (desktop shell) and at the phone width, the 768px layout follows the same CSS block.
   - Out of scope in the boards and not drawn: "· N proposals" under each POT, "No project yet" rows and project grouping, the "Clients already in a group POT" hint, the export sentence, the "actuals" legend.
 - **Fixed after the visual review:** the % and the amount in the list had no space; the new-POT target input clipped its placeholder; the drawer listed proposals in API order and used the old date format; at 1024px the POT table overflowed; the phone list showed the note and an extra inset.
-- **Tests:** `js/lib/master-pipelines.test.js` (URL, counts, gap, outside-POT, targets), `js/lib/master-pipelines-pot-details.test.js`, `js/lib/master-pipelines-pot-input-guard.test.js`, `js/lib/master-data-guard.test.js` (responsive styles), `js/lib/money.test.js` (`symbol: false`). Manual case `MD-15`.
+- **Tests:** `js/lib/master-pipelines.test.js` (URL, counts, gap, outside-POT, targets), `js/lib/master-pipelines-pot-details.test.js`, `js/lib/master-pipelines-pot-input-guard.test.js`, `js/lib/master-pipelines-reporting-link.test.js`, `js/lib/master-pipelines-target-ui.test.js`, `js/lib/master-pipelines-total-weighted.test.js`, `js/lib/master-data-guard.test.js` (responsive styles), `js/lib/money.test.js` (`symbol: false`). Manual case `MD-15`.
 
 ## Roles & rates (2026-11-04, Master Data phase 2)
 
