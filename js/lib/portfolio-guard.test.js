@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
+import { rawReadFileSync } from '../../scripts/lib/page-source.setup.mjs';
 import path from 'node:path';
 
 const root = path.resolve(__dirname, '..', '..');
@@ -44,13 +45,13 @@ describe('portfolio overview guard', () => {
     expect(m[0]).toMatch(/right:\s*auto/);
   });
 
-  it('every portfolio.css reference is ?v=11', () => {
+  it('every portfolio.css reference is ?v=12', () => {
     const pages = fs.readdirSync(root).filter(f => f.endsWith('.html'));
     let found = 0;
     pages.forEach(f => {
       for (const m of read(f).matchAll(/portfolio\.css\?v=(\d+)/g)) {
         found++;
-        expect(m[1], f).toBe('11');
+        expect(m[1], f).toBe('12');
       }
     });
     expect(found).toBeGreaterThan(0);
@@ -504,5 +505,41 @@ describe('portfolio sold, spent and variance come from the tasks (projectMoney)'
   });
   it('pinnedSummary still reads the phasing', () => {
     expect(fnBody('pinnedSummary')).toContain('phasing');
+  });
+});
+
+describe('portfolio overview scope: pipeline year, Show all, stage from the proposal', () => {
+  const page = read('js/pages/portfolio.js');
+  const served = rawReadFileSync(path.join(root, 'portfolio.html'), 'utf8');
+  const fnBody = name => {
+    const i = page.indexOf(`\n      ${name}(`);
+    return page.slice(i, page.indexOf('\n      },', i));
+  };
+  it('loads pipeline-year.js and portfolio-scope.js before the page script', () => {
+    const at = s => served.indexOf(s);
+    expect(at('js/lib/pipeline-year.js')).toBeGreaterThan(-1);
+    expect(at('js/lib/portfolio-scope.js')).toBeGreaterThan(-1);
+    expect(at('js/lib/pipeline-year.js')).toBeLessThan(at('js/pages/portfolio.js'));
+    expect(at('js/lib/portfolio-scope.js')).toBeLessThan(at('js/pages/portfolio.js'));
+  });
+  it('the page uses the scope rules, stores the year and shows the two controls', () => {
+    expect(html).toContain('inPortfolioScope(');
+    expect(html).toContain('groupPrograms(');
+    expect(html).toContain('storePipelineYear(');
+    expect(html).toContain('Show all');
+    expect(html).toContain('Pipeline {{ selectedYear }}');
+  });
+  it('the stage comes from projectStage, not getProjectPipeline', () => {
+    expect(html).not.toContain('getProjectPipeline(');
+    expect(html).toContain('projectStage(');
+  });
+  it('Clear filters turns Show all off and never touches the year (spec decision 8)', () => {
+    const body = fnBody('clearPortfolioFilters');
+    expect(body).toContain('portfolioShowAll = false');
+    expect(body).not.toMatch(/selectedYear\s*=/);
+  });
+  it('the year menu is an accessible listbox', () => {
+    expect(html).toMatch(/role="listbox"[^>]*aria-label="Pipeline year"/);
+    expect(html).toContain('role="option"');
   });
 });

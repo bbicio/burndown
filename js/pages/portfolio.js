@@ -122,6 +122,9 @@
         portfolioStageFilter: [],
         portfolioSearch: '',
         portfolioStatusFilter: [],
+        selectedYear: null, // the pipeline year of the overview, a Number
+        pipelineYears: [], // GET /api/pipeline-years, empty when the call failed (no menu)
+        portfolioShowAll: false, // not persisted
         portfolioLayout: (() => {
           try { return readLayoutPreference(localStorage.getItem('PDash_portfolioLayout')); }
           catch (e) { return 'card'; }
@@ -242,7 +245,12 @@
         return ['SIP', 'Expected', 'Anticipated', 'Committed', 'Canceled'];
       },
       portfolioFiltersActive() {
-        return !!this.portfolioSearch.trim() || this.portfolioClientFilter.length > 0 || this.portfolioStageFilter.length > 0 || this.portfolioStatusFilter.length > 0;
+        return !!this.portfolioSearch.trim() || this.portfolioClientFilter.length > 0 || this.portfolioStageFilter.length > 0 || this.portfolioStatusFilter.length > 0 || this.portfolioShowAll;
+      },
+      yearMenuOpen() { return this.openMenu === 'year'; },
+      // Most recent first; the menu is absent when the list could not be loaded.
+      yearOptions() {
+        return this.pipelineYears.map(y => y.year).filter(Number.isInteger).sort((a, b) => b - a);
       },
       sortedFilteredProjects() {
         const sortFn = this.portfolioSort === 'client'
@@ -250,8 +258,9 @@
           : (a, b) => (a.name||a.id).localeCompare(b.name||b.id);
         const term = this.portfolioSearch.trim().toLowerCase();
         return [...this.projects]
+          .filter(p => inPortfolioScope(p, { year: this.selectedYear, showAll: this.portfolioShowAll, stageFilter: this.portfolioStageFilter, statusFilter: this.portfolioStatusFilter }))
           .filter(p => !this.portfolioClientFilter.length || this.portfolioClientFilter.includes(p.clientId))
-          .filter(p => !this.portfolioStageFilter.length || this.portfolioStageFilter.includes(getProjectPipeline(p.id) || p.pipeline))
+          .filter(p => !this.portfolioStageFilter.length || this.portfolioStageFilter.includes(projectStage(p)))
           // p.status || 'Not started yet' matches statusBadgeLarge()'s own default (js/core.js) — a
           // project with no status stored still displays as "Not started yet" on its card, so it must
           // match that same filter option, not disappear from it.
@@ -263,28 +272,11 @@
           .sort(sortFn);
       },
       visibleProgramGroups() {
-        const programs = getPrograms();
-        const grouped = {};
-        this.sortedFilteredProjects.forEach(cfg => {
-          if (cfg.programId && programs.find(p => p.id === cfg.programId)) {
-            (grouped[cfg.programId] = grouped[cfg.programId] || []).push(cfg);
-          }
+        return groupPrograms(this.sortedFilteredProjects, getPrograms()).map(prog => {
+          const clientIds = prog.children.map(c => c.clientId).filter(c => c && c !== '__unassigned__');
+          const domClientId = clientIds.length ? clientIds[0] : '';
+          return { ...prog, domClientName: domClientId ? getClientName(domClientId) : '' };
         });
-        return programs
-          .filter(prog => grouped[prog.id]?.length)
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map(prog => {
-            const children = [...grouped[prog.id]].sort((a, b) => (a.id||'').localeCompare(b.id||''));
-            const pipelines = children.map(c => getProjectPipeline(c.id) || c.pipeline).filter(Boolean);
-            const clientIds = children.map(c => c.clientId).filter(c => c && c !== '__unassigned__');
-            const domClientId = clientIds.length ? clientIds[0] : '';
-            return {
-              ...prog,
-              children,
-              domPipeline: pipelines.length ? pipelines[0] : '',
-              domClientName: domClientId ? getClientName(domClientId) : '',
-            };
-          });
       },
       ungroupedProjects() {
         const programs = getPrograms();
@@ -750,6 +742,13 @@
         this.notice = 'Program not found.';
         window.history.replaceState(null, '', window.location.pathname);
       }
+      try { this.pipelineYears = await Api.pipelineYears.list(); } catch (e) { this.pipelineYears = []; }
+      this.selectedYear = resolvePipelineYear({
+        urlYear: Number(new URLSearchParams(window.location.search).get('year')) || null,
+        storedYear: readStoredPipelineYear(),
+        availableYears: this.yearOptions,
+        currentYear: new Date().getFullYear(),
+      });
       await Promise.all([loadClientsFromApi(), loadProgramsFromApi(), loadCurrenciesFromApi()]);
       this.currencies = window.__currencies || [];
       await Promise.all([loadConfigFromApi(), refreshTimesheetDataFromApi(), loadPipelineBudgetsFromApi()]);
@@ -792,7 +791,7 @@
       pipelineBadge,
       fmtDate,
       fmtH,
-      getProjectPipeline,
+      projectStage: cfg => window.projectStage(cfg),
       statusBadgeLarge,
       headerBadge,
       openShareModal,
@@ -1132,6 +1131,15 @@
         this.portfolioClientFilter = [];
         this.portfolioStageFilter = [];
         this.portfolioStatusFilter = [];
+        this.portfolioShowAll = false;
+      },
+      selectYear(y) {
+        this.selectedYear = y;
+        storePipelineYear(y);
+        const params = new URLSearchParams(window.location.search);
+        params.set('year', String(y));
+        window.history.replaceState(null, '', window.location.pathname + '?' + params.toString() + window.location.hash);
+        this.closeMenu();
       },
       setLayout(v) {
         this.portfolioLayout = v;

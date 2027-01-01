@@ -103,9 +103,9 @@ describe('portfolio Schedule card', () => {
   it('carries the cache-busting versions', () => {
     const served = rawReadFileSync(path.join(root, 'portfolio.html'), 'utf8');
     expect(served).toContain('js/lib/schedule-view.js?v=1');
-    expect(served).toContain('js/pages/portfolio.js?v=6');
-    expect(served.indexOf('schedule-view.js?v=1')).toBeLessThan(served.indexOf('js/pages/portfolio.js?v=6'));
-    expect(served).toContain('css/portfolio.css?v=11');
-    expect(read('program.html')).toContain('css/portfolio.css?v=11');
+    expect(served).toContain('js/pages/portfolio.js?v=7');
+    expect(served.indexOf('schedule-view.js?v=1')).toBeLessThan(served.indexOf('js/pages/portfolio.js?v=7'));
+    expect(served).toContain('css/portfolio.css?v=12');
+    expect(read('program.html')).toContain('css/portfolio.css?v=12');
   });
 });

@@ -6814,6 +6814,7 @@ async function testProjectCurrencyLock() {
   ok(lnk.status === 201, `PR-03 admin: link the generated project → 201 (got ${lnk.status})`);
 
   // PYL-01 / PYL-02: the project list carries the year and stage of the project's proposal version
+  await sql('UPDATE cost_grid_versions SET pipeline_year = 2026 WHERE id = $1', [vId]);
   const pyList = (await api('GET', '/api/projects', null, adminCookie)).data || [];
   const pyVer = (await sql('SELECT pipeline_year, pipeline FROM cost_grid_versions WHERE id = $1', [vId]))?.[0];
   const pyLinked = pyList.find(p => p.id === pId);

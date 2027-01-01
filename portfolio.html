@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=14">
   <link rel="stylesheet" href="css/style.css?v=38">
   <link rel="stylesheet" href="css/controls.css?v=1">
-  <link rel="stylesheet" href="css/portfolio.css?v=11">
+  <link rel="stylesheet" href="css/portfolio.css?v=12">
 </head>
 <body>
 
@@ -40,6 +40,23 @@
 
     <template v-else>
       <div class="ph-toolbar">
+        <div class="pf-year-menu">
+          <button type="button" class="btn btn-sm btn-outline-secondary pf-year-btn" data-menu-btn="year"
+                  aria-haspopup="listbox" :aria-expanded="yearMenuOpen ? 'true' : 'false'" @click="toggleMenu('year', $event.currentTarget)">
+            Pipeline {{ selectedYear }}
+            <ph-icon name="chevron-down" :size="11"></ph-icon>
+          </button>
+          <div v-if="yearMenuOpen" class="pf-year-listbox" role="listbox" aria-label="Pipeline year" data-menu="year">
+            <button v-for="y in yearOptions" :key="y" type="button" role="option" class="pf-year-option"
+                    :class="{ 'is-selected': y === selectedYear }" :aria-selected="y === selectedYear ? 'true' : 'false'" @click="selectYear(y)">
+              Pipeline {{ y }}
+            </button>
+          </div>
+        </div>
+        <div class="form-check pf-show-all">
+          <input class="form-check-input" type="checkbox" id="pf-show-all" v-model="portfolioShowAll">
+          <label class="form-check-label" for="pf-show-all">Show all</label>
+        </div>
         <div class="pf-search">
           <ph-icon name="search" :size="14"></ph-icon>
           <input type="text" class="form-control form-control-sm" aria-label="Search projects"
@@ -159,7 +176,7 @@
               <div v-else class="pf-card">
                 <div class="pf-card-top">
                   <span class="pf-card-label">Project</span>
-                  <span class="pf-stage-pill" v-html="pipelineBadge(getProjectPipeline(row.cfg.id) || row.cfg.pipeline)"></span>
+                  <span class="pf-stage-pill" v-html="pipelineBadge(projectStage(row.cfg))"></span>
                 </div>
                 <div class="pf-card-client" v-if="row.clientName">{{ row.clientName }}</div>
                 <div class="pf-card-title">{{ fmtProjectTitle(row.cfg) }}</div>
@@ -294,7 +311,7 @@
               <div class="pf-list-name">{{ fmtProjectTitle(row.cfg) }}</div>
               <div class="pf-list-sub">{{ row.clientName }}{{ row.clientName && row.cfg.code ? ' · ' : '' }}{{ row.cfg.code }}</div>
             </div>
-            <div class="pf-list-stage"><span class="pf-stage-pill" v-html="pipelineBadge(getProjectPipeline(row.cfg.id) || row.cfg.pipeline)"></span></div>
+            <div class="pf-list-stage"><span class="pf-stage-pill" v-html="pipelineBadge(projectStage(row.cfg))"></span></div>
             <div class="pf-list-status"><span class="pf-status-pill" v-html="statusBadgeLarge(row.cfg.status)"></span></div>
             <div class="pf-list-duration">{{ row.card.hasDuration ? (monthLabel(row.cfg.startDate) + ' – ' + monthLabel(row.cfg.endDate)) : '—' }}</div>
             <div class="pf-list-sold">{{ row.card.hasBudget ? formatMoney(row.card.totalSold, row.cfg.currency || 'EUR', currencies) : '—' }}</div>
@@ -351,7 +368,7 @@
               </div><!-- /pr-switch -->
             </div>
             <h1 v-else class="ph-title">{{ dashboardTitle }}</h1>
-            <template v-if="dashboardProjectId"><span v-if="headerBadge('stage', getProjectPipeline(dashboardProjectId) || dashboardProject?.pipeline)" v-html="headerBadge('stage', getProjectPipeline(dashboardProjectId) || dashboardProject?.pipeline)"></span><span v-if="headerBadge('status', dashboardProject?.status || 'Not started yet')" v-html="headerBadge('status', dashboardProject?.status || 'Not started yet')"></span></template>
+            <template v-if="dashboardProjectId"><span v-if="headerBadge('stage', projectStage(dashboardProject))" v-html="headerBadge('stage', projectStage(dashboardProject))"></span><span v-if="headerBadge('status', dashboardProject?.status || 'Not started yet')" v-html="headerBadge('status', dashboardProject?.status || 'Not started yet')"></span></template>
           </div>
           <div class="ph-sub pr-meta">
             <span v-if="dashboardClientName">{{ dashboardClientName }}</span>
@@ -927,6 +944,8 @@
 <script defer src="js/clients.js?v=1"></script>
 <script defer src="js/programs.js"></script>
 <script defer src="js/shares.js?v=2"></script>
+<script type="module" src="js/lib/pipeline-year.js?v=1"></script>
+<script type="module" src="js/lib/portfolio-scope.js?v=1"></script>
 <script type="module" src="js/lib/portfolio-calc.js?v=9"></script>
 <script type="module" src="js/lib/program-calc.js?v=5"></script>
 <script type="module" src="js/lib/project-report-calc.js?v=5"></script>
@@ -941,6 +960,6 @@
 <script defer src="js/nav.js?v=26"></script>
 <script type="module" src="js/lib/smartsheet-view.js?v=2"></script>
 <script type="module" src="js/lib/schedule-view.js?v=1"></script>
-<script type="module" src="js/pages/portfolio.js?v=6"></script>
+<script type="module" src="js/pages/portfolio.js?v=7"></script>
 </body>
 </html>
