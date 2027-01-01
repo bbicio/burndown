@@ -17,4 +17,4 @@ The user's own page: Details (read-only), Password, Privacy & data. Reached from
 - **Password note:** "Updating your password removes trusted devices."
 - **Accepted deviations** (2026-11-10): the device count is a pill, not a plain number; dates read `Nov 10, 2026`; on a phone Remove sits under each device.
 
-Stylesheet `css/profile.css` (`mp-` prefix). Tests: `js/lib/profile-ui.test.js`, `js/lib/md-subnav.test.js`, `test-api.js` (`A-me-2`, `PR-OF-01`, `RR-*`, `PC-01`, `PW-01`, `PW-02`); manual cases `GD-07`…`GD-12` in `TEST_CASES.md`.
+Stylesheet `css/profile.css` (`mp-` prefix). Tests: `js/lib/profile-ui.test.js`, `js/lib/md-subnav.test.js`, `test-api.js` (`A-me-2`, `PR-OF-01`, `RR-*`, `PC-01`, `PW-01`, `PW-02`); manual cases `GD-07`…`GD-12` in `handbook/restricted/TEST_CASES.md`.

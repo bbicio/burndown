@@ -19,7 +19,7 @@ This document holds the product-wide sections; each product area lives in its ow
 | §7.1 | Project configuration form | [docs/prd/project-config.md](docs/prd/project-config.md) |
 | §7, §7.2–§7.7 | Master Data: clients, client groups, pipelines & POTs, roles, currencies | [docs/prd/master-data.md](docs/prd/master-data.md) |
 | §8 | Excel timesheet upload | [docs/prd/timesheets.md](docs/prd/timesheets.md) |
-| §9, §10, §11 | Settings, notifications, Team assistant | [docs/prd/notifications.md](docs/prd/notifications.md) |
+| §9, §10, §11 | Privacy Notice, notifications, Team assistant | [docs/prd/notifications.md](docs/prd/notifications.md) |
 | §16 | User administration, Team, attribute lists, profile processing | [docs/prd/administration.md](docs/prd/administration.md) |
 | §15, §17, §18 | Authentication, GDPR & data rights, sharing & permissions | [docs/prd/access.md](docs/prd/access.md) |
 

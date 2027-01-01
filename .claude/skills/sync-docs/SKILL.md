@@ -67,7 +67,7 @@ Review all recent code changes in this session (and git diff if needed) and upda
 | Project configuration form | `docs/prd/project-config.md` (§7.1) |
 | Clients, client groups, pipelines & POTs, roles, currencies | `docs/prd/master-data.md` (§7.2–§7.7) |
 | Timesheet upload | `docs/prd/timesheets.md` (§8) |
-| Settings, notifications, Team assistant | `docs/prd/notifications.md` (§9–§11) |
+| Privacy Notice, notifications, Team assistant | `docs/prd/notifications.md` (§9–§11) |
 | User admin, Team, attribute lists, profile processing | `docs/prd/administration.md` (§16) |
 | Authentication, GDPR, sharing & permissions | `docs/prd/access.md` (§15, §17, §18) |
 

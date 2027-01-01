@@ -406,7 +406,7 @@ Spec `docs/superpowers/specs/2026-10-26-dates-c3-task-period-design.md`, report 
 - **Add tasks to project / Generate project.** Both refuse with `showInfo`, writing nothing, when the selected tasks, or the target project's existing tasks, fall outside the target period; Generate checks before the Create Program modal. Detail: [docs/js/costgrid.md](../js/costgrid.md).
 - **Save.** The server refuses a structure `PUT` with a task outside the period it writes; the notice is in [docs/js/api-sync.md](../js/api-sync.md) (the C3 retry was replaced by dates C4, below). `css` unchanged; `costgrid.js ?v=51`, `api-sync.js ?v=28`, `dates.js ?v=4`, `costgrid-calc.js ?v=9`.
 
-Guards: `js/lib/costgrid-task-period-guard.test.js`. Manual cases: `TEST_CASES.md` CG-99..CG-102.
+Guards: `js/lib/costgrid-task-period-guard.test.js`. Manual cases: `handbook/restricted/TEST_CASES.md` CG-99..CG-102.
 
 ### The period travels with the tasks (2026-10-28, dates C4)
 
@@ -415,7 +415,7 @@ Spec `docs/superpowers/specs/2026-10-26-dates-c4-saves-after-period-rule-design.
 - **Banner and notices.** The out-of-period banner ends "Tasks and the period are not saved until the tasks are moved inside it or the period is widened; other changes are saved." A refused structure gets "… Tasks and the period of this version are not saved until this is fixed; other changes are saved."; a refused version `PATCH` keeps "Your changes to this version are not being saved until this is fixed.", because a refused `PATCH` saves nothing. Both deviate from the Spec's §3.1/§3.2 wording (one sentence for both refusals; "Task dates and the period"), decided during execution and at Gate 3. A notice shows again after a reload or a successful structure save.
 - **Generate / Add tasks.** Generate refuses an inverted proposal period before any write; Add tasks reports a refused task save and rolls the tasks back ([docs/js/costgrid.md](../js/costgrid.md)).
 
-Guards: `js/lib/costgrid-task-period-guard.test.js`. Manual case: `TEST_CASES.md` CG-103.
+Guards: `js/lib/costgrid-task-period-guard.test.js`. Manual case: `handbook/restricted/TEST_CASES.md` CG-103.
 
 ## Role rates typed in the version's currency (2026-10-30, currency cycle 2)
 
@@ -429,7 +429,7 @@ Spec `docs/superpowers/specs/2026-10-29-currency-c2-vue-rate-inputs-design.md`, 
 - **Missing rate.** The cell and column header `is-zero` and both "Missing rate" notes read `cgRateIsMissing(r)`.
 - **Versions.** `costgrid-calc.js` writes the `money.js?v=N` it imports in its own file; the rule and the grep are in CLAUDE.md "Cache-busting".
 
-Guards: `js/lib/costgrid-rate-input-guard.test.js`. Manual cases: `TEST_CASES.md` CG-105, CG-106.
+Guards: `js/lib/costgrid-rate-input-guard.test.js`. Manual cases: `handbook/restricted/TEST_CASES.md` CG-105, CG-106.
 
 ## Role baselines use the version's rate (2026-11-01, currency cycle 4, B-183)
 
