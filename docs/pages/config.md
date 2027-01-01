@@ -31,7 +31,7 @@ Tab order (2026-09) is Currencies → Roles → Clients → Client Groups → Pi
 
 ## Rate-update confirmation dialog (2026-09, rewritten 2026-11-05)
 
-Saving a rate on `master-currencies.html` opens the confirm dialog `.mdc-dialog` (the `confirm` state of `js/pages/master-currencies.js`): it shows the old and the new rate and says the update does not affect a proposal or project already in the system: each cost grid version keeps the `currency_rate` it was saved with. While the request runs (`confirm.saving`) both buttons are disabled and a second click does nothing; on success the dialog closes, on failure it stays open with the error inline (`confirm.error`). The Bootstrap modal `#crRateConfirmModal` and its `confirmUpdateCurrencyRate` went with the page's rewrite; `js/lib/master-currencies-page-guard.test.js` pins that they are gone.
+Saving a rate on `master-currencies.html` opens the confirm dialog `.mdc-dialog` (the `confirm` state of `js/pages/master-currencies.js`): it shows the old and the new rate and says the update does not affect a proposal or project already in the system: each cost grid version keeps the `currency_rate` it was saved with. While the request runs (`confirm.saving`) both buttons are disabled and a second click does nothing; on success the dialog closes, on failure it stays open with the error inline (`confirm.error`). The Bootstrap modal `#crRateConfirmModal` and its `confirmUpdateCurrencyRate` went with the page's rewrite; `js/lib/master-currencies-page-guard.test.js` pins that the modal is gone.
 
 ## Role delete guard and error-banner scroll (2026-09-25, Team role by id)
 
